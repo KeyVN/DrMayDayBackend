@@ -30,8 +30,7 @@ public class BranchController {
     }
 
     /**
-     * TOPOLOGY_SET_BRANCH
-     * Creates a new branch. Access is restricted to admins.
+     * TOPOLOGY_SET_BRANCH - Adds a new medical branch to the system.
      *
      * @param req New branch data
      * @return The created branch
@@ -45,8 +44,7 @@ public class BranchController {
     }
 
     /**
-     * TOPOLOGY_GET_LIST_BRANCHES
-     * Retrieves all branches.
+     * TOPOLOGY_GET_LIST_BRANCHES - Retrieves all medical branches.
      *
      * @return The list of branches
      */
@@ -56,8 +54,7 @@ public class BranchController {
     }
 
     /**
-     * TOPOLOGY_GET_BRANCH_DETAIL
-     * Retrieves a branch by ID.
+     * TOPOLOGY_GET_BRANCH_DETAIL - Retrieves the details of a branch by ID.
      *
      * @param id Branch ID
      * @return Branch details
@@ -68,8 +65,7 @@ public class BranchController {
     }
 
     /**
-     * TOPOLOGY_EDIT_BRANCH
-     * Updates the supplied branch fields. Access is restricted to admins.
+     * TOPOLOGY_EDIT_BRANCH - Updates the details of an existing branch.
      *
      * @param id ID of the branch to update
      * @param req Updated branch data
@@ -84,8 +80,7 @@ public class BranchController {
     }
 
     /**
-     * TOPOLOGY_DELETE_BRANCH
-     * Deletes a branch if it has no dependent resources. Access is restricted to admins.
+     * TOPOLOGY_DELETE_BRANCH - Deletes a branch if it has no dependent resources.
      *
      * @param id ID of the branch to delete
      * @return A success response with no data

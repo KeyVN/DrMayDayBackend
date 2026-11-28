@@ -30,6 +30,9 @@ public class RolePermissionService {
     private final PermissionRepository permissionRepository;
     private final RolePermissionRepository rolePermissionRepository;
 
+    /**
+     * RBAC_SET_ROLE_PERMISSIONS - Assigns a list of permissions to a role.
+     */
     @Transactional
     public void setRolePermissions(String roleIdStr, SetRolePermissionsRequest req) {
         Long roleId = parseId(roleIdStr, "vai trò");
@@ -80,6 +83,9 @@ public class RolePermissionService {
                 distinctPermIds.size(), roleId, role.getName());
     }
 
+    /**
+     * RBAC_GET_ROLE_PERMISSION - Retrieves the permissions assigned to a role.
+     */
     @Transactional(readOnly = true)
     public List<PermissionResponse> getRolePermissions(String roleIdStr) {
         Long roleId = parseId(roleIdStr, "vai trò");
@@ -93,6 +99,9 @@ public class RolePermissionService {
                 .toList();
     }
 
+    /**
+     * RBAC_DELETE_ROLE_PERMISSIONS - Revokes a specific permission from a role.
+     */
     @Transactional
     public void deleteRolePermission(String roleIdStr, String permissionIdStr) {
         Long roleId = parseId(roleIdStr, "vai trò");

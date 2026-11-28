@@ -28,6 +28,9 @@ public class RoleService {
 
     private final RoleRepository roleRepository;
 
+    /**
+     * RBAC_SET_ROLE - Creates a new role in the permission system.
+     */
     @Transactional
     public RoleResponse createRole(CreateRoleRequest req) {
         if (req == null || req.getRoleName() == null || req.getRoleName().isBlank()) {
@@ -72,6 +75,9 @@ public class RoleService {
         }
     }
 
+    /**
+     * RBAC_GET_ROLE - Retrieves all roles in the permission system.
+     */
     @Transactional(readOnly = true)
     public List<RoleResponse> getRoles() {
         return roleRepository.findAll(Sort.by(Sort.Direction.ASC, "roleId")).stream()

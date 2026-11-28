@@ -16,8 +16,7 @@ import java.util.List;
 
 /**
  * Controller for clinic room management (Topology module).
- * Handles TOPOLOGY_SET_ROOM, TOPOLOGY_GET_LIST_ROOMS, TOPOLOGY_GET_ROOM_DETAIL,
- * TOPOLOGY_EDIT_ROOM, and TOPOLOGY_DELETE_ROOM.
+ * Handles the clinic room APIs in the topology module.
  */
 @RestController
 @RequestMapping("/api/v1/rooms")
@@ -30,8 +29,7 @@ public class RoomController {
     }
 
     /**
-     * TOPOLOGY_SET_ROOM
-     * Creates a clinic room in a branch. Access is restricted to admins.
+     * TOPOLOGY_SET_ROOM - Adds a new clinic room under a branch.
      *
      * @param req New clinic room data
      * @return The created clinic room
@@ -45,8 +43,7 @@ public class RoomController {
     }
 
     /**
-     * TOPOLOGY_GET_LIST_ROOMS
-     * Retrieves clinic rooms, optionally filtered by branch.
+     * TOPOLOGY_GET_LIST_ROOMS - Retrieves all clinic rooms, optionally filtered by branch.
      *
      * @param branchId Branch ID to filter by; omit it to return all rooms
      * @return The list of clinic rooms
@@ -58,8 +55,7 @@ public class RoomController {
     }
 
     /**
-     * TOPOLOGY_GET_ROOM_DETAIL
-     * Retrieves a clinic room by ID.
+     * TOPOLOGY_GET_ROOM_DETAIL - Retrieves the details of a clinic room by ID.
      *
      * @param id Clinic room ID
      * @return Clinic room details
@@ -70,8 +66,7 @@ public class RoomController {
     }
 
     /**
-     * TOPOLOGY_EDIT_ROOM
-     * Updates the supplied clinic room fields. Access is restricted to admins.
+     * TOPOLOGY_EDIT_ROOM - Updates the details of an existing clinic room.
      *
      * @param id ID of the clinic room to update
      * @param req Updated room data
@@ -86,8 +81,7 @@ public class RoomController {
     }
 
     /**
-     * TOPOLOGY_DELETE_ROOM
-     * Deletes a clinic room with no exam sessions. Access is restricted to admins.
+     * TOPOLOGY_DELETE_ROOM - Deletes a clinic room from the system.
      *
      * @param id ID of the clinic room to delete
      * @return A success response with no data

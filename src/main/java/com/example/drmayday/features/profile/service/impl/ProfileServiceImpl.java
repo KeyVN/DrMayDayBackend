@@ -44,12 +44,18 @@ public class ProfileServiceImpl implements ProfileService {
         this.branchRepository = branchRepository;
     }
 
+    /**
+     * PROFILE_PERSON_GET - Retrieves the person record linked to the authenticated account.
+     */
     @Override
     @Transactional(readOnly = true)
     public PersonProfileResponse getPersonProfile(Long accountId) {
         return PersonProfileResponse.from(findAuthenticatedPerson(accountId));
     }
 
+    /**
+     * PROFILE_PERSON_PUT - Updates the personal details of the person linked to the authenticated account.
+     */
     @Override
     @Transactional
     public PersonProfileResponse updatePersonProfile(Long accountId, UpdatePersonProfileRequest request) {
@@ -84,6 +90,9 @@ public class ProfileServiceImpl implements ProfileService {
         return PersonProfileResponse.from(personRepository.save(person));
     }
 
+    /**
+     * PROFILE_PATIENT_GET - Retrieves the patient record linked to the authenticated account.
+     */
     @Override
     @Transactional(readOnly = true)
     public PatientProfileResponse getPatientProfile(Long accountId) {
@@ -91,6 +100,9 @@ public class ProfileServiceImpl implements ProfileService {
         return PatientProfileResponse.from(findPatient(person.getPersonId()));
     }
 
+    /**
+     * PROFILE_PATIENT_PUT - Updates the patient record linked to the authenticated account; the request's person ID must belong to that account.
+     */
     @Override
     @Transactional
     public PatientProfileResponse updatePatientProfile(Long accountId, UpdatePatientProfileRequest request) {
@@ -129,6 +141,9 @@ public class ProfileServiceImpl implements ProfileService {
         return PatientProfileResponse.from(patientRepository.save(patient));
     }
 
+    /**
+     * PROFILE_EMPLOYEE_GET - Retrieves the employee record linked to the authenticated account.
+     */
     @Override
     @Transactional(readOnly = true)
     public EmployeeProfileResponse getEmployeeProfile(Long accountId) {
@@ -136,6 +151,9 @@ public class ProfileServiceImpl implements ProfileService {
         return EmployeeProfileResponse.from(findEmployee(person.getPersonId()));
     }
 
+    /**
+     * PROFILE_EMPLOYEE_PUT - Updates the branch assignment on the employee record linked to the authenticated account; the request's person ID must belong to that account.
+     */
     @Override
     @Transactional
     public EmployeeProfileResponse updateEmployeeProfile(Long accountId, UpdateEmployeeProfileRequest request) {

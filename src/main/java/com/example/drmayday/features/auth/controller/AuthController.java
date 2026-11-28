@@ -36,8 +36,7 @@ public class AuthController {
     }
 
     /**
-     * AUTH_LOGIN
-     * Authenticates a user and returns a JWT with basic user information.
+     * AUTH_LOGIN - Checks that the account is active, authenticates the password, and issues a JWT session token.
      *
      * @param request User phone number and password
      * @return The authentication token and user information
@@ -48,8 +47,7 @@ public class AuthController {
     }
 
     /**
-     * AUTH_LOGOUT
-     * Ends the current session using the supplied bearer token.
+     * AUTH_LOGOUT - Ends the user's session on the current device.
      *
      * @param authorizationHeader Current bearer token
      * @return A success response
@@ -62,8 +60,7 @@ public class AuthController {
     }
 
     /**
-     * AUTH_FORGOT_PASSWORD
-     * Starts password recovery for the account associated with the supplied phone number.
+     * AUTH_FORGOT_PASSWORD - Creates and sends a recovery code for the account identified by phone number.
      *
      * @param request Phone number to receive password recovery instructions
      * @return A response confirming that recovery instructions were sent
@@ -76,8 +73,7 @@ public class AuthController {
     }
 
     /**
-     * AUTH_RESET_PASSWORD
-     * Validates the recovery code and sets a new password.
+     * AUTH_RESET_PASSWORD - Validates the recovery code and sets a new password.
      *
      * @param request Phone number, recovery code, new password, and confirmation
      * @return A response confirming that the password was reset
@@ -90,8 +86,7 @@ public class AuthController {
     }
 
     /**
-     * AUTH_CHANGE_PASSWORD
-     * Changes the password for the authenticated user.
+     * AUTH_CHANGE_PASSWORD - Updates the password hash for the authenticated user.
      *
      * @param authorizationHeader Current bearer token
      * @param request Current password, new password, and confirmation

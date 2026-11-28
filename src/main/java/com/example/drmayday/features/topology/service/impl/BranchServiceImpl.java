@@ -37,6 +37,9 @@ public class BranchServiceImpl implements BranchService {
         this.employeeRepository = employeeRepository;
     }
 
+    /**
+     * TOPOLOGY_SET_BRANCH - Adds a new medical branch to the system.
+     */
     @Override
     @Transactional
     public BranchResponse createBranch(CreateBranchRequest req) {
@@ -50,6 +53,9 @@ public class BranchServiceImpl implements BranchService {
         return BranchResponse.from(branchRepository.saveAndFlush(branch));
     }
 
+    /**
+     * TOPOLOGY_GET_LIST_BRANCHES - Retrieves all medical branches.
+     */
     @Override
     @Transactional(readOnly = true)
     public List<BranchResponse> getListBranches() {
@@ -58,12 +64,18 @@ public class BranchServiceImpl implements BranchService {
                 .toList();
     }
 
+    /**
+     * TOPOLOGY_GET_BRANCH_DETAIL - Retrieves the details of a branch by ID.
+     */
     @Override
     @Transactional(readOnly = true)
     public BranchResponse getBranchDetails(String id) {
         return BranchResponse.from(findBranch(id));
     }
 
+    /**
+     * TOPOLOGY_EDIT_BRANCH - Updates the details of an existing branch.
+     */
     @Override
     @Transactional
     public BranchResponse editBranch(String id, EditBranchRequest req) {
@@ -92,6 +104,9 @@ public class BranchServiceImpl implements BranchService {
         return BranchResponse.from(branchRepository.saveAndFlush(branch));
     }
 
+    /**
+     * TOPOLOGY_DELETE_BRANCH - Deletes a branch if it has no dependent resources.
+     */
     @Override
     @Transactional
     public void deleteBranch(String id) {

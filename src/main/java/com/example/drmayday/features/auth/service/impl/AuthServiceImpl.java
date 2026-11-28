@@ -49,6 +49,9 @@ public class AuthServiceImpl implements AuthService {
         this.passwordResetTokenExpirationMinutes = authenticationProperties.passwordResetTokenExpirationMinutes();
     }
 
+    /**
+     * AUTH_LOGIN - Checks that the account is active, authenticates the password, and issues a JWT session token.
+     */
     @Override
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
@@ -75,12 +78,18 @@ public class AuthServiceImpl implements AuthService {
         return new LoginResponse(token, userInfo);
     }
 
+    /**
+     * AUTH_LOGOUT - Ends the user's session on the current device.
+     */
     @Override
     @Transactional
     public void logout(String authorizationHeader) {
         jwtTokenProvider.invalidateToken(authorizationHeader);
     }
 
+    /**
+     * AUTH_FORGOT_PASSWORD - Creates and sends a recovery code for the account identified by phone number.
+     */
     @Override
     @Transactional
     public void forgotPassword(ForgotPasswordRequest request) {
@@ -98,6 +107,9 @@ public class AuthServiceImpl implements AuthService {
         passwordResetSmsSender.send(phone, code, passwordResetTokenExpirationMinutes);
     }
 
+    /**
+     * AUTH_RESET_PASSWORD - Validates the recovery code and sets a new password.
+     */
     @Override
     @Transactional
     public void resetPassword(ResetPasswordRequest request) {
@@ -122,6 +134,9 @@ public class AuthServiceImpl implements AuthService {
         jwtTokenProvider.invalidateUserTokens(account.getAccountId());
     }
 
+    /**
+     * AUTH_CHANGE_PASSWORD - Updates the password hash for the authenticated user.
+     */
     @Override
     @Transactional
     public void changePassword(String authorizationHeader, ChangePasswordRequest request) {

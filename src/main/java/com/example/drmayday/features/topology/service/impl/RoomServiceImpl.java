@@ -32,6 +32,9 @@ public class RoomServiceImpl implements RoomService {
         this.branchRepository = branchRepository;
     }
 
+    /**
+     * TOPOLOGY_SET_ROOM - Adds a new clinic room under a branch.
+     */
     @Override
     @Transactional
     public RoomResponse createRoom(CreateRoomRequest req) {
@@ -49,6 +52,9 @@ public class RoomServiceImpl implements RoomService {
         return RoomResponse.from(saveRoom(room));
     }
 
+    /**
+     * TOPOLOGY_GET_LIST_ROOMS - Retrieves all clinic rooms, optionally filtered by branch.
+     */
     @Override
     @Transactional(readOnly = true)
     public List<RoomResponse> getListRooms(Long branchId) {
@@ -61,12 +67,18 @@ public class RoomServiceImpl implements RoomService {
         return toResponses(clinicRoomRepository.findAllByBranchIdWithBranch(branchId));
     }
 
+    /**
+     * TOPOLOGY_GET_ROOM_DETAIL - Retrieves the details of a clinic room by ID.
+     */
     @Override
     @Transactional(readOnly = true)
     public RoomResponse getRoomDetails(String id) {
         return RoomResponse.from(findRoom(id));
     }
 
+    /**
+     * TOPOLOGY_EDIT_ROOM - Updates the details of an existing clinic room.
+     */
     @Override
     @Transactional
     public RoomResponse editRoom(String id, EditRoomRequest req) {
@@ -109,6 +121,9 @@ public class RoomServiceImpl implements RoomService {
         return RoomResponse.from(saveRoom(room));
     }
 
+    /**
+     * TOPOLOGY_DELETE_ROOM - Deletes a clinic room from the system.
+     */
     @Override
     @Transactional
     public void deleteRoom(String id) {

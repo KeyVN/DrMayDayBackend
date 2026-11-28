@@ -18,6 +18,9 @@ public class RolePermissionController {
 
     private final RolePermissionService rolePermissionService;
 
+    /**
+     * RBAC_SET_ROLE_PERMISSIONS - Assigns a list of permissions to a role.
+     */
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<BaseResponse<Void>> setRolePermissions(
@@ -27,6 +30,9 @@ public class RolePermissionController {
         return ResponseEntity.ok(BaseResponse.ok());
     }
 
+    /**
+     * RBAC_GET_ROLE_PERMISSION - Retrieves the permissions assigned to a role.
+     */
     @GetMapping
     public ResponseEntity<BaseResponse<List<PermissionResponse>>> getRolePermissions(
             @PathVariable("role_id") String roleId) {
@@ -34,6 +40,9 @@ public class RolePermissionController {
         return ResponseEntity.ok(BaseResponse.ok(list));
     }
 
+    /**
+     * RBAC_DELETE_ROLE_PERMISSIONS - Revokes a specific permission from a role.
+     */
     @DeleteMapping("/{permission_id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<BaseResponse<Void>> deleteRolePermission(

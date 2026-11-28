@@ -2,8 +2,11 @@ package com.example.drmayday.features.rbac.service;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.common.exception.BadRequestException;
+import com.example.drmayday.common.exception.ResourceNotFoundException;
 import com.example.drmayday.entity.Permission;
 import com.example.drmayday.features.rbac.dto.CreatePermissionRequest;
+import com.example.drmayday.features.rbac.dto.EditPermissionRequest;
 import com.example.drmayday.features.rbac.dto.PermissionResponse;
 import com.example.drmayday.repository.PermissionRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -157,6 +161,147 @@ class PermissionServiceTest {
             assertThat(result.get(0).getPermissionId()).isEqualTo("1");
             assertThat(result.get(0).getPermissionName()).isEqualTo("manage_users_v1");
             assertThat(result.get(1).getPermissionName()).isEqualTo("manage_clinical");
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] No permissions exist — returns an empty list")
+        void getListPermissions_emptyRepository_returnsEmptyList() {
+            when(permissionRepository.findAll(Sort.by(Sort.Direction.ASC, "permissionId"))).thenReturn(List.of());
+
+            assertThat(permissionService.getListPermissions()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Repository fails — propagates the original exception")
+        void getListPermissions_repositoryThrows_propagatesException() {
+            IllegalStateException failure = new IllegalStateException("database unavailable");
+            when(permissionRepository.findAll(Sort.by(Sort.Direction.ASC, "permissionId"))).thenThrow(failure);
+
+            assertThatThrownBy(() -> permissionService.getListPermissions()).isSameAs(failure);
+        }
+    }
+
+    @Nested
+    @DisplayName("editPermission")
+    class EditPermissionTests {
+
+        @Test
+        @DisplayName("[Happy Path] Existing permission — updates supplied fields")
+        void editPermission_existingPermission_updatesSuppliedFields() {
+            OffsetDateTime createdAt = OffsetDateTime.now().minusDays(1);
+            Permission permission = Permission.builder()
+                    .permissionId(10L)
+                    .name("read_reports")
+                    .permissionGroup("REPORTS")
+                    .description("Old description")
+                    .createdAt(createdAt)
+                    .updatedAt(createdAt)
+                    .build();
+            when(permissionRepository.findById(10L)).thenReturn(java.util.Optional.of(permission));
+            when(permissionRepository.findByName("export_reports")).thenReturn(java.util.Optional.empty());
+            when(permissionRepository.save(permission)).thenReturn(permission);
+
+            PermissionResponse response = permissionService.editPermission("10", EditPermissionRequest.builder()
+                    .permissionName(" export_reports ")
+                    .description("Updated description")
+                    .build());
+
+            assertThat(response.getPermissionId()).isEqualTo("10");
+            assertThat(response.getPermissionName()).isEqualTo("export_reports");
+            assertThat(response.getDescription()).isEqualTo("Updated description");
+            assertThat(response.getGroupName()).isEqualTo("REPORTS");
+            assertThat(permission.getUpdatedAt()).isAfter(createdAt);
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Empty update — preserves existing fields")
+        void editPermission_emptyRequest_preservesExistingFields() {
+            Permission permission = Permission.builder()
+                    .permissionId(10L)
+                    .name("read_reports")
+                    .description("Existing")
+                    .build();
+            when(permissionRepository.findById(10L)).thenReturn(java.util.Optional.of(permission));
+            when(permissionRepository.save(permission)).thenReturn(permission);
+
+            PermissionResponse response = permissionService.editPermission("10", null);
+
+            assertThat(response.getPermissionName()).isEqualTo("read_reports");
+            assertThat(response.getDescription()).isEqualTo("Existing");
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Permission does not exist — returns not found")
+        void editPermission_missingPermission_returnsNotFound() {
+            when(permissionRepository.findById(999L)).thenReturn(java.util.Optional.empty());
+
+            assertThatThrownBy(() -> permissionService.editPermission("999", new EditPermissionRequest()))
+                    .isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Name belongs to another permission — rejects update")
+        void editPermission_duplicateName_rejectsUpdate() {
+            Permission existing = Permission.builder().permissionId(10L).name("old_name").build();
+            Permission duplicate = Permission.builder().permissionId(11L).name("taken_name").build();
+            when(permissionRepository.findById(10L)).thenReturn(java.util.Optional.of(existing));
+            when(permissionRepository.findByName("taken_name")).thenReturn(java.util.Optional.of(duplicate));
+
+            assertThatThrownBy(() -> permissionService.editPermission("10",
+                    EditPermissionRequest.builder().permissionName("taken_name").build()))
+                    .isInstanceOf(BadRequestException.class);
+
+            verify(permissionRepository, never()).save(any(Permission.class));
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Repository save fails — propagates the original exception")
+        void editPermission_saveThrows_propagatesException() {
+            Permission permission = Permission.builder().permissionId(10L).name("read_reports").build();
+            IllegalStateException failure = new IllegalStateException("database unavailable");
+            when(permissionRepository.findById(10L)).thenReturn(java.util.Optional.of(permission));
+            when(permissionRepository.save(permission)).thenThrow(failure);
+
+            assertThatThrownBy(() -> permissionService.editPermission("10", new EditPermissionRequest()))
+                    .isSameAs(failure);
+        }
+    }
+
+    @Nested
+    @DisplayName("deletePermission")
+    class DeletePermissionTests {
+
+        @Test
+        @DisplayName("[Happy Path] Existing permission — deletes it")
+        void deletePermission_existingPermission_deletesEntity() {
+            Permission permission = Permission.builder().permissionId(10L).name("read_reports").build();
+            when(permissionRepository.findById(10L)).thenReturn(java.util.Optional.of(permission));
+
+            permissionService.deletePermission("10");
+
+            verify(permissionRepository).delete(permission);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Permission does not exist — returns not found")
+        void deletePermission_missingPermission_returnsNotFound() {
+            when(permissionRepository.findById(999L)).thenReturn(java.util.Optional.empty());
+
+            assertThatThrownBy(() -> permissionService.deletePermission("999"))
+                    .isInstanceOf(ResourceNotFoundException.class);
+
+            verify(permissionRepository, never()).delete(any(Permission.class));
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Repository delete fails — propagates the original exception")
+        void deletePermission_repositoryThrows_propagatesException() {
+            Permission permission = Permission.builder().permissionId(10L).name("read_reports").build();
+            IllegalStateException failure = new IllegalStateException("database unavailable");
+            when(permissionRepository.findById(10L)).thenReturn(java.util.Optional.of(permission));
+            doThrow(failure).when(permissionRepository).delete(permission);
+
+            assertThatThrownBy(() -> permissionService.deletePermission("10")).isSameAs(failure);
         }
     }
 }

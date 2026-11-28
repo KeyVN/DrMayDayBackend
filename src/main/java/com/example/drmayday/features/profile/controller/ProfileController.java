@@ -14,8 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * Controller for the authenticated patient's profile.
- * Handles PROFILE_GET and PROFILE_PUT.
+ * Controller for profile APIs belonging to the authenticated user.
  */
 @RestController
 @RequestMapping("/api/v1/profile")
@@ -27,12 +26,18 @@ public class ProfileController {
         this.profileService = profileService;
     }
 
+    /**
+     * PROFILE_PERSON_GET - Retrieves the person record linked to the authenticated account.
+     */
     @GetMapping("/person")
     public ResponseEntity<BaseResponse<PersonProfileResponse>> getPersonProfile() {
         PersonProfileResponse response = profileService.getPersonProfile(SecurityUtils.getCurrentUserId());
         return ResponseEntity.ok(BaseResponse.success(response));
     }
 
+    /**
+     * PROFILE_PERSON_PUT - Updates the personal details of the person linked to the authenticated account.
+     */
     @PutMapping("/person")
     public ResponseEntity<BaseResponse<PersonProfileResponse>> updatePersonProfile(
             @Valid @RequestBody UpdatePersonProfileRequest request) {
@@ -41,12 +46,18 @@ public class ProfileController {
         return ResponseEntity.ok(BaseResponse.success("Cập nhật thông tin thành công", response));
     }
 
+    /**
+     * PROFILE_PATIENT_GET - Retrieves the patient record linked to the authenticated account.
+     */
     @GetMapping("/patient")
     public ResponseEntity<BaseResponse<PatientProfileResponse>> getPatientProfile() {
         PatientProfileResponse response = profileService.getPatientProfile(SecurityUtils.getCurrentUserId());
         return ResponseEntity.ok(BaseResponse.success(response));
     }
 
+    /**
+     * PROFILE_PATIENT_PUT - Updates the patient record linked to the authenticated account; the request's person ID must belong to that account.
+     */
     @PutMapping("/patient")
     public ResponseEntity<BaseResponse<PatientProfileResponse>> updatePatientProfile(
             @Valid @RequestBody UpdatePatientProfileRequest request) {
@@ -55,12 +66,18 @@ public class ProfileController {
         return ResponseEntity.ok(BaseResponse.success("Cập nhật thông tin Bệnh nhân thành công", response));
     }
 
+    /**
+     * PROFILE_EMPLOYEE_GET - Retrieves the employee record linked to the authenticated account.
+     */
     @GetMapping("/employee")
     public ResponseEntity<BaseResponse<EmployeeProfileResponse>> getEmployeeProfile() {
         EmployeeProfileResponse response = profileService.getEmployeeProfile(SecurityUtils.getCurrentUserId());
         return ResponseEntity.ok(BaseResponse.success(response));
     }
 
+    /**
+     * PROFILE_EMPLOYEE_PUT - Updates the branch assignment on the employee record linked to the authenticated account; the request's person ID must belong to that account.
+     */
     @PutMapping("/employee")
     public ResponseEntity<BaseResponse<EmployeeProfileResponse>> updateEmployeeProfile(
             @Valid @RequestBody UpdateEmployeeProfileRequest request) {

@@ -31,6 +31,9 @@ public class PermissionService {
 
     private final PermissionRepository permissionRepository;
 
+    /**
+     * RBAC_SET_PERMISSION - Creates a new permission in the permission system.
+     */
     @Transactional
     public PermissionResponse createPermission(CreatePermissionRequest req) {
         if (req == null || req.getPermissionName() == null || req.getPermissionName().isBlank()) {
@@ -73,6 +76,9 @@ public class PermissionService {
         }
     }
 
+    /**
+     * RBAC_GET_LIST_PERMISSION - Retrieves all permissions in the system.
+     */
     @Transactional(readOnly = true)
     public List<PermissionResponse> getListPermissions() {
         return permissionRepository.findAll(Sort.by(Sort.Direction.ASC, "permissionId")).stream()
@@ -80,6 +86,9 @@ public class PermissionService {
                 .toList();
     }
 
+    /**
+     * RBAC_EDIT_PERMISSION - Updates the details of an existing permission.
+     */
     @Transactional
     public PermissionResponse editPermission(String idStr, EditPermissionRequest req) {
         Long id = parseId(idStr);
@@ -111,6 +120,9 @@ public class PermissionService {
         return PermissionResponse.fromEntity(updated);
     }
 
+    /**
+     * RBAC_DELETE_PERMISSION - Deletes a permission from the system.
+     */
     @Transactional
     public void deletePermission(String idStr) {
         Long id = parseId(idStr);

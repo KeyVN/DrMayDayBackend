@@ -33,6 +33,7 @@ public class ChronicDiagnosisServiceImpl implements ChronicDiagnosisService {
         this.chronicRepo = chronicRepo;
     }
 
+    /** MEDICAL_RECORDS_UPSERT_CHRONIC_DIAGNOSIS - Creates or updates MAN-level clinical information, including CSU/CIndU diagnosis, subtype, inducible type, and disease course; applies only to MAN records. */
     @Override
     @Transactional
     public ChronicDiagnosisResponse upsertChronicDiagnosis(UpsertChronicDiagnosisRequest req) {

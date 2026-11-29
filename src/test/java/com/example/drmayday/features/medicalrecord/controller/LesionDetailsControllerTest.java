@@ -70,8 +70,8 @@ class LesionDetailsControllerTest {
                     .build();
 
             LesionDetailResponse res = LesionDetailResponse.builder()
-                    .lesionDetailId("101")
-                    .examId("1")
+                    .lesionDetailId(101L)
+                    .examId(1L)
                     .loaiBenhAn("CAP")
                     .viTriTonThuong("Mặt")
                     .build();
@@ -84,7 +84,7 @@ class LesionDetailsControllerTest {
                             .content(objectMapper.writeValueAsString(req)))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
-                    .andExpect(jsonPath("$.data[0].lesion_detail_id").value("101"));
+                    .andExpect(jsonPath("$.data[0].lesion_detail_id").value(101));
         }
     }
 
@@ -96,8 +96,8 @@ class LesionDetailsControllerTest {
         @DisplayName("[Happy Path] Existing findings return the lesion detail list")
         void getListLesionDetails_existingFindings_returnsList() throws Exception {
             LesionDetailResponse res = LesionDetailResponse.builder()
-                    .lesionDetailId("101")
-                    .examId("1")
+                    .lesionDetailId(101L)
+                    .examId(1L)
                     .loaiBenhAn("CAP")
                     .build();
 
@@ -107,7 +107,7 @@ class LesionDetailsControllerTest {
             mockMvc.perform(get("/api/v1/lesion-details").param("exam_id", "1"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data[0].lesion_detail_id").value("101"));
+                    .andExpect(jsonPath("$.data[0].lesion_detail_id").value(101));
         }
     }
 
@@ -124,8 +124,8 @@ class LesionDetailsControllerTest {
                     .build();
 
             LesionDetailResponse res = LesionDetailResponse.builder()
-                    .lesionDetailId("101")
-                    .examId("1")
+                    .lesionDetailId(101L)
+                    .examId(1L)
                     .loaiBenhAn("CAP")
                     .viTriTonThuong("Toàn thân")
                     .build();
@@ -139,7 +139,7 @@ class LesionDetailsControllerTest {
                             .content(objectMapper.writeValueAsString(req)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.vi_tri_ton_thuong").value("Toàn thân"));
+                    .andExpect(jsonPath("$.data.location").value("Toàn thân"));
         }
     }
 

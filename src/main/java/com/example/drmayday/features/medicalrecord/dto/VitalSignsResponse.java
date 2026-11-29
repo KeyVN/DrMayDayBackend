@@ -15,32 +15,47 @@ import java.time.OffsetDateTime;
 public class VitalSignsResponse {
 
     @JsonProperty("vital_sign_id")
-    private String vitalSignId;
+    private Long vitalSignId;
 
     @JsonProperty("exam_id")
-    private String examId;
+    private Long examId;
 
-    @JsonProperty("thoi_diem_do")
+    @JsonProperty("measured_at")
     private OffsetDateTime thoiDiemDo;
 
-    @JsonProperty("mach_lan_phut")
+    @JsonProperty("doctor_id")
+    private Long doctorId;
+
+    @JsonProperty("consciousness_level")
+    private String consciousnessLevel;
+
+    @JsonProperty("temperature")
+    private BigDecimal temperature;
+
+    @JsonProperty("heart_rate")
     private Integer machLanPhut;
 
-    @JsonProperty("huyet_ap_tam_thu")
+    @JsonProperty("systolic_blood_pressure")
     private Integer huyetApTamThu;
 
-    @JsonProperty("huyet_ap_tam_truong")
+    @JsonProperty("diastolic_blood_pressure")
     private Integer huyetApTamTruong;
 
-    @JsonProperty("nhip_tho_lan_phut")
+    @JsonProperty("respiratory_rate")
     private Integer nhipThoLanPhut;
 
-    @JsonProperty("spo2_phan_tram")
+    @JsonProperty("oxygen_saturation")
     private BigDecimal spo2PhanTram;
 
-    @JsonProperty("co_bat_thuong_co_quan")
+    @JsonProperty("created_at")
+    private OffsetDateTime createdAt;
+
+    @JsonProperty("updated_at")
+    private OffsetDateTime updatedAt;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Boolean coBatThuongCoQuan;
 
-    @JsonProperty("bat_thuong_co_quan_ghi_ro")
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String batThuongCoQuanGhiRo;
 }

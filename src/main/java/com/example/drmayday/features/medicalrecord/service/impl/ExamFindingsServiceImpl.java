@@ -31,6 +31,76 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
         this.chronicVisitRepository = chronicVisitRepository;
     }
 
+    /** MEDICAL_RECORDS_GET_EXAM_DETAILS - Retrieves CAP-specific clinical findings associated with the requested exam. */
+    @Override
+    @Transactional(readOnly = true)
+    public AcuteExamFindingsResponse getAcuteExamFindings(Long examId) {
+        return acuteVisitRepository.findById(examId)
+                .map(visit -> AcuteExamFindingsResponse.builder()
+                        .examId(examId)
+                        .loaiBenhAn("CAP")
+                        .coSanPhu(visit.getHasWheals())
+                        .coAnhSanPhu(visit.getHasWhealPhotos())
+                        .trieuChungDaGhiRo(visit.getSkinSymptoms())
+                        .trieuChungHoHapGhiRo(visit.getRespiratorySymptoms())
+                        .respiratorySymptomsVsUsual(visit.getRespiratorySymptomsComparedToUsual())
+                        .trieuChungTuanHoanGhiRo(visit.getCardiovascularSymptoms())
+                        .cardiovascularSymptomsVsUsual(visit.getCardiovascularSymptomsComparedToUsual())
+                        .trieuChungTieuHoaGhiRo(visit.getGastrointestinalSymptoms())
+                        .gastrointestinalSymptomsVsUsual(visit.getGastrointestinalSymptomsComparedToUsual())
+                        .soLanNon(visit.getVomitingEpisodes())
+                        .build())
+                .orElse(null);
+    }
+
+    /** MEDICAL_RECORDS_GET_EXAM_DETAILS - Retrieves MAN-specific clinical findings associated with the requested exam. */
+    @Override
+    @Transactional(readOnly = true)
+    public ChronicExamFindingsResponse getChronicExamFindings(Long examId) {
+        return chronicVisitRepository.findById(examId)
+                .map(visit -> ChronicExamFindingsResponse.builder()
+                        .examId(examId)
+                        .loaiBenhAn("MAN")
+                        .hienTaiCoSanPhu(visit.getCurrentlyHasWheals())
+                        .uuTheNgauNhien(visit.getSpontaneousPredominance())
+                        .trongDotCoPhuMach(visit.getAngioedemaDuringEpisode())
+                        .hienTaiCoPhuMach(visit.getCurrentlyHasAngioedema())
+                        .phuViTriMat(visit.getEyelidEdema())
+                        .phuViTriMoi(visit.getLipEdema())
+                        .phuViTriLuoi(visit.getTongueEdema())
+                        .phuViTriThanhQuan(visit.getLaryngealEdema())
+                        .phuViTriBoPhanSinhDuc(visit.getGenitalEdema())
+                        .phuViTriKhac(visit.getEdemaAtOtherLocation())
+                        .phuViTriKhacGhiRo(visit.getOtherEdemaLocationDescription())
+                        .thoiGianTonTaiPhuMach(visit.getAngioedemaDurationWithoutMedication())
+                        .diemAas7(visit.getAas7Score() != null ? visit.getAas7Score().intValue() : null)
+                        .chanDoanTaiKham(visit.getFollowUpDiagnosis())
+                        .whealLocations(visit.getWhealLocations())
+                        .whealExacerbatingFactors(visit.getPapularUrticariaAggravatingFactor())
+                        .whealOccurrenceContext(visit.getWhealOnsetContext())
+                        .angioedemaEpisodeCount(visit.getAngioedemaEpisodesInCurrentPeriod())
+                        .angioedemaOccurrenceContext(visit.getAngioedemaOnsetContext())
+                        .severeAngioedemaHospitalizationCount(visit.getAngioedemaHospitalizations())
+                        .angioedemaDurationWithMedication(visit.getAngioedemaDurationWithMedication())
+                        .angioedemaSide(visit.getAngioedemaSide())
+                        .spontaneousUrticariaDurationWeeks(visit.getSpontaneousDurationWeeks())
+                        .inducibleUrticariaPredominant(visit.getInduciblePredominance())
+                        .inducibleUrticariaDurationWeeks(visit.getInducibleDurationWeeks())
+                        .equivalentUrticariaPattern(visit.getEquivalentPredominance())
+                        .urticariaPatternUnknown(visit.getPredominanceUnknown())
+                        .onsetOrderRelativeToWheals(visit.getOnsetOrderComparedToWheals())
+                        .angioedemaWithinLastWeek(visit.getAngioedemaWithinLastWeek())
+                        .occurrenceInterval(visit.getOnsetInterval())
+                        .otherFacialSwelling(visit.getOtherFacialEdema())
+                        .footSwelling(visit.getFootEdema())
+                        .handSwelling(visit.getHandEdema())
+                        .otherOrganAbnormalities(visit.getOtherOrganAbnormality())
+                        .otherOrganAbnormalityDetails(visit.getOtherOrganAbnormalityDescription())
+                        .build())
+                .orElse(null);
+    }
+
+    /** MEDICAL_RECORDS_UPSERT_ACUTE_EXAM_FINDINGS - Creates or updates CAP exam findings covering skin and mucosal, respiratory, circulatory, and digestive symptoms, wheals, and vomiting frequency. */
     @Override
     @Transactional
     public AcuteExamFindingsResponse upsertAcuteExamFindings(UpsertAcuteExamFindingsRequest req) {
@@ -93,11 +163,20 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
         } else if (Boolean.TRUE.equals(req.getTrieuChungTieuHoa())) {
             acuteVisit.setGastrointestinalSymptoms("Có triệu chứng tiêu hóa");
         }
+        if (req.getRespiratorySymptomsVsUsual() != null) {
+            acuteVisit.setRespiratorySymptomsComparedToUsual(req.getRespiratorySymptomsVsUsual());
+        }
+        if (req.getCardiovascularSymptomsVsUsual() != null) {
+            acuteVisit.setCardiovascularSymptomsComparedToUsual(req.getCardiovascularSymptomsVsUsual());
+        }
+        if (req.getGastrointestinalSymptomsVsUsual() != null) {
+            acuteVisit.setGastrointestinalSymptomsComparedToUsual(req.getGastrointestinalSymptomsVsUsual());
+        }
 
         acuteVisitRepository.save(acuteVisit);
 
         return AcuteExamFindingsResponse.builder()
-                .examId(String.valueOf(examIdLong))
+                .examId(examIdLong)
                 .loaiBenhAn("CAP")
                 .coSanPhu(req.getCoSanPhu() != null ? req.getCoSanPhu() : acuteVisit.getHasWheals())
                 .coAnhSanPhu(req.getCoAnhSanPhu() != null ? req.getCoAnhSanPhu() : acuteVisit.getHasWhealPhotos())
@@ -110,10 +189,13 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
                 .trieuChungTieuHoa(req.getTrieuChungTieuHoa())
                 .trieuChungTieuHoaGhiRo(req.getTrieuChungTieuHoaGhiRo() != null ? req.getTrieuChungTieuHoaGhiRo() : acuteVisit.getGastrointestinalSymptoms())
                 .soLanNon(req.getSoLanNon() != null ? req.getSoLanNon() : acuteVisit.getVomitingEpisodes())
-                .trieuChungKhac(req.getTrieuChungKhac())
+                .respiratorySymptomsVsUsual(acuteVisit.getRespiratorySymptomsComparedToUsual())
+                .cardiovascularSymptomsVsUsual(acuteVisit.getCardiovascularSymptomsComparedToUsual())
+                .gastrointestinalSymptomsVsUsual(acuteVisit.getGastrointestinalSymptomsComparedToUsual())
                 .build();
     }
 
+    /** MEDICAL_RECORDS_UPSERT_CHRONIC_EXAM_FINDINGS - Creates or updates MAN exam findings covering wheal characteristics, angioedema sites, the physician-entered AAS7 score, and the follow-up diagnosis. */
     @Override
     @Transactional
     public ChronicExamFindingsResponse upsertChronicExamFindings(UpsertChronicExamFindingsRequest req) {
@@ -137,6 +219,11 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
 
         if (req.getDiemAas7() != null && (req.getDiemAas7() < 0 || req.getDiemAas7() > 105)) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Điểm aas7 phải nằm trong khoảng từ 0 đến 105");
+        }
+        if (isNegative(req.getAngioedemaEpisodeCount()) || isNegative(req.getSevereAngioedemaHospitalizationCount())
+                || isNegative(req.getSpontaneousUrticariaDurationWeeks())
+                || isNegative(req.getInducibleUrticariaDurationWeeks())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Episode counts and durations must be non-negative");
         }
 
         if (Boolean.TRUE.equals(req.getPhuViTriKhac()) && (req.getPhuViTriKhacGhiRo() == null || req.getPhuViTriKhacGhiRo().isBlank())) {
@@ -197,11 +284,32 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
         if (req.getThoiGianTonTaiPhuMach() != null) {
             chronicVisit.setAngioedemaDurationWithoutMedication(req.getThoiGianTonTaiPhuMach());
         }
+        if (req.getWhealLocations() != null) chronicVisit.setWhealLocations(req.getWhealLocations());
+        if (req.getWhealExacerbatingFactors() != null) chronicVisit.setPapularUrticariaAggravatingFactor(req.getWhealExacerbatingFactors());
+        if (req.getWhealOccurrenceContext() != null) chronicVisit.setWhealOnsetContext(req.getWhealOccurrenceContext());
+        if (req.getAngioedemaEpisodeCount() != null) chronicVisit.setAngioedemaEpisodesInCurrentPeriod(req.getAngioedemaEpisodeCount());
+        if (req.getAngioedemaOccurrenceContext() != null) chronicVisit.setAngioedemaOnsetContext(req.getAngioedemaOccurrenceContext());
+        if (req.getSevereAngioedemaHospitalizationCount() != null) chronicVisit.setAngioedemaHospitalizations(req.getSevereAngioedemaHospitalizationCount());
+        if (req.getAngioedemaDurationWithMedication() != null) chronicVisit.setAngioedemaDurationWithMedication(req.getAngioedemaDurationWithMedication());
+        if (req.getAngioedemaSide() != null) chronicVisit.setAngioedemaSide(req.getAngioedemaSide());
+        if (req.getSpontaneousUrticariaDurationWeeks() != null) chronicVisit.setSpontaneousDurationWeeks(req.getSpontaneousUrticariaDurationWeeks());
+        if (req.getInducibleUrticariaPredominant() != null) chronicVisit.setInduciblePredominance(req.getInducibleUrticariaPredominant());
+        if (req.getInducibleUrticariaDurationWeeks() != null) chronicVisit.setInducibleDurationWeeks(req.getInducibleUrticariaDurationWeeks());
+        if (req.getEquivalentUrticariaPattern() != null) chronicVisit.setEquivalentPredominance(req.getEquivalentUrticariaPattern());
+        if (req.getUrticariaPatternUnknown() != null) chronicVisit.setPredominanceUnknown(req.getUrticariaPatternUnknown());
+        if (req.getOnsetOrderRelativeToWheals() != null) chronicVisit.setOnsetOrderComparedToWheals(req.getOnsetOrderRelativeToWheals());
+        if (req.getAngioedemaWithinLastWeek() != null) chronicVisit.setAngioedemaWithinLastWeek(req.getAngioedemaWithinLastWeek());
+        if (req.getOccurrenceInterval() != null) chronicVisit.setOnsetInterval(req.getOccurrenceInterval());
+        if (req.getOtherFacialSwelling() != null) chronicVisit.setOtherFacialEdema(req.getOtherFacialSwelling());
+        if (req.getFootSwelling() != null) chronicVisit.setFootEdema(req.getFootSwelling());
+        if (req.getHandSwelling() != null) chronicVisit.setHandEdema(req.getHandSwelling());
+        if (req.getOtherOrganAbnormalities() != null) chronicVisit.setOtherOrganAbnormality(req.getOtherOrganAbnormalities());
+        if (req.getOtherOrganAbnormalityDetails() != null) chronicVisit.setOtherOrganAbnormalityDescription(req.getOtherOrganAbnormalityDetails());
 
         chronicVisitRepository.save(chronicVisit);
 
         return ChronicExamFindingsResponse.builder()
-                .examId(String.valueOf(examIdLong))
+                .examId(examIdLong)
                 .loaiBenhAn("MAN")
                 .hienTaiCoSanPhu(req.getHienTaiCoSanPhu() != null ? req.getHienTaiCoSanPhu() : chronicVisit.getCurrentlyHasWheals())
                 .coAnhSanPhu(req.getCoAnhSanPhu())
@@ -221,6 +329,35 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
                 .thoiGianTonTaiPhuMach(req.getThoiGianTonTaiPhuMach() != null ? req.getThoiGianTonTaiPhuMach() : chronicVisit.getAngioedemaDurationWithoutMedication())
                 .diemAas7(req.getDiemAas7() != null ? req.getDiemAas7() : (chronicVisit.getAas7Score() != null ? chronicVisit.getAas7Score().intValue() : null))
                 .chanDoanTaiKham(req.getChanDoanTaiKham() != null ? req.getChanDoanTaiKham() : chronicVisit.getFollowUpDiagnosis())
+                .whealLocations(chronicVisit.getWhealLocations())
+                .whealExacerbatingFactors(chronicVisit.getPapularUrticariaAggravatingFactor())
+                .whealOccurrenceContext(chronicVisit.getWhealOnsetContext())
+                .angioedemaEpisodeCount(chronicVisit.getAngioedemaEpisodesInCurrentPeriod())
+                .angioedemaOccurrenceContext(chronicVisit.getAngioedemaOnsetContext())
+                .severeAngioedemaHospitalizationCount(chronicVisit.getAngioedemaHospitalizations())
+                .angioedemaDurationWithMedication(chronicVisit.getAngioedemaDurationWithMedication())
+                .angioedemaSide(chronicVisit.getAngioedemaSide())
+                .spontaneousUrticariaDurationWeeks(chronicVisit.getSpontaneousDurationWeeks())
+                .inducibleUrticariaPredominant(chronicVisit.getInduciblePredominance())
+                .inducibleUrticariaDurationWeeks(chronicVisit.getInducibleDurationWeeks())
+                .equivalentUrticariaPattern(chronicVisit.getEquivalentPredominance())
+                .urticariaPatternUnknown(chronicVisit.getPredominanceUnknown())
+                .onsetOrderRelativeToWheals(chronicVisit.getOnsetOrderComparedToWheals())
+                .angioedemaWithinLastWeek(chronicVisit.getAngioedemaWithinLastWeek())
+                .occurrenceInterval(chronicVisit.getOnsetInterval())
+                .otherFacialSwelling(chronicVisit.getOtherFacialEdema())
+                .footSwelling(chronicVisit.getFootEdema())
+                .handSwelling(chronicVisit.getHandEdema())
+                .otherOrganAbnormalities(chronicVisit.getOtherOrganAbnormality())
+                .otherOrganAbnormalityDetails(chronicVisit.getOtherOrganAbnormalityDescription())
                 .build();
+    }
+
+    private boolean isNegative(Integer value) {
+        return value != null && value < 0;
+    }
+
+    private boolean isNegative(java.math.BigDecimal value) {
+        return value != null && value.signum() < 0;
     }
 }

@@ -26,8 +26,8 @@ public class VitalSign {
     @Column(name = "huyet_ap_tam_thu") private BigDecimal systolicBloodPressure;
     @Column(name = "huyet_ap_tam_truong") private BigDecimal diastolicBloodPressure;
     @Column(name = "nhip_tho") private BigDecimal respiratoryRate;
-    @Column(name = "bat_thuong_co_quan_khac") private Boolean otherOrganAbnormality;
-    @Column(name = "bat_thuong_co_quan_khac_ghi_ro") private String otherOrganAbnormalityDescription;
+    @Transient private Boolean otherOrganAbnormality;
+    @Transient private String otherOrganAbnormalityDescription;
     @Column(name = "thoi_diem_tao", nullable = false) private OffsetDateTime createdAt;
     @Column(name = "thoi_diem_cap_nhat", nullable = false) private OffsetDateTime updatedAt;
 

@@ -62,7 +62,7 @@ class ExamFindingsControllerTest {
                     .build();
 
             AcuteExamFindingsResponse response = AcuteExamFindingsResponse.builder()
-                    .examId("1")
+                    .examId(1L)
                     .loaiBenhAn("CAP")
                     .coSanPhu(true)
                     .coAnhSanPhu(false)
@@ -79,9 +79,9 @@ class ExamFindingsControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.message").value("Cập nhật triệu chứng phiên khám cấp thành công"))
-                    .andExpect(jsonPath("$.data.exam_id").value("1"))
-                    .andExpect(jsonPath("$.data.loai_benh_an").value("CAP"))
-                    .andExpect(jsonPath("$.data.co_san_phu").value(true));
+                    .andExpect(jsonPath("$.data.exam_id").value(1))
+                    .andExpect(jsonPath("$.data.record_type").value("CAP"))
+                    .andExpect(jsonPath("$.data.has_wheals").value(true));
         }
 
         @Test
@@ -118,7 +118,7 @@ class ExamFindingsControllerTest {
                     .build();
 
             ChronicExamFindingsResponse response = ChronicExamFindingsResponse.builder()
-                    .examId("2")
+                    .examId(2L)
                     .loaiBenhAn("MAN")
                     .hienTaiCoSanPhu(true)
                     .trongDotCoPhuMach(true)
@@ -135,9 +135,9 @@ class ExamFindingsControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.message").value("Cập nhật triệu chứng phiên khám mạn thành công"))
-                    .andExpect(jsonPath("$.data.exam_id").value("2"))
-                    .andExpect(jsonPath("$.data.loai_benh_an").value("MAN"))
-                    .andExpect(jsonPath("$.data.diem_aas7").value(28));
+                    .andExpect(jsonPath("$.data.exam_id").value(2))
+                    .andExpect(jsonPath("$.data.record_type").value("MAN"))
+                    .andExpect(jsonPath("$.data.aas7_score").value(28));
         }
     }
 }

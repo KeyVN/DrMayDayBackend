@@ -65,8 +65,8 @@ class VitalSignsControllerTest {
                     .build();
 
             VitalSignsResponse response = VitalSignsResponse.builder()
-                    .vitalSignId("10")
-                    .examId("1")
+                    .vitalSignId(10L)
+                    .examId(1L)
                     .machLanPhut(80)
                     .huyetApTamThu(120)
                     .huyetApTamTruong(80)
@@ -82,8 +82,8 @@ class VitalSignsControllerTest {
                             .content(objectMapper.writeValueAsString(req)))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
-                    .andExpect(jsonPath("$.data.vital_sign_id").value("10"))
-                    .andExpect(jsonPath("$.data.mach_lan_phut").value(80));
+                    .andExpect(jsonPath("$.data.vital_sign_id").value(10))
+                    .andExpect(jsonPath("$.data.heart_rate").value(80));
         }
     }
 
@@ -95,8 +95,8 @@ class VitalSignsControllerTest {
         @DisplayName("[Happy Path] Existing vital signs are returned for the exam")
         void getListVitalSigns_existingExam_returnsVitalSigns() throws Exception {
             VitalSignsResponse item = VitalSignsResponse.builder()
-                    .vitalSignId("10")
-                    .examId("1")
+                    .vitalSignId(10L)
+                    .examId(1L)
                     .machLanPhut(80)
                     .build();
 
@@ -107,7 +107,7 @@ class VitalSignsControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data").isArray())
-                    .andExpect(jsonPath("$.data[0].vital_sign_id").value("10"));
+                    .andExpect(jsonPath("$.data[0].vital_sign_id").value(10));
         }
 
         @Test

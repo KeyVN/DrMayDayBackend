@@ -72,8 +72,8 @@ class VitalSignsServiceImplTest {
             VitalSignsResponse res = vitalSignsService.addVitalSigns(req);
 
             assertNotNull(res);
-            assertEquals("50", res.getVitalSignId());
-            assertEquals("1", res.getExamId());
+            assertEquals(50L, res.getVitalSignId());
+            assertEquals(1L, res.getExamId());
             assertEquals(80, res.getMachLanPhut());
             assertEquals(120, res.getHuyetApTamThu());
             assertEquals(80, res.getHuyetApTamTruong());
@@ -160,7 +160,7 @@ class VitalSignsServiceImplTest {
             List<VitalSignsResponse> result = vitalSignsService.getListVitalSigns("1");
 
             assertEquals(1, result.size());
-            assertEquals("50", result.get(0).getVitalSignId());
+            assertEquals(50L, result.get(0).getVitalSignId());
             assertEquals(80, result.get(0).getMachLanPhut());
         }
 

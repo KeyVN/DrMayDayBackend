@@ -31,6 +31,7 @@ public class AcuteDiagnosisServiceImpl implements AcuteDiagnosisService {
         this.acuteRepo = acuteRepo;
     }
 
+    /** MEDICAL_RECORDS_UPSERT_ACUTE_DIAGNOSIS - Creates or updates CAP-level clinical information, including diagnosis, suspected factors, and relevant history; applies only to CAP records. */
     @Override
     @Transactional
     public AcuteDiagnosisResponse upsertAcuteDiagnosis(UpsertAcuteDiagnosisRequest req) {

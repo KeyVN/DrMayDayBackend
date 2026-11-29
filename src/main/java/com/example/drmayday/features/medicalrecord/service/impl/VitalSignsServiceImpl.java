@@ -5,14 +5,12 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.SecurityUtils;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.MedicalVisit;
-import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.entity.VitalSign;
 import com.example.drmayday.features.medicalrecord.dto.AddVitalSignsRequest;
 import com.example.drmayday.features.medicalrecord.dto.VitalSignsResponse;
 import com.example.drmayday.features.medicalrecord.service.VitalSignsService;
 import com.example.drmayday.repository.MedicalRecordRepository;
 import com.example.drmayday.repository.MedicalVisitRepository;
-import com.example.drmayday.repository.UserAccountRepository;
 import com.example.drmayday.repository.VitalSignRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,18 +26,16 @@ public class VitalSignsServiceImpl implements VitalSignsService {
     private final MedicalVisitRepository medicalVisitRepository;
     private final MedicalRecordRepository medicalRecordRepository;
     private final VitalSignRepository vitalSignRepository;
-    private final UserAccountRepository userAccountRepository;
 
     public VitalSignsServiceImpl(MedicalVisitRepository medicalVisitRepository,
                                  MedicalRecordRepository medicalRecordRepository,
-                                 VitalSignRepository vitalSignRepository,
-                                 UserAccountRepository userAccountRepository) {
+                                 VitalSignRepository vitalSignRepository) {
         this.medicalVisitRepository = medicalVisitRepository;
         this.medicalRecordRepository = medicalRecordRepository;
         this.vitalSignRepository = vitalSignRepository;
-        this.userAccountRepository = userAccountRepository;
     }
 
+    /** MEDICAL_RECORDS_ADD_VITAL_SIGNS - Adds an exam-linked measurement of vital signs and physical-organ findings for CAP monitoring or MAN examination. */
     @Override
     @Transactional
     public VitalSignsResponse addVitalSigns(AddVitalSignsRequest req) {
@@ -87,13 +83,13 @@ public class VitalSignsServiceImpl implements VitalSignsService {
         VitalSign entity = VitalSign.builder()
                 .medicalVisitId(examIdLong)
                 .timestamp(req.getThoiDiemDo() != null ? req.getThoiDiemDo() : OffsetDateTime.now())
+                .consciousness(req.getConsciousnessLevel())
+                .temperature(req.getTemperature())
                 .pulse(req.getMachLanPhut() != null ? BigDecimal.valueOf(req.getMachLanPhut()) : null)
                 .systolicBloodPressure(req.getHuyetApTamThu() != null ? BigDecimal.valueOf(req.getHuyetApTamThu()) : null)
                 .diastolicBloodPressure(req.getHuyetApTamTruong() != null ? BigDecimal.valueOf(req.getHuyetApTamTruong()) : null)
                 .respiratoryRate(req.getNhipThoLanPhut() != null ? BigDecimal.valueOf(req.getNhipThoLanPhut()) : null)
                 .oxygenSaturation(req.getSpo2PhanTram())
-                .otherOrganAbnormality(req.getCoBatThuongCoQuan())
-                .otherOrganAbnormalityDescription(req.getBatThuongCoQuanGhiRo())
                 .build();
 
         VitalSign saved = vitalSignRepository.save(entity);
@@ -101,6 +97,7 @@ public class VitalSignsServiceImpl implements VitalSignsService {
         return mapToResponse(saved);
     }
 
+    /** MEDICAL_RECORDS_GET_LIST_VITAL_SIGNS - Returns vital-signs and physical-examination entries for an exam, ordered by measurement time. */
     @Override
     @Transactional(readOnly = true)
     public List<VitalSignsResponse> getListVitalSigns(String examId) {
@@ -123,13 +120,7 @@ public class VitalSignsServiceImpl implements VitalSignsService {
             MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
                     .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Hồ sơ bệnh án không tìm thấy"));
 
-            Long currentUserId = SecurityUtils.getCurrentUserId();
-            UserAccount account = userAccountRepository.findById(currentUserId).orElse(null);
-            Long callerPatientId = (account != null && account.getPerson() != null)
-                    ? account.getPerson().getPersonId()
-                    : currentUserId;
-
-            if (!record.getPatientId().equals(callerPatientId)) {
+            if (!record.getPatientId().equals(SecurityUtils.getCurrentPersonId())) {
                 throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, "Không thể truy cập dữ liệu của người dùng khác");
             }
         }
@@ -140,16 +131,19 @@ public class VitalSignsServiceImpl implements VitalSignsService {
 
     private VitalSignsResponse mapToResponse(VitalSign entity) {
         return VitalSignsResponse.builder()
-                .vitalSignId(entity.getVitalSignId() != null ? String.valueOf(entity.getVitalSignId()) : null)
-                .examId(entity.getMedicalVisitId() != null ? String.valueOf(entity.getMedicalVisitId()) : null)
+                .vitalSignId(entity.getVitalSignId())
+                .examId(entity.getMedicalVisitId())
                 .thoiDiemDo(entity.getTimestamp())
+                .doctorId(entity.getPhysicianId())
+                .consciousnessLevel(entity.getConsciousness())
+                .temperature(entity.getTemperature())
                 .machLanPhut(entity.getPulse() != null ? entity.getPulse().intValue() : null)
                 .huyetApTamThu(entity.getSystolicBloodPressure() != null ? entity.getSystolicBloodPressure().intValue() : null)
                 .huyetApTamTruong(entity.getDiastolicBloodPressure() != null ? entity.getDiastolicBloodPressure().intValue() : null)
                 .nhipThoLanPhut(entity.getRespiratoryRate() != null ? entity.getRespiratoryRate().intValue() : null)
                 .spo2PhanTram(entity.getOxygenSaturation())
-                .coBatThuongCoQuan(entity.getOtherOrganAbnormality())
-                .batThuongCoQuanGhiRo(entity.getOtherOrganAbnormalityDescription())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
                 .build();
     }
 }

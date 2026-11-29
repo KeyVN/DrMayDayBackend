@@ -26,6 +26,11 @@ public final class SecurityUtils {
         return getCurrentUser().getUserId();
     }
 
+    public static Long getCurrentPersonId() {
+        UserPrincipal principal = getCurrentUser();
+        return principal.getPersonId() != null ? principal.getPersonId() : principal.getUserId();
+    }
+
     public static String getCurrentUserPhone() {
         return getCurrentUser().getPhone();
     }

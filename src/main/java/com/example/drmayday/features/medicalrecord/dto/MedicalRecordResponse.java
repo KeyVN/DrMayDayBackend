@@ -14,19 +14,19 @@ import java.math.BigDecimal;
 public class MedicalRecordResponse {
     @JsonProperty("record_id") private Long recordId;
     @JsonProperty("patient_id") private Long patientId;
-    @JsonProperty("loai_benh_an") private String loaiBenhAn;
-    @JsonProperty("trang_thai") private String trangThai;
-    @JsonProperty("chan_doan_tuyen_truoc") private String chanDoanTuyenTruoc;
-    @JsonProperty("chan_doan_ban_dau_phong_kham") private String chanDoanBanDauPhongKham;
-    @JsonProperty("thoi_gian_khoi_phat_tuan") private BigDecimal thoiGianKhoiPhatTuan;
-    @JsonProperty("thoi_diem_kham_lan_dau") private String thoiDiemKhamLanDau;
-    @JsonProperty("ngay_bat_dau_dieu_tri_ngoai_tru") private String ngayBatDauDieuTriNgoaiTru;
-    @JsonProperty("ngay_ket_thuc_dieu_tri_ngoai_tru") private String ngayKetThucDieuTriNgoaiTru;
-    @JsonProperty("ket_qua_dieu_tri_bao_hiem") private String ketQuaDieuTriBaoHiem;
-    @JsonProperty("tien_su_gia_dinh") private String tienSuGiaDinh;
-    @JsonProperty("tien_su_gia_dinh_ghi_ro") private String tienSuGiaDinhGhiRo;
-    @JsonProperty("da_dieu_tri_truoc_kham") private Boolean daDieuTriTruocKham;
-    @JsonProperty("ho_ten") private String hoTen;
+    @JsonProperty("record_type") private String loaiBenhAn;
+    @JsonProperty("status") private String trangThai;
+    @JsonProperty("referral_diagnosis") private String chanDoanTuyenTruoc;
+    @JsonProperty("initial_clinic_diagnosis") private String chanDoanBanDauPhongKham;
+    @JsonProperty("onset_duration_weeks") private BigDecimal thoiGianKhoiPhatTuan;
+    @JsonProperty("first_examination_at") private String thoiDiemKhamLanDau;
+    @JsonProperty("outpatient_treatment_start_date") private String ngayBatDauDieuTriNgoaiTru;
+    @JsonProperty("outpatient_treatment_end_date") private String ngayKetThucDieuTriNgoaiTru;
+    @JsonProperty("insurance_treatment_outcome") private String ketQuaDieuTriBaoHiem;
+    @JsonProperty("family_history") private String tienSuGiaDinh;
+    @JsonProperty("family_history_details") private String tienSuGiaDinhGhiRo;
+    @JsonProperty("treated_before_first_visit") private Boolean daDieuTriTruocKham;
+    @JsonProperty("full_name") private String hoTen;
 
     public static MedicalRecordResponse from(MedicalRecord r) {
         return MedicalRecordResponse.builder()

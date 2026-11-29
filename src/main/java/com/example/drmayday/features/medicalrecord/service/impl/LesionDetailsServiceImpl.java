@@ -27,22 +27,19 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
     private final AcuteLesionDetailRepository acuteLesionDetailRepository;
     private final WhealLesionDetailRepository whealLesionDetailRepository;
     private final WhealFeatureRepository whealFeatureRepository;
-    private final UserAccountRepository userAccountRepository;
-
     public LesionDetailsServiceImpl(MedicalVisitRepository medicalVisitRepository,
                                     MedicalRecordRepository medicalRecordRepository,
                                     AcuteLesionDetailRepository acuteLesionDetailRepository,
                                     WhealLesionDetailRepository whealLesionDetailRepository,
-                                    WhealFeatureRepository whealFeatureRepository,
-                                    UserAccountRepository userAccountRepository) {
+                                    WhealFeatureRepository whealFeatureRepository) {
         this.medicalVisitRepository = medicalVisitRepository;
         this.medicalRecordRepository = medicalRecordRepository;
         this.acuteLesionDetailRepository = acuteLesionDetailRepository;
         this.whealLesionDetailRepository = whealLesionDetailRepository;
         this.whealFeatureRepository = whealFeatureRepository;
-        this.userAccountRepository = userAccountRepository;
     }
 
+    /** MEDICAL_RECORDS_ADD_LESION_DETAILS_BULK - Adds one or more lesion-detail entries to an exam and routes each entry to the CAP or MAN storage table based on the exam's record type. */
     @Override
     @Transactional
     public List<LesionDetailResponse> addLesionDetailsBulk(AddLesionDetailsBulkRequest req) {
@@ -69,25 +66,31 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
         if ("CAP".equals(loaiBenhAn)) {
             for (LesionDetailItemRequest item : req.getItems()) {
                 String viTri = item.getViTriTonThuong() != null ? item.getViTriTonThuong() : item.getViTri();
-                if (viTri == null || viTri.isBlank()) {
-                    throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Vị trí tổn thương là bắt buộc cho chi tiết tổn thương cấp tính");
+                BigDecimal maximumSize = item.getMaximumSizeMm() != null ? item.getMaximumSizeMm() : item.getKichThuocMm();
+                if (isNegative(maximumSize) || isNegative(item.getMinimumSizeMm()) || isNegative(item.getUniformSizeMm())
+                        || isNegative(item.getThoiGianTonTaiGio())
+                        || (item.getWhealCount() != null && item.getWhealCount() < 0)) {
+                    throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Lesion dimensions, duration, and count must be non-negative");
                 }
-                if (item.getKichThuocMm() != null && item.getKichThuocMm().compareTo(BigDecimal.ZERO) <= 0) {
-                    throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Kích thước mm phải lớn hơn 0");
-                }
-                if (item.getThoiGianTonTaiGio() != null && item.getThoiGianTonTaiGio().compareTo(BigDecimal.ZERO) < 0) {
-                    throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Thời gian tồn tại giờ phải lớn hơn hoặc bằng 0");
+                if (item.getMinimumSizeMm() != null && maximumSize != null
+                        && item.getMinimumSizeMm().compareTo(maximumSize) > 0) {
+                    throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "minimum_size_mm must not exceed maximum_size_mm");
                 }
 
                 AcuteLesionDetail entity = AcuteLesionDetail.builder()
                         .medicalVisitId(examIdLong)
                         .location(viTri)
                         .lesionType(item.getLoaiTonThuong())
-                        .maximumSizeMm(item.getKichThuocMm())
-                        .uniformSizeMm(item.getKichThuocMm())
-                        .averageLesionDuration(item.getThoiGianTonTaiGio())
-                        .specialLocationDescription(item.getMoTaChiTiet())
                         .otherLesionType(item.getMauSac())
+                        .maximumSizeMm(maximumSize)
+                        .minimumSizeMm(item.getMinimumSizeMm())
+                        .uniformSizeMm(item.getUniformSizeMm() != null ? item.getUniformSizeMm() : item.getKichThuocMm())
+                        .sizeType(item.getSizeType())
+                        .averageLesionDuration(item.getThoiGianTonTaiGio())
+                        .lesionCourse(item.getProgression())
+                        .whealCount(item.getWhealCount())
+                        .angioedemaPresent(item.getAssociatedAngioedema())
+                        .specialLocationDescription(item.getMoTaChiTiet())
                         .build();
 
                 AcuteLesionDetail saved = acuteLesionDetailRepository.save(entity);
@@ -95,32 +98,40 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
             }
         } else if ("MAN".equals(loaiBenhAn)) {
             for (LesionDetailItemRequest item : req.getItems()) {
-                if (item.getMaDacDiemSanPhu() == null || item.getMaDacDiemSanPhu().isBlank()) {
-                    throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Mã đặc điểm sẩn phù là bắt buộc cho chi tiết tổn thương mạn tính");
-                }
-                if (item.getGiaTriGhiNhan() == null || item.getGiaTriGhiNhan().isBlank()) {
-                    throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Giá trị ghi nhận là bắt buộc cho chi tiết tổn thương mạn tính");
+                if (isNegative(item.getSize()) || isNegative(item.getDuration())
+                        || (item.getQuantity() != null && item.getQuantity() < 0)) {
+                    throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "size, duration, and quantity must be non-negative");
                 }
 
-                Long featureId;
-                try {
-                    featureId = Long.parseLong(item.getMaDacDiemSanPhu().trim());
-                } catch (NumberFormatException e) {
-                    throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Mã đặc điểm sẩn phù phải là giá trị số");
+                final Long featureId;
+                if (item.getMaDacDiemSanPhu() != null && !item.getMaDacDiemSanPhu().isBlank()) {
+                    try {
+                        featureId = Long.parseLong(item.getMaDacDiemSanPhu().trim());
+                    } catch (NumberFormatException e) {
+                        throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "wheal_characteristic_id must be numeric");
+                    }
+                } else {
+                    featureId = null;
                 }
-
-                WhealFeature feature = whealFeatureRepository.findById(featureId)
-                        .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Không tìm thấy mã đặc điểm sẩn phù: " + featureId));
+                String featureName = featureId == null ? null : whealFeatureRepository.findById(featureId)
+                        .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Unknown wheal_characteristic_id: " + featureId))
+                        .getName();
 
                 WhealLesionDetail entity = WhealLesionDetail.builder()
                         .medicalVisitId(examIdLong)
                         .whealFeatureId(featureId)
-                        .lesionType(item.getGiaTriGhiNhan())
-                        .location(item.getViTriGhiNhan())
+                        .lesionType(item.getLoaiTonThuong() != null ? item.getLoaiTonThuong() : item.getGiaTriGhiNhan())
+                        .size(item.getSize())
+                        .lesionDuration(item.getDuration())
+                        .timestamp(item.getMeasuredAt())
+                        .medicationStatus(item.getMedicationStatus())
+                        .quantity(item.getQuantity())
+                        .location(item.getViTriGhiNhan() != null ? item.getViTriGhiNhan()
+                                : item.getViTriTonThuong() != null ? item.getViTriTonThuong() : item.getViTri())
                         .build();
 
                 WhealLesionDetail saved = whealLesionDetailRepository.save(entity);
-                result.add(mapWhealToResponse(saved, feature.getName(), item.getGhiChu()));
+                result.add(mapWhealToResponse(saved, featureName, item.getGhiChu()));
             }
         } else {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH, "Loại bệnh án không được hỗ trợ: " + loaiBenhAn);
@@ -129,6 +140,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
         return result;
     }
 
+    /** MEDICAL_RECORDS_GET_LIST_LESION_DETAILS - Returns lesion details for an exam from the CAP or MAN storage table selected by the exam's record type. */
     @Override
     @Transactional(readOnly = true)
     public List<LesionDetailResponse> getListLesionDetails(String examId) {
@@ -151,13 +163,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
             MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
                     .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy hồ sơ bệnh án: " + visit.getMedicalRecordId()));
 
-            Long currentUserId = SecurityUtils.getCurrentUserId();
-            UserAccount account = userAccountRepository.findById(currentUserId).orElse(null);
-            Long callerPatientId = (account != null && account.getPerson() != null)
-                    ? account.getPerson().getPersonId()
-                    : currentUserId;
-
-            if (!record.getPatientId().equals(callerPatientId)) {
+            if (!record.getPatientId().equals(SecurityUtils.getCurrentPersonId())) {
                 throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, "Người dùng không có quyền truy cập dữ liệu của người khác");
             }
         }
@@ -183,6 +189,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
         }
     }
 
+    /** MEDICAL_RECORDS_UPDATE_LESION_DETAIL - Updates one lesion-detail entry by identifier in the CAP or MAN storage table selected by the supplied record type. */
     @Override
     @Transactional
     public LesionDetailResponse updateLesionDetail(String id, String loaiBenhAn, UpdateLesionDetailRequest req) {
@@ -206,20 +213,26 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
             AcuteLesionDetail entity = acuteLesionDetailRepository.findById(idLong)
                     .orElseThrow(() -> new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong));
 
-            if (req.getKichThuocMm() != null && req.getKichThuocMm().compareTo(BigDecimal.ZERO) <= 0) {
-                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Kích thước mm phải lớn hơn 0");
+            BigDecimal maximumSize = req.getKichThuocMm();
+            if (isNegative(maximumSize) || isNegative(req.getMinimumSizeMm()) || isNegative(req.getUniformSizeMm())
+                    || isNegative(req.getThoiGianTonTaiGio()) || (req.getWhealCount() != null && req.getWhealCount() < 0)) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Lesion dimensions, duration, and count must be non-negative");
             }
-            if (req.getThoiGianTonTaiGio() != null && req.getThoiGianTonTaiGio().compareTo(BigDecimal.ZERO) < 0) {
-                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Thời gian tồn tại (giờ) phải lớn hơn hoặc bằng 0");
+            if (req.getMinimumSizeMm() != null && maximumSize != null
+                    && req.getMinimumSizeMm().compareTo(maximumSize) > 0) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "minimum_size_mm must not exceed maximum_size_mm");
             }
 
             String viTri = req.getViTriTonThuong() != null ? req.getViTriTonThuong() : req.getViTri();
             if (viTri != null) entity.setLocation(viTri);
             if (req.getLoaiTonThuong() != null) entity.setLesionType(req.getLoaiTonThuong());
-            if (req.getKichThuocMm() != null) {
-                entity.setMaximumSizeMm(req.getKichThuocMm());
-                entity.setUniformSizeMm(req.getKichThuocMm());
-            }
+            if (req.getKichThuocMm() != null) entity.setMaximumSizeMm(req.getKichThuocMm());
+            if (req.getMinimumSizeMm() != null) entity.setMinimumSizeMm(req.getMinimumSizeMm());
+            if (req.getUniformSizeMm() != null) entity.setUniformSizeMm(req.getUniformSizeMm());
+            if (req.getSizeType() != null) entity.setSizeType(req.getSizeType());
+            if (req.getProgression() != null) entity.setLesionCourse(req.getProgression());
+            if (req.getWhealCount() != null) entity.setWhealCount(req.getWhealCount());
+            if (req.getAssociatedAngioedema() != null) entity.setAngioedemaPresent(req.getAssociatedAngioedema());
             if (req.getMauSac() != null) entity.setOtherLesionType(req.getMauSac());
             if (req.getThoiGianTonTaiGio() != null) entity.setAverageLesionDuration(req.getThoiGianTonTaiGio());
             if (req.getMoTaChiTiet() != null) entity.setSpecialLocationDescription(req.getMoTaChiTiet());
@@ -247,14 +260,27 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
                         .map(feature -> feature != null ? feature.getName() : null).orElse(null);
             }
 
-            if (req.getGiaTriGhiNhan() != null) entity.setLesionType(req.getGiaTriGhiNhan());
-            if (req.getViTriGhiNhan() != null) entity.setLocation(req.getViTriGhiNhan());
+            if (isNegative(req.getSize()) || isNegative(req.getDuration())
+                    || (req.getQuantity() != null && req.getQuantity() < 0)) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "size, duration, and quantity must be non-negative");
+            }
+            String lesionType = req.getLoaiTonThuong() != null ? req.getLoaiTonThuong() : req.getGiaTriGhiNhan();
+            if (lesionType != null) entity.setLesionType(lesionType);
+            String location = req.getViTriGhiNhan() != null
+                    ? req.getViTriGhiNhan() : req.getViTriTonThuong() != null ? req.getViTriTonThuong() : req.getViTri();
+            if (location != null) entity.setLocation(location);
+            if (req.getSize() != null) entity.setSize(req.getSize());
+            if (req.getDuration() != null) entity.setLesionDuration(req.getDuration());
+            if (req.getMeasuredAt() != null) entity.setTimestamp(req.getMeasuredAt());
+            if (req.getMedicationStatus() != null) entity.setMedicationStatus(req.getMedicationStatus());
+            if (req.getQuantity() != null) entity.setQuantity(req.getQuantity());
 
             WhealLesionDetail saved = whealLesionDetailRepository.save(entity);
             return mapWhealToResponse(saved, featureName, req.getGhiChu());
         }
     }
 
+    /** MEDICAL_RECORDS_DELETE_LESION_DETAIL - Deletes one lesion-detail entry by identifier from the CAP or MAN storage table selected by the supplied record type. */
     @Override
     @Transactional
     public void deleteLesionDetail(String id, String loaiBenhAn) {
@@ -289,28 +315,43 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
 
     private LesionDetailResponse mapAcuteToResponse(AcuteLesionDetail entity) {
         return LesionDetailResponse.builder()
-                .lesionDetailId(entity.getAcuteLesionDetailId() != null ? String.valueOf(entity.getAcuteLesionDetailId()) : null)
-                .examId(entity.getMedicalVisitId() != null ? String.valueOf(entity.getMedicalVisitId()) : null)
+                .lesionDetailId(entity.getAcuteLesionDetailId())
+                .examId(entity.getMedicalVisitId())
                 .loaiBenhAn("CAP")
                 .viTriTonThuong(entity.getLocation())
                 .loaiTonThuong(entity.getLesionType())
-                .kichThuocMm(entity.getMaximumSizeMm() != null ? entity.getMaximumSizeMm() : entity.getUniformSizeMm())
+                .kichThuocMm(entity.getMaximumSizeMm())
                 .mauSac(entity.getOtherLesionType())
                 .thoiGianTonTaiGio(entity.getAverageLesionDuration())
                 .moTaChiTiet(entity.getSpecialLocationDescription())
+                .minimumSizeMm(entity.getMinimumSizeMm())
+                .uniformSizeMm(entity.getUniformSizeMm())
+                .sizeType(entity.getSizeType())
+                .progression(entity.getLesionCourse())
+                .whealCount(entity.getWhealCount())
+                .associatedAngioedema(entity.getAngioedemaPresent())
                 .build();
     }
 
     private LesionDetailResponse mapWhealToResponse(WhealLesionDetail entity, String featureName, String ghiChu) {
         return LesionDetailResponse.builder()
-                .lesionDetailId(entity.getWhealLesionDetailId() != null ? String.valueOf(entity.getWhealLesionDetailId()) : null)
-                .examId(entity.getMedicalVisitId() != null ? String.valueOf(entity.getMedicalVisitId()) : null)
+                .lesionDetailId(entity.getWhealLesionDetailId())
+                .examId(entity.getMedicalVisitId())
                 .loaiBenhAn("MAN")
-                .maDacDiemSanPhu(entity.getWhealFeatureId() != null ? String.valueOf(entity.getWhealFeatureId()) : null)
+                .maDacDiemSanPhu(entity.getWhealFeatureId())
                 .tenDacDiem(featureName)
-                .giaTriGhiNhan(entity.getLesionType())
-                .viTriGhiNhan(entity.getLocation())
+                .loaiTonThuong(entity.getLesionType())
+                .viTriTonThuong(entity.getLocation())
                 .ghiChu(ghiChu)
+                .size(entity.getSize())
+                .duration(entity.getLesionDuration())
+                .measuredAt(entity.getTimestamp())
+                .medicationStatus(entity.getMedicationStatus())
+                .quantity(entity.getQuantity())
                 .build();
+    }
+
+    private boolean isNegative(BigDecimal value) {
+        return value != null && value.signum() < 0;
     }
 }

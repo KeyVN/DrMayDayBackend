@@ -86,7 +86,7 @@ class LesionDetailsServiceImplTest {
 
             assertNotNull(res);
             assertEquals(1, res.size());
-            assertEquals("101", res.get(0).getLesionDetailId());
+            assertEquals(101L, res.get(0).getLesionDetailId());
             assertEquals("CAP", res.get(0).getLoaiBenhAn());
             assertEquals("Chi trên", res.get(0).getViTriTonThuong());
             verify(acuteLesionDetailRepository).save(any(AcuteLesionDetail.class));
@@ -128,7 +128,7 @@ class LesionDetailsServiceImplTest {
 
             assertNotNull(res);
             assertEquals(1, res.size());
-            assertEquals("202", res.get(0).getLesionDetailId());
+            assertEquals(202L, res.get(0).getLesionDetailId());
             assertEquals("MAN", res.get(0).getLoaiBenhAn());
             assertEquals("Hình tròn", res.get(0).getTenDacDiem());
             verify(whealLesionDetailRepository).save(any(WhealLesionDetail.class));
@@ -158,7 +158,7 @@ class LesionDetailsServiceImplTest {
             List<LesionDetailResponse> result = lesionDetailsService.getListLesionDetails("1");
 
             assertEquals(1, result.size());
-            assertEquals("101", result.get(0).getLesionDetailId());
+            assertEquals(101L, result.get(0).getLesionDetailId());
             assertEquals("Mặt", result.get(0).getViTriTonThuong());
         }
 
@@ -196,7 +196,7 @@ class LesionDetailsServiceImplTest {
             LesionDetailResponse res = lesionDetailsService.updateLesionDetail("101", "CAP", req);
 
             assertNotNull(res);
-            assertEquals("101", res.getLesionDetailId());
+            assertEquals(101L, res.getLesionDetailId());
             assertEquals("Toàn thân", res.getViTriTonThuong());
             verify(acuteLesionDetailRepository).save(any(AcuteLesionDetail.class));
         }

@@ -11,32 +11,32 @@ import lombok.Data;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class AcuteDiagnosisResponse {
     @JsonProperty("record_id") private Long recordId;
-    @JsonProperty("loai_benh_an") private String loaiBenhAn;
-    @JsonProperty("nhap_vien") private Boolean nhapVien;
-    @JsonProperty("cd_soc_phan_ve") private Boolean cdSocPhanVe;
-    @JsonProperty("cd_phan_ve") private Boolean cdPhanVe;
-    @JsonProperty("cd_may_day_cap_nang") private Boolean cdMayDayCapNang;
-    @JsonProperty("cd_may_day_cap_thong_thuong") private Boolean cdMayDayCapThongThuong;
-    @JsonProperty("tien_su_benh_nen_da") private String tienSuBenhNenDa;
-    @JsonProperty("tien_su_benh_nen_ho_hap") private String tienSuBenhNenHoHap;
-    @JsonProperty("tien_su_benh_nen_tuan_hoan") private String tienSuBenhNenTuanHoan;
-    @JsonProperty("tien_su_benh_tim_mach_ghi_ro") private String tienSuBenhTimMachGhiRo;
-    @JsonProperty("tien_su_benh_tieu_hoa_man_tinh_ghi_ro") private String tienSuBenhTieuHoaManTinhGhiRo;
-    @JsonProperty("tien_su_benh_nen_tieu_hoa") private String tienSuBenhNenTieuHoa;
-    @JsonProperty("nhom_yeu_to_nghi_ngo") private String nhomYeuToNghiNgo;
-    @JsonProperty("co_nghi_ngo_dot_nay") private Boolean coNghiNgoDotNay;
-    @JsonProperty("ten_yeu_to_nghi_ngo") private String tenYeuToNghiNgo;
-    @JsonProperty("loai_tien_su") private String loaiTienSu;
-    @JsonProperty("da_tung_phan_ung_truoc_day") private Boolean daTungPhanUngTruocDay;
-    @JsonProperty("thoi_gian_tiep_xuc_den_khoi_phat") private String thoiGianTiepXucDenKhoiPhat;
-    @JsonProperty("thoi_gian_keo_dai_tb") private String thoiGianKeoDaiTb;
-    @JsonProperty("dot_gan_nhat_cach") private String dotGanNhatCach;
-    @JsonProperty("tien_su_phan_ve_ghi_ro") private String tienSuPhanVeGhiRo;
-    @JsonProperty("tien_su_di_ung_ghi_ro") private String tienSuDiUngGhiRo;
-    @JsonProperty("da_dieu_tri_benh_dot_nay") private Boolean daDieuTriBenhDotNay;
-    @JsonProperty("tuoi_lan_dau_bi_benh") private Integer tuoiLanDauBiBenh;
-    @JsonProperty("so_lan_may_day_cap_truoc") private Integer soLanMayDayCapTruoc;
-    @JsonProperty("benh_phu") private String benhPhu;
+    @JsonProperty("record_type") private String loaiBenhAn;
+    @JsonProperty("hospitalized") private Boolean nhapVien;
+    @JsonProperty("diagnosed_anaphylactic_shock") private Boolean cdSocPhanVe;
+    @JsonProperty("diagnosed_anaphylaxis") private Boolean cdPhanVe;
+    @JsonProperty("diagnosed_severe_acute_urticaria") private Boolean cdMayDayCapNang;
+    @JsonProperty("diagnosed_common_acute_urticaria") private Boolean cdMayDayCapThongThuong;
+    @JsonProperty("underlying_skin_disease_history") private String tienSuBenhNenDa;
+    @JsonProperty("underlying_respiratory_disease_history") private String tienSuBenhNenHoHap;
+    @JsonProperty("underlying_circulatory_disease_history") private String tienSuBenhNenTuanHoan;
+    @JsonProperty("cardiovascular_history_details") private String tienSuBenhTimMachGhiRo;
+    @JsonProperty("chronic_gastrointestinal_history_details") private String tienSuBenhTieuHoaManTinhGhiRo;
+    @JsonProperty("underlying_gastrointestinal_disease_history") private String tienSuBenhNenTieuHoa;
+    @JsonProperty("suspected_trigger_group") private String nhomYeuToNghiNgo;
+    @JsonProperty("suspected_trigger_this_episode") private Boolean coNghiNgoDotNay;
+    @JsonProperty("suspected_trigger_name") private String tenYeuToNghiNgo;
+    @JsonProperty("history_type") private String loaiTienSu;
+    @JsonProperty("previous_reaction") private Boolean daTungPhanUngTruocDay;
+    @JsonProperty("exposure_to_onset_duration") private String thoiGianTiepXucDenKhoiPhat;
+    @JsonProperty("average_duration") private String thoiGianKeoDaiTb;
+    @JsonProperty("time_since_last_episode") private String dotGanNhatCach;
+    @JsonProperty("anaphylaxis_history_details") private String tienSuPhanVeGhiRo;
+    @JsonProperty("allergy_history_details") private String tienSuDiUngGhiRo;
+    @JsonProperty("treated_for_current_episode") private Boolean daDieuTriBenhDotNay;
+    @JsonProperty("age_at_first_onset") private Integer tuoiLanDauBiBenh;
+    @JsonProperty("previous_acute_urticaria_episode_count") private Integer soLanMayDayCapTruoc;
+    @JsonProperty("comorbid_conditions") private String benhPhu;
 
     public static AcuteDiagnosisResponse from(AcuteUrticariaRecord r) {
         return AcuteDiagnosisResponse.builder()

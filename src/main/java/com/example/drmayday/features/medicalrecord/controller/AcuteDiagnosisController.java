@@ -22,8 +22,14 @@ public class AcuteDiagnosisController {
         this.service = service;
     }
 
+    /**
+     * MEDICAL_RECORDS_UPSERT_ACUTE_DIAGNOSIS - Creates or updates CAP-level clinical information, including diagnosis, suspected factors, and relevant history; applies only to CAP records.
+     *
+     * @param req CAP diagnosis and related clinical information
+     * @return The saved acute diagnosis
+     */
     @PutMapping
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
     public ResponseEntity<BaseResponse<AcuteDiagnosisResponse>> upsertAcuteDiagnosis(
             @Valid @RequestBody UpsertAcuteDiagnosisRequest req) {
         return ResponseEntity.ok(BaseResponse.ok(service.upsertAcuteDiagnosis(req)));

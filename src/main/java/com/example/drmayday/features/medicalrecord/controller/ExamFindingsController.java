@@ -24,6 +24,12 @@ public class ExamFindingsController {
         this.examFindingsService = examFindingsService;
     }
 
+    /**
+     * MEDICAL_RECORDS_UPSERT_ACUTE_EXAM_FINDINGS - Creates or updates CAP exam findings covering skin and mucosal, respiratory, circulatory, and digestive symptoms, wheals, and vomiting frequency.
+     *
+     * @param req CAP clinical findings for the exam
+     * @return The saved acute exam findings
+     */
     @PutMapping("/acute-exam-findings")
     @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<AcuteExamFindingsResponse>> upsertAcuteExamFindings(
@@ -32,6 +38,12 @@ public class ExamFindingsController {
         return ResponseEntity.ok(BaseResponse.success("Cập nhật triệu chứng phiên khám cấp thành công", data));
     }
 
+    /**
+     * MEDICAL_RECORDS_UPSERT_CHRONIC_EXAM_FINDINGS - Creates or updates MAN exam findings covering wheal characteristics, angioedema sites, the physician-entered AAS7 score, and the follow-up diagnosis.
+     *
+     * @param req MAN clinical findings for the exam
+     * @return The saved chronic exam findings
+     */
     @PutMapping("/chronic-exam-findings")
     @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<ChronicExamFindingsResponse>> upsertChronicExamFindings(

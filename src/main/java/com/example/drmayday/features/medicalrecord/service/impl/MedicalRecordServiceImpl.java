@@ -36,23 +36,31 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     private final PersonalMedicalHistoryRepository selfHistoryRepo;
     private final MedicalVisitRepository visitRepo;
     private final PatientRepository patientRepo;
+    private final AllergyOnsetContextRepository allergyRepo;
+    private final PreviousDiseaseEpisodeRepository previousEpisodesRepo;
+    private final InfectionStatusRepository infectionRepo;
 
     public MedicalRecordServiceImpl(MedicalRecordRepository medicalRecordRepo,
                                      AcuteUrticariaRecordRepository acuteRepo,
                                      ChronicUrticariaRecordRepository chronicRepo,
                                      PersonalMedicalHistoryRepository selfHistoryRepo,
                                      MedicalVisitRepository visitRepo,
-                                     PatientRepository patientRepo) {
+                                     PatientRepository patientRepo,
+                                     AllergyOnsetContextRepository allergyRepo,
+                                     PreviousDiseaseEpisodeRepository previousEpisodesRepo,
+                                     InfectionStatusRepository infectionRepo) {
         this.medicalRecordRepo = medicalRecordRepo;
         this.acuteRepo = acuteRepo;
         this.chronicRepo = chronicRepo;
         this.selfHistoryRepo = selfHistoryRepo;
         this.visitRepo = visitRepo;
         this.patientRepo = patientRepo;
+        this.allergyRepo = allergyRepo;
+        this.previousEpisodesRepo = previousEpisodesRepo;
+        this.infectionRepo = infectionRepo;
     }
 
-    // ── API 30: create_medical_record ──
-
+    /** MEDICAL_RECORDS_CREATE_MEDICAL_RECORD - Creates a patient medical record, derives its CAP or MAN type using the six-week classification threshold, and initializes the matching empty subtype. */
     @Override
     @Transactional
     public MedicalRecordResponse createMedicalRecord(CreateMedicalRecordRequest req) {
@@ -110,11 +118,13 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         return MedicalRecordResponse.from(record);
     }
 
-    // ── API 31: list_medical_records ──
-
+    /** MEDICAL_RECORDS_LIST_MEDICAL_RECORDS - Returns a paginated medical-record list with optional patient, record-type, and status filters. */
     @Override
     @Transactional(readOnly = true)
     public Page<MedicalRecordResponse> listMedicalRecords(String patientIdStr, String loaiBenhAn, String trangThai, int page, int size) {
+        if (page < 1 || size < 1 || size > 100) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "page must be >= 1 and size must be between 1 and 100");
+        }
         Long patientId = patientIdStr != null ? parseLong(patientIdStr, ErrorCode.INVALID_PARAMETER_VALUE) : null;
 
         if (loaiBenhAn != null && !VALID_TYPES.contains(loaiBenhAn)) {
@@ -134,8 +144,7 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
                 });
     }
 
-    // ── API 32: get_medical_record ──
-
+    /** MEDICAL_RECORDS_GET_MEDICAL_RECORD - Returns the medical-record fields, CAP or MAN subtype, diagnosis, personal history, allergy context, and the applicable previous-episodes or infection-status context. */
     @Override
     @Transactional(readOnly = true)
     public MedicalRecordDetailResponse getMedicalRecord(String idStr) {
@@ -148,9 +157,6 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         MedicalRecordResponse recordResp = MedicalRecordResponse.from(record);
 
         Object diagnosis = null;
-        Object previousEpisodes = null;
-        Object infectionStatus = null;
-
         if ("CAP".equals(record.getMedicalRecordType())) {
             diagnosis = acuteRepo.findById(id).map(AcuteDiagnosisResponse::from).orElse(null);
         } else {
@@ -164,14 +170,13 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
                 .record(recordResp)
                 .diagnosis(diagnosis)
                 .selfHistory(selfHistory)
-                .allergyContext(null)
-                .previousEpisodes(previousEpisodes)
-                .infectionStatus(infectionStatus)
+                .allergyContext(allergyRepo.findByMedicalRecordId(id).map(AllergyContextResponse::from).orElse(null))
+                .previousEpisodes(previousEpisodesRepo.findByMedicalRecordId(id).map(PreviousEpisodesResponse::from).orElse(null))
+                .infectionStatus(infectionRepo.findByMedicalRecordId(id).map(InfectionStatusResponse::from).orElse(null))
                 .build();
     }
 
-    // ── API 33: update_medical_record ──
-
+    /** MEDICAL_RECORDS_UPDATE_MEDICAL_RECORD - Updates administrative and care-direction fields on the medical-record record without changing its clinical subtype data. */
     @Override
     @Transactional
     public MedicalRecordResponse updateMedicalRecord(String idStr, UpdateMedicalRecordRequest req) {
@@ -211,8 +216,7 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         return MedicalRecordResponse.from(record);
     }
 
-    // ── API 34: delete_medical_record ──
-
+    /** MEDICAL_RECORDS_DELETE_MEDICAL_RECORD - Deletes a medical record only when it has no dependent data such as exams, prescriptions, or files restricted by foreign keys. */
     @Override
     @Transactional
     public void deleteMedicalRecord(String idStr) {
@@ -222,6 +226,9 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
 
         try {
             selfHistoryRepo.findByMedicalRecordId(id).ifPresent(selfHistoryRepo::delete);
+            allergyRepo.findByMedicalRecordId(id).ifPresent(allergyRepo::delete);
+            previousEpisodesRepo.findByMedicalRecordId(id).ifPresent(previousEpisodesRepo::delete);
+            infectionRepo.findByMedicalRecordId(id).ifPresent(infectionRepo::delete);
 
             if ("CAP".equals(record.getMedicalRecordType())) {
                 acuteRepo.findById(id).ifPresent(acuteRepo::delete);
@@ -238,8 +245,7 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         log.info("Deleted medical record {}", id);
     }
 
-    // ── API 35: get_patient_record_history ──
-
+    /** MEDICAL_RECORDS_GET_PATIENT_RECORD_HISTORY - Returns the exam history associated with the specified patient. */
     @Override
     @Transactional(readOnly = true)
     public List<ExamHistoryResponse> getPatientRecordHistory(String patientIdStr) {
@@ -255,8 +261,7 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
                 .toList();
     }
 
-    // ── API 38: upsert_self_history ──
-
+    /** MEDICAL_RECORDS_UPSERT_SELF_HISTORY - Creates or updates a patient's record-level history, including atopic, thyroid, autoimmune, allergy, anaphylaxis, chronic infection, and other disease history. */
     @Override
     @Transactional
     public SelfHistoryResponse upsertSelfHistory(UpsertSelfHistoryRequest req) {
@@ -314,9 +319,9 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     // ── Helper methods ──
 
     private void checkPatientAccess(Long patientId) {
-        if (SecurityUtils.hasRole("BENH_NHAN")) {
-            Long currentUserId = SecurityUtils.getCurrentUserId();
-            if (!patientId.equals(currentUserId)) {
+        if (SecurityUtils.hasRole("PATIENT") || SecurityUtils.hasRole("BENH_NHAN")) {
+            Long currentPersonId = SecurityUtils.getCurrentPersonId();
+            if (!patientId.equals(currentPersonId)) {
                 throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
             }
         }

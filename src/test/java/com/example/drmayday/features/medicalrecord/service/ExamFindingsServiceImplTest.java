@@ -70,7 +70,7 @@ class ExamFindingsServiceImplTest {
             AcuteExamFindingsResponse res = examFindingsService.upsertAcuteExamFindings(req);
 
             assertNotNull(res);
-            assertEquals("1", res.getExamId());
+            assertEquals(1L, res.getExamId());
             assertEquals("CAP", res.getLoaiBenhAn());
             assertTrue(res.getCoSanPhu());
             assertEquals(2, res.getSoLanNon());
@@ -154,7 +154,7 @@ class ExamFindingsServiceImplTest {
             ChronicExamFindingsResponse res = examFindingsService.upsertChronicExamFindings(req);
 
             assertNotNull(res);
-            assertEquals("2", res.getExamId());
+            assertEquals(2L, res.getExamId());
             assertEquals("MAN", res.getLoaiBenhAn());
             assertEquals(45, res.getDiemAas7());
             verify(chronicVisitRepository).save(any(ChronicVisit.class));

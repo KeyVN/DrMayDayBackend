@@ -10,10 +10,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/medical-records")
+@RequestMapping("/api/v1")
 public class MedicalRecordController {
 
     private final MedicalRecordService service;
@@ -22,62 +21,79 @@ public class MedicalRecordController {
         this.service = service;
     }
 
-    @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
-    public ResponseEntity<BaseResponse<MedicalRecordResponse>> createMedicalRecord(
-            @Valid @RequestBody CreateMedicalRecordRequest req) {
-        MedicalRecordResponse response = service.createMedicalRecord(req);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(BaseResponse.created(response));
-    }
-
-    @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
-    public ResponseEntity<BaseResponse<Page<MedicalRecordResponse>>> listMedicalRecords(
+    /**
+     * MEDICAL_RECORDS_LIST_MEDICAL_RECORDS - Returns a paginated medical-record list with optional patient, record-type, and status filters.
+     *
+     * @param patientId Optional patient identifier
+     * @param loaiBenhAn Optional CAP or MAN record type
+     * @param trangThai Optional record status
+     * @param page Requested page number
+     * @param size Maximum number of records per page
+     * @return The filtered page of medical records
+     */
+    @GetMapping("/medical-records")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
+    public ResponseEntity<BaseResponse<MedicalRecordPageResponse>> listMedicalRecords(
             @RequestParam(name = "patient_id", required = false) String patientId,
-            @RequestParam(name = "loai_benh_an", required = false) String loaiBenhAn,
-            @RequestParam(name = "trang_thai", required = false) String trangThai,
+            @RequestParam(name = "record_type", required = false) String loaiBenhAn,
+            @RequestParam(name = "status", required = false) String trangThai,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         Page<MedicalRecordResponse> result = service.listMedicalRecords(patientId, loaiBenhAn, trangThai, page, size);
-        return ResponseEntity.ok(BaseResponse.ok(result));
+        return ResponseEntity.ok(BaseResponse.ok(MedicalRecordPageResponse.from(result)));
     }
 
-    @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')")
+    /**
+     * MEDICAL_RECORDS_GET_MEDICAL_RECORD - Returns the medical-record fields, CAP or MAN subtype, diagnosis, personal history, allergy context, and the applicable previous-episodes or infection-status context.
+     *
+     * @param id Medical-record identifier
+     * @return The medical record with its subtype and associated clinical contexts
+     */
+    @GetMapping("/medical-records/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR','PATIENT')")
     public ResponseEntity<BaseResponse<MedicalRecordDetailResponse>> getMedicalRecord(
             @PathVariable String id) {
         return ResponseEntity.ok(BaseResponse.ok(service.getMedicalRecord(id)));
     }
 
-    @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
+    /**
+     * MEDICAL_RECORDS_UPDATE_MEDICAL_RECORD - Updates administrative and care-direction fields on the medical-record record without changing its clinical subtype data.
+     *
+     * @param id Medical-record identifier
+     * @param req Administrative and care-direction fields to update
+     * @return The updated medical record
+     */
+    @PutMapping("/medical-records/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
     public ResponseEntity<BaseResponse<MedicalRecordResponse>> updateMedicalRecord(
             @PathVariable String id,
             @Valid @RequestBody UpdateMedicalRecordRequest req) {
         return ResponseEntity.ok(BaseResponse.ok(service.updateMedicalRecord(id, req)));
     }
 
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
+    /**
+     * MEDICAL_RECORDS_DELETE_MEDICAL_RECORD - Deletes a medical record only when it has no dependent data such as exams, prescriptions, or files restricted by foreign keys.
+     *
+     * @param id Medical-record identifier
+     * @return A success response with no data
+     */
+    @DeleteMapping("/medical-records/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
     public ResponseEntity<BaseResponse<Void>> deleteMedicalRecord(@PathVariable String id) {
         service.deleteMedicalRecord(id);
         return ResponseEntity.ok(BaseResponse.ok());
     }
 
-    @GetMapping("/by-patient/{patient_id}/history")
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')")
-    public ResponseEntity<BaseResponse<List<ExamHistoryResponse>>> getPatientRecordHistory(
-            @PathVariable("patient_id") String patientId) {
-        return ResponseEntity.ok(BaseResponse.ok(service.getPatientRecordHistory(patientId)));
-    }
-
-    @PutMapping("/{record_id}/self-history")
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
+    /**
+     * MEDICAL_RECORDS_UPSERT_SELF_HISTORY - Creates or updates a patient's record-level history, including atopic, thyroid, autoimmune, allergy, anaphylaxis, chronic infection, and other disease history.
+     *
+     * @param req Patient history fields to create or update
+     * @return The saved history and whether it was newly created
+     */
+    @PutMapping({"/self-history", "/medical-records/self-history"})
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
     public ResponseEntity<BaseResponse<SelfHistoryResponse>> upsertSelfHistory(
-            @PathVariable("record_id") String recordId,
             @Valid @RequestBody UpsertSelfHistoryRequest req) {
-        req.setRecordId(Long.parseLong(recordId));
         SelfHistoryResponse response = service.upsertSelfHistory(req);
         if (response.isCreated()) {
             return ResponseEntity.status(HttpStatus.CREATED).body(BaseResponse.created(response));

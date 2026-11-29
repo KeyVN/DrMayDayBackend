@@ -62,6 +62,7 @@ public enum ErrorCode {
     PATIENT_ALREADY_HAS_ACTIVE_RECORD("4006", "Bệnh nhân đã có hồ sơ bệnh án đang hoạt động", HttpStatus.CONFLICT),
     MEDICAL_RECORD_HAS_CHILD_DATA("4007", "Hồ sơ bệnh án vẫn còn dữ liệu con", HttpStatus.CONFLICT),
     RECORD_TYPE_MISMATCH("4008", "Loại bệnh án không khớp", HttpStatus.BAD_REQUEST),
+    DUPLICATE_EXAM_SEQUENCE("4009", "Số thứ tự phiên khám đã tồn tại trong hồ sơ", HttpStatus.CONFLICT),
     TEMPLATE_NOT_FOUND("4101", "Không tìm thấy biểu mẫu", HttpStatus.NOT_FOUND),
 
     // 5xxx - UAS7 score errors

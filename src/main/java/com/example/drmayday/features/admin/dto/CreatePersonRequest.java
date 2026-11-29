@@ -1,6 +1,7 @@
 package com.example.drmayday.features.admin.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Pattern;
@@ -35,7 +36,8 @@ public record CreatePersonRequest(
         @Size(max = 100, message = "2003")
         String wardCommune,
 
-        @JsonProperty("address_line")
+        @JsonProperty("street_address")
+        @JsonAlias("address_line")
         @Size(max = 255, message = "2003")
-        String addressLine) {
+        String streetAddress) {
 }

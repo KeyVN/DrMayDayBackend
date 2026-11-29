@@ -104,19 +104,19 @@ Content-Type: application/json
 ### PART 2: ADMIN USER MANAGEMENT (admin user endpoints)
 ### =====================================================================
 
-### ADMIN_GET_LIST_USERS - Admin retrieves the paginated user list (200 OK)
-GET {{baseUrl}}/api/v1/admin/users?page=1&limit=10
+### ADMIN_LIST_USERS - Search and filter accounts (200 OK)
+GET {{baseUrl}}/api/v1/admin/users?keyword=doctor&role_id=2&is_active=true&page=1&page_size=10
 Authorization: Bearer {{adminToken}}
 
-### ADMIN_GET_LIST_USERS - Non-admin user is denied (403 Forbidden - Code 3102)
-GET {{baseUrl}}/api/v1/admin/users?page=1&limit=10
+### ADMIN_LIST_USERS - Non-admin is denied (403 Forbidden - Code 3102)
+GET {{baseUrl}}/api/v1/admin/users?page=1&page_size=10
 Authorization: Bearer {{patientToken}}
 
-### ADMIN_GET_USER_DETAILS - Get user details by ID (200 OK)
+### ADMIN_GET_USER - Get account, person and role details (200 OK)
 GET {{baseUrl}}/api/v1/admin/users/1
 Authorization: Bearer {{adminToken}}
 
-### ADMIN_GET_USER_DETAILS - ID does not exist (404 Not Found - Code 3007)
+### ADMIN_GET_USER - ID does not exist (404 Not Found - Code 3007)
 GET {{baseUrl}}/api/v1/admin/users/999999
 Authorization: Bearer {{adminToken}}
 
@@ -134,7 +134,25 @@ Content-Type: application/json
   "gender": "Nam",
   "province_city": "Hà Nội",
   "ward_commune": "Phường Bạch Mai",
-  "address_line": "Số 10 phố Huế"
+  "street_address": "Số 10 phố Huế"
+}
+
+### ADMIN_LIST_PERSONS - Search by full name or phone, paginated
+GET {{baseUrl}}/api/v1/admin/persons?keyword=Nguyễn&page=1&page_size=20
+Authorization: Bearer {{adminToken}}
+
+### ADMIN_GET_PERSON - Get a person record
+GET {{baseUrl}}/api/v1/admin/persons/1
+Authorization: Bearer {{adminToken}}
+
+### ADMIN_UPDATE_PERSON - Update one or more person fields
+PUT {{baseUrl}}/api/v1/admin/persons/1
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "full_name": "Nguyễn Văn Cập Nhật",
+  "street_address": "Số 20 phố Huế"
 }
 
 ### ADMIN_CREATE_PERSON - Missing required field (400 Bad Request - Code 2001)
@@ -194,7 +212,7 @@ Content-Type: application/json
   "password": "Password123@"
 }
 
-### ADMIN_CREATE_USER - Role does not exist (400 Bad Request - Code 2003)
+### ADMIN_CREATE_USER - Role does not exist (404 Not Found - Code 3016)
 POST {{baseUrl}}/api/v1/admin/users
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
@@ -241,8 +259,8 @@ Content-Type: application/json
   "ethnicity": "Kinh",
   "health_insurance_number": "BHYT-ADMIN-001",
   "health_insurance_valid_until": "2030-12-31",
-  "emergency_contact_name_address": "Nguyễn Văn C, Hà Nội",
-  "emergency_contact_phone": "0987654321"
+  "emergency_contact_name_and_address": "Nguyễn Văn C, Hà Nội",
+  "emergency_contact_phone_number": "0987654321"
 }
 
 ### ADMIN_CREATE_PATIENT - Duplicate patient profile (409 Conflict - Code 3012)
@@ -262,6 +280,24 @@ Content-Type: application/json
 {
   "person_id": {{createPatientPerson.response.body.data.person_id}},
   "occupation": "Unknown"
+}
+
+### ADMIN_LIST_PATIENTS - Search by person details or HIS code
+GET {{baseUrl}}/api/v1/admin/patients?keyword=HIS&occupation=Nong%20dan&page=1&page_size=20
+Authorization: Bearer {{adminToken}}
+
+### ADMIN_GET_PATIENT - Get person and patient details
+GET {{baseUrl}}/api/v1/admin/patients/{{createPatientPerson.response.body.data.person_id}}
+Authorization: Bearer {{adminToken}}
+
+### ADMIN_UPDATE_PATIENT - Update administrative patient fields
+PUT {{baseUrl}}/api/v1/admin/patients/{{createPatientPerson.response.body.data.person_id}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "occupation": "Nong dan",
+  "health_insurance_number": "BHYT-ADMIN-UPDATED"
 }
 
 ### ADMIN_CREATE_STAFF - Create a person first, then a staff profile (201 Created - Code 1001)
@@ -285,7 +321,7 @@ Content-Type: application/json
   "branch_id": 1
 }
 
-### ADMIN_CREATE_STAFF - Invalid branch (400 Bad Request - Code 2003)
+### ADMIN_CREATE_STAFF - Invalid branch (404 Not Found - Code 3020)
 POST {{baseUrl}}/api/v1/admin/staff
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
@@ -295,37 +331,60 @@ Content-Type: application/json
   "branch_id": 999999
 }
 
-### ADMIN_EDIT_USER - Update user information (200 OK - Code 1000)
+### ADMIN_LIST_STAFF - Filter staff by branch or name/phone
+GET {{baseUrl}}/api/v1/admin/staff?branch_id=1&keyword=Trần&page=1&page_size=20
+Authorization: Bearer {{adminToken}}
+
+### ADMIN_GET_STAFF - Get staff and branch details
+GET {{baseUrl}}/api/v1/admin/staff/{{createStaffPerson.response.body.data.person_id}}
+Authorization: Bearer {{adminToken}}
+
+### ADMIN_UPDATE_STAFF - Transfer staff to an existing branch
+PUT {{baseUrl}}/api/v1/admin/staff/{{createStaffPerson.response.body.data.person_id}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "branch_id": 1
+}
+
+### ADMIN_UPDATE_USER - Update username and/or active status (200 OK - Code 1000)
 PUT {{baseUrl}}/api/v1/admin/users/1
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
-  "full_name": "Quản Trị Viên Hệ Thống Mới",
-  "is_active": "1"
+  "username": "admin.updated",
+  "is_active": true
 }
 
-### ADMIN_EDIT_USER - Update a nonexistent user (404 Not Found - Code 3007)
+### ADMIN_UPDATE_USER - Empty body is rejected (400 Bad Request - Code 2001)
+PUT {{baseUrl}}/api/v1/admin/users/1
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{}
+
+### ADMIN_UPDATE_USER - Update a nonexistent user (404 Not Found - Code 3007)
 PUT {{baseUrl}}/api/v1/admin/users/999999
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
-  "full_name": "Không Tồn Tại"
+  "is_active": false
 }
 
-### API 13: ADMIN_DELETE_USER - Delete user account by ID (200 OK - Code 1000)
+### ADMIN_DELETE_USER - Deactivate account; person and medical records are kept (200 OK)
 DELETE {{baseUrl}}/api/v1/admin/users/99
 Authorization: Bearer {{adminToken}}
 
-### API 14: ADMIN_ASSIGN_USER - Assign/transfer medical staff to a branch (200 OK - Code 1000)
-POST {{baseUrl}}/api/v1/admin/users/assign
+### ADMIN_ASSIGN_USER_ROLE - Change an account role (200 OK - Code 1000)
+PUT {{baseUrl}}/api/v1/admin/users/1/role
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
-  "user_id": 1,
-  "branch_id": 1
+  "role_id": 2
 }
 
 

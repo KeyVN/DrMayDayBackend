@@ -45,6 +45,7 @@ public enum ErrorCode {
     PERSON_ALREADY_REGISTERED_AS_EMPLOYEE("3013", "Người đã có hồ sơ nhân viên", HttpStatus.CONFLICT),
     PERSON_NOT_FOUND("3014", "Không tìm thấy người", HttpStatus.NOT_FOUND),
     PATIENT_HIS_CODE_ALREADY_EXISTS("3015", "Mã HIS bệnh nhân đã tồn tại", HttpStatus.CONFLICT),
+    ROLE_NOT_FOUND("3016", "Không tìm thấy vai trò", HttpStatus.NOT_FOUND),
     EMPLOYEE_BRANCH_NOT_FOUND("3020", "Không tìm thấy chi nhánh nhân viên", HttpStatus.NOT_FOUND),
     PASSWORD_RESET_TOKEN_INVALID("3021", "Mã khôi phục mật khẩu không hợp lệ hoặc đã hết hạn", HttpStatus.UNAUTHORIZED),
     PASSWORD_RESET_RATE_LIMIT_EXCEEDED("3022", "Quá nhiều yêu cầu khôi phục mật khẩu", HttpStatus.TOO_MANY_REQUESTS),

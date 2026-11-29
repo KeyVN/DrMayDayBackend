@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.AssertTrue;
 
 import java.time.LocalDate;
 
@@ -94,6 +95,7 @@ public class UpdatePersonProfileRequest {
         this.streetAddress = streetAddress;
     }
 
+    @AssertTrue(message = "2001")
     public boolean hasUpdates() {
         return fullName != null || dateOfBirth != null || gender != null || phoneNumber != null
                 || provinceCity != null || wardCommune != null || streetAddress != null;

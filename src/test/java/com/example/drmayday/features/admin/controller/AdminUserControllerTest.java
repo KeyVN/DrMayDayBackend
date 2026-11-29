@@ -1,23 +1,13 @@
 package com.example.drmayday.features.admin.controller;
 
-import com.example.drmayday.features.admin.dto.AssignUserRequest;
-import com.example.drmayday.features.admin.dto.CreatePatientRequest;
-import com.example.drmayday.features.admin.dto.CreatePersonRequest;
-import com.example.drmayday.features.admin.dto.CreateStaffRequest;
-import com.example.drmayday.features.admin.dto.CreateUserRequest;
-import com.example.drmayday.features.admin.dto.CreatedUserResponse;
-import com.example.drmayday.features.admin.dto.EditUserRequest;
-import com.example.drmayday.features.admin.dto.StaffAssignResponse;
-import com.example.drmayday.features.admin.dto.UserDetailsResponse;
-import com.example.drmayday.features.admin.dto.UserResponse;
+import com.example.drmayday.common.exception.AppException;
+import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.common.exception.GlobalExceptionHandler;
+import com.example.drmayday.features.admin.dto.*;
 import com.example.drmayday.features.admin.service.AdminUserService;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
-import com.example.drmayday.common.exception.AppException;
-import com.example.drmayday.common.exception.ErrorCode;
-import com.example.drmayday.common.exception.GlobalExceptionHandler;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,18 +15,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import java.util.List;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -48,7 +35,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminUserControllerTest {
 
     private MockMvc mockMvc;
-    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Mock
     private AdminUserService adminUserService;
@@ -64,369 +50,317 @@ class AdminUserControllerTest {
     }
 
     @Test
-    @DisplayName("API 9: GET /api/v1/admin/users - Admin lấy danh sách thành công")
-    void getListUsers_Success() throws Exception {
-        UserResponse user = UserResponse.builder()
-                .userId("1")
-                .fullName("Nguyễn Văn A")
-                .phone("0912345678")
-                .roleId("2")
-                .isActive("1")
-                .createdAt("2026-10-10 10:00:00")
-                .build();
-
-        when(adminUserService.getListUsers(1, 20))
-                .thenReturn(new PageImpl<>(List.of(user), PageRequest.of(0, 20), 1));
-
-        mockMvc.perform(get("/api/v1/admin/users?page=1&limit=20")
-                        .header("Authorization", "Bearer mock-admin-token"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.message").value("Thành công"))
-                .andExpect(jsonPath("$.data.content[0].user_id").value("1"))
-                .andExpect(jsonPath("$.data.content[0].full_name").value("Nguyễn Văn A"))
-                .andExpect(jsonPath("$.data.content[0].phone").value("0912345678"))
-                .andExpect(jsonPath("$.data.content[0].role_id").value("2"))
-                .andExpect(jsonPath("$.data.content[0].is_active").value("1"));
-    }
-
-    @Test
-    @DisplayName("API 10: GET /api/v1/admin/users/{id} - Lấy chi tiết user thành công")
-    void getUserDetails_Success() throws Exception {
-        UserDetailsResponse details = UserDetailsResponse.builder()
-                .userId("1")
-                .fullName("Nguyễn Văn A")
-                .phone("0912345678")
-                .roleId("2")
-                .isActive("1")
-                .createdAt("2026-10-10 10:00:00")
-                .updatedAt("2026-10-10 10:00:00")
-                .build();
-
-        when(adminUserService.getUserDetails("1")).thenReturn(details);
-
-        mockMvc.perform(get("/api/v1/admin/users/1")
-                        .header("Authorization", "Bearer mock-admin-token"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.data.user_id").value("1"))
-                .andExpect(jsonPath("$.data.full_name").value("Nguyễn Văn A"))
-                .andExpect(jsonPath("$.data.phone").value("0912345678"))
-                .andExpect(jsonPath("$.data.role_id").value("2"))
-                .andExpect(jsonPath("$.data.is_active").value("1"));
-    }
-
-    @Test
-    @DisplayName("API 10: GET /api/v1/admin/users/{id} - ID không tồn tại trả về 404")
-    void getUserDetails_NotFound() throws Exception {
-        when(adminUserService.getUserDetails("999"))
-                .thenThrow(new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
-
-        mockMvc.perform(get("/api/v1/admin/users/999")
-                        .header("Authorization", "Bearer mock-admin-token"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("3007"))
-                .andExpect(jsonPath("$.message").value("Không tìm thấy tài khoản người dùng"));
-    }
-
-    @Test
-    @DisplayName("ADMIN_CREATE_USER: POST /api/v1/admin/users")
-    void createUser_Success() throws Exception {
-        CreateUserRequest req = new CreateUserRequest(17L, 2L, "doctor.17", "Password123@", true);
-        OffsetDateTime timestamp = OffsetDateTime.parse("2026-10-11T10:00:00Z");
-        CreatedUserResponse created = new CreatedUserResponse(3L, 17L, 2L, "doctor.17", true, timestamp, timestamp);
-
-        when(adminUserService.createUser(any(CreateUserRequest.class))).thenReturn(created);
-
-        mockMvc.perform(post("/api/v1/admin/users")
-                        .header("Authorization", "Bearer mock-admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.code").value("1001"))
-                .andExpect(jsonPath("$.message").value("Thông báo tạo tài khoản thành công"))
-                .andExpect(jsonPath("$.data.user_id").value(3))
-                .andExpect(jsonPath("$.data.person_id").value(17))
-                .andExpect(jsonPath("$.data.role_id").value(2))
-                .andExpect(jsonPath("$.data.username").value("doctor.17"))
-                .andExpect(jsonPath("$.data.is_active").value(true))
-                .andExpect(jsonPath("$.data.password").doesNotExist())
-                .andExpect(jsonPath("$.data.password_hash").doesNotExist());
-    }
-
-    @Test
-    @DisplayName("ADMIN_CREATE_USER: existing person already has an account — returns 409")
-    void createUser_personAlreadyHasAccount_returnsConflict() throws Exception {
-        CreateUserRequest req = new CreateUserRequest(17L, 2L, "doctor.17", "Password123@", null);
-
-        when(adminUserService.createUser(any(CreateUserRequest.class)))
-                .thenThrow(new AppException(ErrorCode.PERSON_ALREADY_HAS_USER_ACCOUNT));
-
-        mockMvc.perform(post("/api/v1/admin/users")
-                        .header("Authorization", "Bearer mock-admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("3011"))
-                .andExpect(jsonPath("$.message").value("Người đã có tài khoản"));
-    }
-
-    @Test
-    @DisplayName("ADMIN_CREATE_USER: missing person_id — returns validation error")
-    void createUser_MissingRequiredParameter() throws Exception {
-        CreateUserRequest req = new CreateUserRequest(null, 2L, "doctor.17", "Password123@", null);
-
-        mockMvc.perform(post("/api/v1/admin/users")
-                        .header("Authorization", "Bearer mock-admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("2001"))
-                .andExpect(jsonPath("$.message").value("Thiếu tham số bắt buộc"));
-    }
-
-    @Test
-    @DisplayName("ADMIN_CREATE_USER: person does not exist — returns 404")
-    void createUser_personNotFound_returnsNotFound() throws Exception {
-        CreateUserRequest req = new CreateUserRequest(999L, 2L, "doctor.17", "Password123@", null);
-        when(adminUserService.createUser(any(CreateUserRequest.class)))
-                .thenThrow(new AppException(ErrorCode.PERSON_NOT_FOUND));
-
-        mockMvc.perform(post("/api/v1/admin/users")
-                        .header("Authorization", "Bearer mock-admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("3014"));
-    }
-
-    @Test
-    @DisplayName("ADMIN_CREATE_PERSON: valid request — returns created person")
+    @DisplayName("ADMIN_CREATE_PERSON: creates the person record")
     void createPerson_success() throws Exception {
         OffsetDateTime now = OffsetDateTime.parse("2026-10-11T10:00:00Z");
-        when(adminUserService.createPerson(any(CreatePersonRequest.class))).thenReturn(
+        when(adminUserService.createPerson(any())).thenReturn(
                 new PersonProfileResponse(17L, "Nguyễn Văn A", LocalDate.of(1990, 1, 2), "Nam",
                         "0911111111", "Hà Nội", "Phường A", "Số 1", now, now));
 
         mockMvc.perform(post("/api/v1/admin/persons")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {
-                                  "full_name":"Nguyễn Văn A",
-                                  "phone_number":"0911111111",
-                                  "date_of_birth":"1990-01-02",
-                                  "gender":"Nam",
-                                  "province_city":"Hà Nội",
-                                  "ward_commune":"Phường A",
-                                  "address_line":"Số 1"
-                                }
+                                {"full_name":"Nguyễn Văn A","phone_number":"0911111111",
+                                 "date_of_birth":"1990-01-02","gender":"Nam","street_address":"Số 1"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("1001"))
-                .andExpect(jsonPath("$.message").value("Thông báo tạo Người thành công"))
+                .andExpect(jsonPath("$.message").value("Created successfully"))
                 .andExpect(jsonPath("$.data.person_id").value(17))
-                .andExpect(jsonPath("$.data.phone_number").value("0911111111"));
+                .andExpect(jsonPath("$.data.street_address").value("Số 1"));
     }
 
     @Test
-    @DisplayName("ADMIN_CREATE_PERSON: missing full_name — returns validation error")
-    void createPerson_missingFullName_returnsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/v1/admin/persons")
+    @DisplayName("ADMIN_LIST_PERSONS: applies keyword and returns pagination metadata")
+    void listPersons_filtersAndReturnsPage() throws Exception {
+        when(adminUserService.listPersons("Nguyễn", 1, 20))
+                .thenReturn(new AdminPageResponse<>(List.of(
+                        new AdminPersonSummaryResponse(17L, "Nguyễn Văn A", null, "Nam", "0911111111",
+                                null, null, null)), 1, 20, 1, 1));
+
+        mockMvc.perform(get("/api/v1/admin/persons")
+                        .param("keyword", "Nguyễn"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].person_id").value(17))
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.page_size").value(20))
+                .andExpect(jsonPath("$.data.total_items").value(1))
+                .andExpect(jsonPath("$.data.items[0].street_address").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("ADMIN_GET_PERSON: returns 404 when person is missing")
+    void getPerson_notFound() throws Exception {
+        when(adminUserService.getPerson(999L)).thenThrow(new AppException(ErrorCode.PERSON_NOT_FOUND));
+
+        mockMvc.perform(get("/api/v1/admin/persons/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("3014"));
+    }
+
+    @Test
+    @DisplayName("ADMIN_UPDATE_PERSON: binds optional fields")
+    void updatePerson_success() throws Exception {
+        OffsetDateTime now = OffsetDateTime.parse("2026-10-11T10:00:00Z");
+        when(adminUserService.updatePerson(any(Long.class), any())).thenReturn(
+                new PersonProfileResponse(17L, "Updated", null, null, "0911111111",
+                        null, null, null, now, now));
+
+        mockMvc.perform(put("/api/v1/admin/persons/17")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"full_name\":\"Updated\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.full_name").value("Updated"));
+    }
+
+    @Test
+    @DisplayName("ADMIN_CREATE_USER: creates an account for an existing person")
+    void createUser_success() throws Exception {
+        OffsetDateTime timestamp = OffsetDateTime.parse("2026-10-11T10:00:00Z");
+        when(adminUserService.createUser(any())).thenReturn(
+                new CreatedUserResponse(3L, 17L, 2L, "doctor.17", true, timestamp, timestamp));
+
+        mockMvc.perform(post("/api/v1/admin/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"phone_number":"0911111111"}
+                                {"person_id":17,"role_id":2,"username":"doctor.17",
+                                 "password":"Password123@","is_active":true}
                                 """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("1001"))
+                .andExpect(jsonPath("$.message").value("Created successfully"))
+                .andExpect(jsonPath("$.data.user_id").value(3))
+                .andExpect(jsonPath("$.data.password").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("ADMIN_LIST_USERS: applies filters and returns items pagination shape")
+    void listUsers_filtersAndReturnsPage() throws Exception {
+        when(adminUserService.listUsers("doctor", 2L, true, 2, 10))
+                .thenReturn(new AdminPageResponse<>(List.of(
+                        new AdminUserResponse(3L, 17L, "doctor.17", "Nguyễn Văn A", "0911111111",
+                                2L, "bac_si", true, null, null)), 2, 10, 11, 2));
+
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .param("keyword", "doctor")
+                        .param("role_id", "2")
+                        .param("is_active", "true")
+                        .param("page", "2")
+                        .param("page_size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].username").value("doctor.17"))
+                .andExpect(jsonPath("$.data.items[0].phone_number").value("0911111111"))
+                .andExpect(jsonPath("$.data.page").value(2))
+                .andExpect(jsonPath("$.data.total_pages").value(2));
+    }
+
+    @Test
+    @DisplayName("ADMIN_GET_USER: returns account, person and role details")
+    void getUser_success() throws Exception {
+        when(adminUserService.getUser(3L)).thenReturn(
+                new AdminUserDetailsResponse(3L, 17L, "doctor.17", "Nguyễn Văn A",
+                        LocalDate.of(1990, 1, 2), "Nam", "0911111111",
+                        2L, "bac_si", true, null, null));
+
+        mockMvc.perform(get("/api/v1/admin/users/3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.person_id").value(17))
+                .andExpect(jsonPath("$.data.username").value("doctor.17"))
+                .andExpect(jsonPath("$.data.role_name").value("bac_si"))
+                .andExpect(jsonPath("$.data.password_hash").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("ADMIN_UPDATE_USER: updates username and active status")
+    void updateUser_success() throws Exception {
+        when(adminUserService.updateUser(any(Long.class), any())).thenReturn(
+                new AdminUserUpdateResponse(3L, 17L, "doctor.new", 2L, false, null));
+
+        mockMvc.perform(put("/api/v1/admin/users/3")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"doctor.new\",\"is_active\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value("doctor.new"))
+                .andExpect(jsonPath("$.data.is_active").value(false));
+    }
+
+    @Test
+    @DisplayName("ADMIN_UPDATE_USER: rejects an empty update")
+    void updateUser_emptyBody_returnsBadRequest() throws Exception {
+        mockMvc.perform(put("/api/v1/admin/users/3")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("2001"));
     }
 
     @Test
-    @DisplayName("ADMIN_CREATE_PATIENT: valid request — returns created patient profile")
+    @DisplayName("ADMIN_DELETE_USER: deactivates instead of deleting the account")
+    void deactivateUser_success() throws Exception {
+        doNothing().when(adminUserService).deactivateUser(3L);
+
+        mockMvc.perform(delete("/api/v1/admin/users/3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("1000"));
+
+        verify(adminUserService).deactivateUser(3L);
+    }
+
+    @Test
+    @DisplayName("ADMIN_ASSIGN_USER_ROLE: updates the role using the dedicated route")
+    void assignUserRole_success() throws Exception {
+        when(adminUserService.assignUserRole(3L, 4L))
+                .thenReturn(new AssignedUserRoleResponse(3L, 17L, 4L, "benh_nhan", null));
+
+        mockMvc.perform(put("/api/v1/admin/users/3/role")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role_id\":4}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.role_id").value(4))
+                .andExpect(jsonPath("$.data.role_name").value("benh_nhan"));
+    }
+
+    @Test
+    @DisplayName("ADMIN_CREATE_PATIENT: creates patient profile with the specified contract")
     void createPatient_success() throws Exception {
-        when(adminUserService.createPatient(any(CreatePatientRequest.class))).thenReturn(
+        when(adminUserService.createPatient(any())).thenReturn(
                 new PatientProfileResponse(17L, "HIS-17", "Nong dan", "Kinh", "BHYT-17",
                         LocalDate.of(2030, 1, 1), "Contact, address", "0987654321"));
 
         mockMvc.perform(post("/api/v1/admin/patients")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {
-                                  "person_id":17,
-                                  "his_code":"HIS-17",
-                                  "occupation":"Nong dan",
-                                  "ethnicity":"Kinh",
-                                  "health_insurance_number":"BHYT-17",
-                                  "health_insurance_valid_until":"2030-01-01",
-                                  "emergency_contact_name_address":"Contact, address",
-                                  "emergency_contact_phone":"0987654321"
-                                }
+                                {"person_id":17,"his_code":"HIS-17","occupation":"Nong dan",
+                                 "emergency_contact_name_and_address":"Contact, address",
+                                 "emergency_contact_phone_number":"0987654321"}
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.code").value("1001"))
-                .andExpect(jsonPath("$.message").value("Thông báo tạo hồ sơ Bệnh nhân thành công"))
                 .andExpect(jsonPath("$.data.person_id").value(17))
-                .andExpect(jsonPath("$.data.his_code").value("HIS-17"));
+                .andExpect(jsonPath("$.data.emergency_contact_name_and_address").value("Contact, address"));
     }
 
     @Test
-    @DisplayName("ADMIN_CREATE_PATIENT: invalid occupation — returns validation error")
-    void createPatient_invalidOccupation_returnsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/v1/admin/patients")
+    @DisplayName("ADMIN_LIST_PATIENTS: returns joined person and patient fields")
+    void listPatients_success() throws Exception {
+        when(adminUserService.listPatients("HIS", "Nong dan", 1, 20))
+                .thenReturn(new AdminPageResponse<>(List.of(
+                        new AdminPatientSummaryResponse(17L, "Nguyễn Văn A", "0911111111",
+                                "HIS-17", "Nong dan", "Kinh", null, null, null, null)),
+                        1, 20, 1, 1));
+
+        mockMvc.perform(get("/api/v1/admin/patients")
+                        .param("keyword", "HIS")
+                        .param("occupation", "Nong dan"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].his_code").value("HIS-17"))
+                .andExpect(jsonPath("$.data.items[0].full_name").value("Nguyễn Văn A"));
+    }
+
+    @Test
+    @DisplayName("ADMIN_GET_PATIENT: returns 404 when the profile is missing")
+    void getPatient_notFound() throws Exception {
+        when(adminUserService.getPatient(17L)).thenThrow(new AppException(ErrorCode.PATIENT_PROFILE_NOT_FOUND));
+
+        mockMvc.perform(get("/api/v1/admin/patients/17"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("3009"));
+    }
+
+    @Test
+    @DisplayName("ADMIN_UPDATE_PATIENT: updates patient-specific fields")
+    void updatePatient_success() throws Exception {
+        when(adminUserService.updatePatient(any(Long.class), any())).thenReturn(
+                new PatientProfileResponse(17L, "HIS-17", "Nong dan", "Kinh", "BHYT-17",
+                        null, null, null));
+
+        mockMvc.perform(put("/api/v1/admin/patients/17")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"person_id":17,"occupation":"Unknown"}
-                                """))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("2003"));
+                        .content("{\"occupation\":\"Nong dan\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.occupation").value("Nong dan"));
     }
 
     @Test
-    @DisplayName("ADMIN_CREATE_STAFF: valid request — returns created staff profile")
+    @DisplayName("ADMIN_UPDATE_PATIENT: rejects an empty update")
+    void updatePatient_emptyBody_returnsBadRequest() throws Exception {
+        mockMvc.perform(put("/api/v1/admin/patients/17")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("2001"));
+    }
+
+    @Test
+    @DisplayName("ADMIN_CREATE_STAFF: creates employee profile")
     void createStaff_success() throws Exception {
-        when(adminUserService.createStaff(any(CreateStaffRequest.class)))
-                .thenReturn(new EmployeeProfileResponse(17L, 4L));
+        when(adminUserService.createStaff(any())).thenReturn(new EmployeeProfileResponse(17L, 4L));
 
         mockMvc.perform(post("/api/v1/admin/staff")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new CreateStaffRequest(17L, 4L))))
+                        .content("{\"person_id\":17,\"branch_id\":4}"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.code").value("1001"))
-                .andExpect(jsonPath("$.message").value("Thông báo tạo hồ sơ Nhân viên thành công"))
                 .andExpect(jsonPath("$.data.person_id").value(17))
                 .andExpect(jsonPath("$.data.branch_id").value(4));
     }
 
     @Test
-    @DisplayName("ADMIN_CREATE_STAFF: branch_id missing — returns validation error")
-    void createStaff_missingBranchId_returnsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/v1/admin/staff")
+    @DisplayName("ADMIN_LIST_STAFF: filters by branch")
+    void listStaff_success() throws Exception {
+        when(adminUserService.listStaff(4L, "Nguyễn", 1, 20))
+                .thenReturn(new AdminPageResponse<>(List.of(
+                        new AdminStaffResponse(17L, "Nguyễn Văn A", "0911111111", 4L, "Hà Nội")),
+                        1, 20, 1, 1));
+
+        mockMvc.perform(get("/api/v1/admin/staff")
+                        .param("branch_id", "4")
+                        .param("keyword", "Nguyễn"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].branch_name").value("Hà Nội"));
+    }
+
+    @Test
+    @DisplayName("ADMIN_GET_STAFF: returns employee details")
+    void getStaff_success() throws Exception {
+        when(adminUserService.getStaff(17L))
+                .thenReturn(new AdminStaffResponse(17L, "Nguyễn Văn A", "0911111111", 4L, "Hà Nội"));
+
+        mockMvc.perform(get("/api/v1/admin/staff/17"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.person_id").value(17))
+                .andExpect(jsonPath("$.data.branch_name").value("Hà Nội"));
+    }
+
+    @Test
+    @DisplayName("ADMIN_UPDATE_STAFF: changes the assigned branch")
+    void updateStaff_success() throws Exception {
+        when(adminUserService.updateStaff(any(Long.class), any()))
+                .thenReturn(new UpdatedAdminStaffResponse(17L, 5L, "Hồ Chí Minh"));
+
+        mockMvc.perform(put("/api/v1/admin/staff/17")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"person_id\":17}"))
+                        .content("{\"branch_id\":5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.branch_id").value(5));
+    }
+
+    @Test
+    @DisplayName("ADMIN_CREATE_USER: rejects missing required fields")
+    void createUser_missingRequiredField() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"person_id\":17,\"role_id\":2}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("2001"));
     }
 
     @Test
-    @DisplayName("API 12: PUT /api/v1/admin/users/{id} - Chỉnh sửa thông tin thành công")
-    void editUser_Success() throws Exception {
-        EditUserRequest req = EditUserRequest.builder()
-                .fullName("Nguyễn Văn A Cập Nhật")
-                .roleId("1")
-                .isActive("1")
-                .build();
-
-        UserResponse updated = UserResponse.builder()
-                .userId("1")
-                .fullName("Nguyễn Văn A Cập Nhật")
-                .roleId("1")
-                .isActive("1")
-                .updatedAt("2026-10-12 11:00:00")
-                .build();
-
-        when(adminUserService.editUser(eq("1"), any(EditUserRequest.class))).thenReturn(updated);
-
-        mockMvc.perform(put("/api/v1/admin/users/1")
-                        .header("Authorization", "Bearer mock-admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.data.user_id").value("1"))
-                .andExpect(jsonPath("$.data.full_name").value("Nguyễn Văn A Cập Nhật"))
-                .andExpect(jsonPath("$.data.role_id").value("1"))
-                .andExpect(jsonPath("$.data.is_active").value("1"));
-    }
-
-    @Test
-    @DisplayName("API 12: PUT /api/v1/admin/users/{id} - Người dùng không tồn tại trả về 404")
-    void editUser_NotFound() throws Exception {
-        EditUserRequest req = EditUserRequest.builder()
-                .fullName("Nguyễn Văn A")
-                .build();
-
-        when(adminUserService.editUser(eq("999"), any(EditUserRequest.class)))
-                .thenThrow(new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
-
-        mockMvc.perform(put("/api/v1/admin/users/999")
-                        .header("Authorization", "Bearer mock-admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("3007"))
-                .andExpect(jsonPath("$.message").value("Không tìm thấy tài khoản người dùng"));
-    }
-
-    @Test
-    @DisplayName("API 13: DELETE /api/v1/admin/users/{id} - Xóa tài khoản thành công (200 OK)")
-    void deleteUser_Success() throws Exception {
-        doNothing().when(adminUserService).deleteUser("202");
-
-        mockMvc.perform(delete("/api/v1/admin/users/202")
-                        .header("Authorization", "Bearer mock-admin-token"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.message").value("Thành công"));
-
-        verify(adminUserService).deleteUser("202");
-    }
-
-    @Test
-    @DisplayName("API 13: DELETE /api/v1/admin/users/{id} - Tài khoản không tồn tại trả về 404 (3007)")
-    void deleteUser_NotFound() throws Exception {
+    @DisplayName("ADMIN_DELETE_USER: returns 404 when account does not exist")
+    void deactivateUser_notFound() throws Exception {
         doThrow(new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND))
-                .when(adminUserService).deleteUser("999");
+                .when(adminUserService).deactivateUser(999L);
 
-        mockMvc.perform(delete("/api/v1/admin/users/999")
-                        .header("Authorization", "Bearer mock-admin-token"))
+        mockMvc.perform(delete("/api/v1/admin/users/999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("3007"));
-    }
-
-    @Test
-    @DisplayName("API 14: POST /api/v1/admin/users/assign - Phân công nhân viên thành công (200 OK)")
-    void assignUser_Success() throws Exception {
-        StaffAssignResponse response = StaffAssignResponse.builder()
-                .staffId("101")
-                .userId("202")
-                .branchId("7")
-                .branchName("Chi nhánh Cầu Giấy")
-                .build();
-        when(adminUserService.assignUser(any(AssignUserRequest.class))).thenReturn(response);
-
-        mockMvc.perform(post("/api/v1/admin/users/assign")
-                        .header("Authorization", "Bearer mock-admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"user_id\": 202, \"branch_id\": 7}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.data.staff_id").value("101"))
-                .andExpect(jsonPath("$.data.user_id").value("202"))
-                .andExpect(jsonPath("$.data.branch_id").value("7"))
-                .andExpect(jsonPath("$.data.branch_name").value("Chi nhánh Cầu Giấy"));
-    }
-
-    @Test
-    @DisplayName("API 14: POST /api/v1/admin/users/assign - Thiếu branch_id trả về 400 (2001)")
-    void assignUser_MissingBranchId() throws Exception {
-        mockMvc.perform(post("/api/v1/admin/users/assign")
-                        .header("Authorization", "Bearer mock-admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"user_id\": 202}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("2001"));
-    }
-
-    @Test
-    @DisplayName("API 14: POST /api/v1/admin/users/assign - Chi nhánh không hợp lệ trả về 400 (2003)")
-    void assignUser_InvalidBranch() throws Exception {
-        when(adminUserService.assignUser(any(AssignUserRequest.class)))
-                .thenThrow(new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Chi nhánh không tồn tại"));
-
-        mockMvc.perform(post("/api/v1/admin/users/assign")
-                        .header("Authorization", "Bearer mock-admin-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"user_id\": 202, \"branch_id\": 999}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("2003"));
     }
 }

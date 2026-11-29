@@ -2,20 +2,16 @@ package com.example.drmayday.features.admin.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
-import com.example.drmayday.entity.Branch;
 import com.example.drmayday.entity.Employee;
 import com.example.drmayday.entity.Patient;
 import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.Role;
 import com.example.drmayday.entity.UserAccount;
-import com.example.drmayday.features.admin.dto.AssignUserRequest;
 import com.example.drmayday.features.admin.dto.CreatePatientRequest;
 import com.example.drmayday.features.admin.dto.CreatePersonRequest;
 import com.example.drmayday.features.admin.dto.CreateStaffRequest;
 import com.example.drmayday.features.admin.dto.CreateUserRequest;
 import com.example.drmayday.features.admin.dto.CreatedUserResponse;
-import com.example.drmayday.features.admin.dto.EditUserRequest;
-import com.example.drmayday.features.admin.dto.StaffAssignResponse;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
@@ -31,17 +27,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -108,103 +99,10 @@ class AdminUserServiceImplTest {
         return Role.builder().roleId(ROLE_ID).name("bac_si").displayName("Bác sĩ").build();
     }
 
-    private static UserAccount userAccount() {
-        OffsetDateTime createdAt = OffsetDateTime.now().minusDays(1);
-        return UserAccount.builder()
-                .accountId(202L)
-                .person(person())
-                .role(role())
-                .username("doctor.101")
-                .passwordHash(HASHED_PASSWORD)
-                .active(true)
-                .createdAt(createdAt)
-                .updatedAt(createdAt)
-                .build();
-    }
-
     private static void assertError(ErrorCode expected, org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {
         assertThatThrownBy(action)
                 .isInstanceOfSatisfying(AppException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(expected));
-    }
-
-    @Nested
-    @DisplayName("getListUsers")
-    class GetListUsersTests {
-
-        @Test
-        @DisplayName("[Happy Path] Requested page — returns mapped users and passes paging")
-        void getListUsers_validPage_returnsUsersAndPassesPaging() {
-            UserAccount account = userAccount();
-            when(userAccountRepository.findAll(any(Pageable.class)))
-                    .thenReturn(new PageImpl<>(List.of(account)));
-
-            Page<com.example.drmayday.features.admin.dto.UserResponse> response =
-                    service.getListUsers(2, 5);
-
-            assertThat(response.getContent()).singleElement().satisfies(user -> {
-                assertThat(user.getUserId()).isEqualTo("202");
-                assertThat(user.getFullName()).isEqualTo("Existing Person");
-                assertThat(user.getPhone()).isEqualTo("doctor.101");
-                assertThat(user.getRoleId()).isEqualTo(String.valueOf(ROLE_ID));
-                assertThat(user.getIsActive()).isEqualTo("1");
-            });
-
-            ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-            verify(userAccountRepository).findAll(pageable.capture());
-            assertThat(pageable.getValue().getPageNumber()).isEqualTo(1);
-            assertThat(pageable.getValue().getPageSize()).isEqualTo(5);
-            assertThat(pageable.getValue().getSort().getOrderFor("accountId").getDirection())
-                    .isEqualTo(org.springframework.data.domain.Sort.Direction.DESC);
-        }
-
-        @Test
-        @DisplayName("[Alternate Path] Invalid page and limit — applies safe defaults")
-        void getListUsers_invalidPageAndLimit_appliesSafeDefaults() {
-            when(userAccountRepository.findAll(any(Pageable.class))).thenReturn(Page.empty());
-
-            service.getListUsers(0, 0);
-
-            ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-            verify(userAccountRepository).findAll(pageable.capture());
-            assertThat(pageable.getValue().getPageNumber()).isZero();
-            assertThat(pageable.getValue().getPageSize()).isEqualTo(20);
-        }
-    }
-
-    @Nested
-    @DisplayName("getUserDetails")
-    class GetUserDetailsTests {
-
-        @Test
-        @DisplayName("[Happy Path] Existing account — returns mapped details")
-        void getUserDetails_existingAccount_returnsMappedDetails() {
-            when(userAccountRepository.findById(202L)).thenReturn(Optional.of(userAccount()));
-
-            var response = service.getUserDetails("202");
-
-            assertThat(response.getUserId()).isEqualTo("202");
-            assertThat(response.getFullName()).isEqualTo("Existing Person");
-            assertThat(response.getPhone()).isEqualTo("doctor.101");
-            assertThat(response.getRoleId()).isEqualTo(String.valueOf(ROLE_ID));
-            assertThat(response.getIsActive()).isEqualTo("1");
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Account does not exist — returns not found")
-        void getUserDetails_missingAccount_returnsNotFound() {
-            when(userAccountRepository.findById(999L)).thenReturn(Optional.empty());
-
-            assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND, () -> service.getUserDetails("999"));
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] ID is not numeric — returns not found")
-        void getUserDetails_invalidId_returnsNotFound() {
-            assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND, () -> service.getUserDetails("not-a-number"));
-
-            verify(userAccountRepository, never()).findById(any());
-        }
     }
 
     @Nested
@@ -336,7 +234,7 @@ class AdminUserServiceImplTest {
             when(userAccountRepository.existsByPerson_PersonId(PERSON_ID)).thenReturn(false);
             when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.empty());
 
-            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+            assertError(ErrorCode.ROLE_NOT_FOUND,
                     () -> service.createUser(new CreateUserRequest(PERSON_ID, ROLE_ID, "user", "password", null)));
         }
 
@@ -483,7 +381,7 @@ class AdminUserServiceImplTest {
             when(personRepository.findById(PERSON_ID)).thenReturn(Optional.of(person()));
             when(branchRepository.existsById(BRANCH_ID)).thenReturn(false);
 
-            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+            assertError(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND,
                     () -> service.createStaff(new CreateStaffRequest(PERSON_ID, BRANCH_ID)));
         }
 
@@ -512,153 +410,4 @@ class AdminUserServiceImplTest {
         }
     }
 
-    @Nested
-    @DisplayName("editUser")
-    class EditUserTests {
-
-        @Test
-        @DisplayName("[Happy Path] Name and active status supplied — updates account and person")
-        void editUser_validRequest_updatesUserAndPerson() {
-            UserAccount account = userAccount();
-            when(userAccountRepository.findById(202L)).thenReturn(Optional.of(account));
-            when(userAccountRepository.save(any(UserAccount.class))).thenAnswer(invocation -> invocation.getArgument(0));
-            EditUserRequest request = new EditUserRequest(" Updated Name ", null, "0");
-
-            var response = service.editUser("202", request);
-
-            assertThat(response.getUserId()).isEqualTo("202");
-            assertThat(response.getFullName()).isEqualTo("Updated Name");
-            assertThat(response.getIsActive()).isEqualTo("0");
-            verify(personRepository).save(account.getPerson());
-            verify(userAccountRepository).save(account);
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Account does not exist — returns not found")
-        void editUser_missingAccount_returnsNotFound() {
-            when(userAccountRepository.findById(999L)).thenReturn(Optional.empty());
-
-            assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND,
-                    () -> service.editUser("999", new EditUserRequest()));
-
-            verify(userAccountRepository, never()).save(any(UserAccount.class));
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] ID is not numeric — returns not found")
-        void editUser_invalidId_returnsNotFound() {
-            assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND,
-                    () -> service.editUser("not-a-number", new EditUserRequest()));
-
-            verify(userAccountRepository, never()).findById(any());
-        }
-    }
-
-    @Nested
-    @DisplayName("deleteUser")
-    class DeleteUserTests {
-
-        @Test
-        @DisplayName("[Happy Path] Existing account — deletes account and flushes")
-        void deleteUser_existingAccount_deletesAccount() {
-            UserAccount account = userAccount();
-            when(userAccountRepository.findById(202L)).thenReturn(Optional.of(account));
-
-            service.deleteUser("202");
-
-            verify(userAccountRepository).delete(account);
-            verify(userAccountRepository).flush();
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Account does not exist — returns not found")
-        void deleteUser_missingAccount_returnsNotFound() {
-            when(userAccountRepository.findById(999L)).thenReturn(Optional.empty());
-
-            assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND, () -> service.deleteUser("999"));
-
-            verify(userAccountRepository, never()).delete(any(UserAccount.class));
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Non-numeric ID — returns not found")
-        void deleteUser_invalidId_returnsNotFound() {
-            assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND, () -> service.deleteUser("abc"));
-
-            verify(userAccountRepository, never()).findById(any());
-        }
-    }
-
-    @Nested
-    @DisplayName("assignUser")
-    class AssignUserTests {
-
-        @Test
-        @DisplayName("[Happy Path] Valid staff user and active branch — updates branchId")
-        void assignUser_validRequest_updatesBranch() {
-            UserAccount account = userAccount();
-            Branch branch = Branch.builder().branchId(BRANCH_ID).name("Chi nhánh Cầu Giấy").active(true).build();
-            Employee employee = Employee.builder().employeeId(PERSON_ID).branchId(1L).build();
-
-            when(userAccountRepository.findById(202L)).thenReturn(Optional.of(account));
-            when(branchRepository.findById(BRANCH_ID)).thenReturn(Optional.of(branch));
-            when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.of(employee));
-            when(employeeRepository.saveAndFlush(any(Employee.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-            StaffAssignResponse response = service.assignUser(new AssignUserRequest(202L, BRANCH_ID));
-
-            assertThat(response.getStaffId()).isEqualTo(String.valueOf(PERSON_ID));
-            assertThat(response.getUserId()).isEqualTo("202");
-            assertThat(response.getBranchId()).isEqualTo(String.valueOf(BRANCH_ID));
-            assertThat(response.getBranchName()).isEqualTo("Chi nhánh Cầu Giấy");
-            assertThat(employee.getBranchId()).isEqualTo(BRANCH_ID);
-            verify(employeeRepository).saveAndFlush(employee);
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Missing required fields — returns 2001")
-        void assignUser_missingFields_returnsBadRequest() {
-            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.assignUser(null));
-            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.assignUser(new AssignUserRequest(null, BRANCH_ID)));
-            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.assignUser(new AssignUserRequest(202L, null)));
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] User account not found — returns 3007")
-        void assignUser_missingAccount_returnsNotFound() {
-            when(userAccountRepository.findById(999L)).thenReturn(Optional.empty());
-
-            assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND, () -> service.assignUser(new AssignUserRequest(999L, BRANCH_ID)));
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Branch not found — returns 2003")
-        void assignUser_missingBranch_returnsBadRequest() {
-            when(userAccountRepository.findById(202L)).thenReturn(Optional.of(userAccount()));
-            when(branchRepository.findById(999L)).thenReturn(Optional.empty());
-
-            assertError(ErrorCode.INVALID_PARAMETER_VALUE, () -> service.assignUser(new AssignUserRequest(202L, 999L)));
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Inactive branch — returns 2106")
-        void assignUser_inactiveBranch_returnsBadRequest() {
-            when(userAccountRepository.findById(202L)).thenReturn(Optional.of(userAccount()));
-            when(branchRepository.findById(BRANCH_ID)).thenReturn(Optional.of(
-                    Branch.builder().branchId(BRANCH_ID).name("Inactive").active(false).build()));
-
-            assertError(ErrorCode.BRANCH_INACTIVE, () -> service.assignUser(new AssignUserRequest(202L, BRANCH_ID)));
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] User is not medical staff — returns 2003")
-        void assignUser_notEmployee_returnsBadRequest() {
-            when(userAccountRepository.findById(202L)).thenReturn(Optional.of(userAccount()));
-            when(branchRepository.findById(BRANCH_ID)).thenReturn(Optional.of(
-                    Branch.builder().branchId(BRANCH_ID).name("Active").active(true).build()));
-            when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.empty());
-
-            assertError(ErrorCode.INVALID_PARAMETER_VALUE, () -> service.assignUser(new AssignUserRequest(202L, BRANCH_ID)));
-        }
-    }
 }

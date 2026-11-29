@@ -1,16 +1,23 @@
 package com.example.drmayday.features.admin.service.impl;
 
-import com.example.drmayday.features.admin.dto.AssignUserRequest;
+import com.example.drmayday.features.admin.dto.AdminPageResponse;
+import com.example.drmayday.features.admin.dto.AdminPatientResponse;
+import com.example.drmayday.features.admin.dto.AdminPatientSummaryResponse;
+import com.example.drmayday.features.admin.dto.AdminPersonSummaryResponse;
+import com.example.drmayday.features.admin.dto.AdminStaffResponse;
+import com.example.drmayday.features.admin.dto.AdminUserDetailsResponse;
+import com.example.drmayday.features.admin.dto.AdminUserResponse;
+import com.example.drmayday.features.admin.dto.AdminUserUpdateResponse;
+import com.example.drmayday.features.admin.dto.AssignedUserRoleResponse;
 import com.example.drmayday.features.admin.dto.CreatePatientRequest;
 import com.example.drmayday.features.admin.dto.CreatePersonRequest;
 import com.example.drmayday.features.admin.dto.CreateStaffRequest;
 import com.example.drmayday.features.admin.dto.CreateUserRequest;
 import com.example.drmayday.features.admin.dto.CreatedUserResponse;
-import com.example.drmayday.features.admin.dto.EditUserRequest;
-import com.example.drmayday.features.admin.dto.StaffAssignResponse;
-import com.example.drmayday.features.admin.dto.UserDetailsResponse;
-import com.example.drmayday.features.admin.dto.UserResponse;
-import com.example.drmayday.entity.Branch;
+import com.example.drmayday.features.admin.dto.UpdateAdminPatientRequest;
+import com.example.drmayday.features.admin.dto.UpdateAdminStaffRequest;
+import com.example.drmayday.features.admin.dto.UpdateAdminUserRequest;
+import com.example.drmayday.features.admin.dto.UpdatedAdminStaffResponse;
 import com.example.drmayday.entity.Patient;
 import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.Employee;
@@ -20,6 +27,7 @@ import com.example.drmayday.features.admin.service.AdminUserService;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
+import com.example.drmayday.features.profile.dto.UpdatePersonProfileRequest;
 import com.example.drmayday.repository.PatientRepository;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.PersonRepository;
@@ -29,8 +37,6 @@ import com.example.drmayday.repository.RoleRepository;
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -41,14 +47,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.function.Function;
 
 @Service
 public class AdminUserServiceImpl implements AdminUserService {
-
-    private static final Logger log = LoggerFactory.getLogger(AdminUserServiceImpl.class);
-    private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final UserAccountRepository userAccountRepository;
     private final PersonRepository personRepository;
@@ -74,46 +77,230 @@ public class AdminUserServiceImpl implements AdminUserService {
         this.passwordEncoder = passwordEncoder;
     }
 
-    /**
-     * ADMIN_GET_LIST_USERS - Retrieves the paginated list of system users.
-     */
+    /** ADMIN_LIST_PERSONS - Searches people by name or phone with one-based pagination. */
     @Override
     @Transactional(readOnly = true)
-    public Page<UserResponse> getListUsers(int page, int limit) {
-        log.info("Admin requested the user list: page={}, limit={}", page, limit);
-        int pageIndex = Math.max(page - 1, 0);
-        int pageSize = limit > 0 ? limit : 20;
-        
-        
-        Pageable pageable = PageRequest.of(
-            pageIndex,
-            pageSize,
-            Sort.by(Sort.Direction.DESC, "accountId")
-        );
-        
-        Page<UserAccount> accountsPage = userAccountRepository.findAll(pageable);
-        
-        return accountsPage.map(this::mapToUserResponse);
+    public AdminPageResponse<AdminPersonSummaryResponse> listPersons(String keyword, int page, int pageSize) {
+        var persons = personRepository.searchAdminPersons(normalize(keyword), pageable(page, pageSize, "personId"));
+        return pageResponse(persons, page, pageSize, AdminPersonSummaryResponse::from);
     }
 
-    /**
-     * ADMIN_GET_USER_DETAILS - Retrieves a user's details by ID.
-     */
+    /** ADMIN_GET_PERSON - Returns a person by ID. */
     @Override
     @Transactional(readOnly = true)
-    public UserDetailsResponse getUserDetails(String id) {
-        log.info("Admin requested user details: id={}", id);
-        Long userId = parseUserId(id);
+    public PersonProfileResponse getPerson(Long personId) {
+        return PersonProfileResponse.from(personRepository.findById(personId)
+                .orElseThrow(() -> new AppException(ErrorCode.PERSON_NOT_FOUND)));
+    }
 
-        UserAccount userAccount = userAccountRepository.findById(userId)
+    /** ADMIN_UPDATE_PERSON - Updates supplied person fields without changing the person ID. */
+    @Override
+    @Transactional
+    public PersonProfileResponse updatePerson(Long personId, UpdatePersonProfileRequest request) {
+        if (request == null || !request.hasUpdates()) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        }
+        Person person = personRepository.findById(personId)
+                .orElseThrow(() -> new AppException(ErrorCode.PERSON_NOT_FOUND));
+        if (request.getFullName() != null) {
+            if (request.getFullName().isBlank()) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+            }
+            person.setFullName(request.getFullName().trim());
+        }
+        if (request.getDateOfBirth() != null) person.setBirthDate(request.getDateOfBirth());
+        if (request.getGender() != null) person.setGender(request.getGender());
+        if (request.getPhoneNumber() != null) person.setPhoneNumber(request.getPhoneNumber());
+        if (request.getProvinceCity() != null) person.setProvinceCity(request.getProvinceCity());
+        if (request.getWardCommune() != null) person.setCommuneWard(request.getWardCommune());
+        if (request.getStreetAddress() != null) person.setStreetAddress(request.getStreetAddress());
+        return PersonProfileResponse.from(personRepository.saveAndFlush(person));
+    }
+
+    /** ADMIN_LIST_USERS - Lists accounts with linked person and role data; supports search, filtering, and pagination. */
+    @Override
+    @Transactional(readOnly = true)
+    public AdminPageResponse<AdminUserResponse> listUsers(
+            String keyword, Long roleId, Boolean active, int page, int pageSize) {
+        var users = userAccountRepository.searchAdminUsers(normalize(keyword), roleId, active,
+                pageable(page, pageSize, "accountId"));
+        return pageResponse(users, page, pageSize, AdminUserResponse::from);
+    }
+
+    /** ADMIN_GET_USER - Returns account details and linked person and role information without password data. */
+    @Override
+    @Transactional(readOnly = true)
+    public AdminUserDetailsResponse getUser(Long userId) {
+        return AdminUserDetailsResponse.from(userAccountRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND)));
+    }
+
+    /** ADMIN_UPDATE_USER - Updates username and active status; role changes use ADMIN_ASSIGN_USER_ROLE. */
+    @Override
+    @Transactional
+    public AdminUserUpdateResponse updateUser(Long userId, UpdateAdminUserRequest request) {
+        if (request == null || !request.hasUpdates()) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        }
+        UserAccount account = userAccountRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
-
-        return mapToUserDetailsResponse(userAccount);
+        if (request.username() != null) {
+            String username = request.username().trim();
+            if (username.isBlank() || username.length() > 100
+                    || userAccountRepository.existsByUsernameIgnoreCaseAndAccountIdNot(username, userId)) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+            }
+            account.setUsername(username);
+        }
+        if (request.isActive() != null) account.setActive(request.isActive());
+        try {
+            return AdminUserUpdateResponse.from(userAccountRepository.saveAndFlush(account));
+        } catch (DataIntegrityViolationException exception) {
+            if (hasConstraint(exception, "uq_tai_khoan_ten_dang_nhap")) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+            }
+            throw exception;
+        }
     }
 
-    /**
-     * ADMIN_CREATE_USER - Creates a user account for an existing person; it does not create a new person record.
-     */
+    /** ADMIN_DELETE_USER - Deactivates an account while retaining person and medical records. */
+    @Override
+    @Transactional
+    public void deactivateUser(Long userId) {
+        UserAccount account = userAccountRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
+        account.setActive(false);
+        userAccountRepository.saveAndFlush(account);
+    }
+
+    /** ADMIN_ASSIGN_USER_ROLE - Changes only the account's role without creating or changing patient/staff profiles. */
+    @Override
+    @Transactional
+    public AssignedUserRoleResponse assignUserRole(Long userId, Long roleId) {
+        if (roleId == null) throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        UserAccount account = userAccountRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
+        Role role = roleRepository.findById(roleId)
+                .orElseThrow(() -> new AppException(ErrorCode.ROLE_NOT_FOUND));
+        account.setRole(role);
+        return AssignedUserRoleResponse.from(userAccountRepository.saveAndFlush(account));
+    }
+
+    /** ADMIN_LIST_PATIENTS - Lists patient profiles joined with person data. */
+    @Override
+    @Transactional(readOnly = true)
+    public AdminPageResponse<AdminPatientSummaryResponse> listPatients(
+            String keyword, String occupation, int page, int pageSize) {
+        if (occupation != null && !occupation.matches("^(Cong nhan|Nong dan|Hoc sinh - Sinh vien|Can bo cong chuc|Khac)$")) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+        }
+        var patients = patientRepository.searchAdminPatients(normalize(keyword), normalize(occupation),
+                pageable(page, pageSize, "patientId"));
+        return pageResponse(patients, page, pageSize, AdminPatientSummaryResponse::from);
+    }
+
+    /** ADMIN_GET_PATIENT - Returns person and patient details. */
+    @Override
+    @Transactional(readOnly = true)
+    public AdminPatientResponse getPatient(Long personId) {
+        return AdminPatientResponse.from(patientRepository.findById(personId)
+                .orElseThrow(() -> new AppException(ErrorCode.PATIENT_PROFILE_NOT_FOUND)));
+    }
+
+    /** ADMIN_UPDATE_PATIENT - Updates patient-specific administrative fields only. */
+    @Override
+    @Transactional
+    public PatientProfileResponse updatePatient(Long personId, UpdateAdminPatientRequest request) {
+        if (request == null || !request.hasUpdates()) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        }
+        Patient patient = patientRepository.findById(personId)
+                .orElseThrow(() -> new AppException(ErrorCode.PATIENT_PROFILE_NOT_FOUND));
+        if (request.hisCode() != null) {
+            String hisCode = trimToNull(request.hisCode());
+            if (hisCode != null && patientRepository.existsByHisCodeAndPatientIdNot(hisCode, personId)) {
+                throw new AppException(ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS);
+            }
+            patient.setHisCode(hisCode);
+        }
+        if (request.occupation() != null) patient.setOccupation(request.occupation());
+        if (request.ethnicity() != null) patient.setEthnicity(trimToNull(request.ethnicity()));
+        if (request.healthInsuranceNumber() != null) {
+            patient.setHealthInsuranceNumber(trimToNull(request.healthInsuranceNumber()));
+        }
+        if (request.healthInsuranceValidUntil() != null) {
+            patient.setHealthInsuranceValidUntil(request.healthInsuranceValidUntil());
+        }
+        if (request.emergencyContactNameAndAddress() != null) {
+            patient.setEmergencyContactNameAndAddress(trimToNull(request.emergencyContactNameAndAddress()));
+        }
+        if (request.emergencyContactPhoneNumber() != null) {
+            patient.setEmergencyContactPhone(request.emergencyContactPhoneNumber());
+        }
+        try {
+            return PatientProfileResponse.from(patientRepository.saveAndFlush(patient));
+        } catch (DataIntegrityViolationException exception) {
+            if (hasConstraint(exception, "uq_benh_nhan_ma_his")) {
+                throw new AppException(ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS);
+            }
+            throw exception;
+        }
+    }
+
+    /** ADMIN_LIST_STAFF - Lists staff joined with person and branch data. */
+    @Override
+    @Transactional(readOnly = true)
+    public AdminPageResponse<AdminStaffResponse> listStaff(Long branchId, String keyword, int page, int pageSize) {
+        if (branchId != null && !branchRepository.existsById(branchId))
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+        var employees = employeeRepository.searchAdminEmployees(branchId, normalize(keyword),
+                pageable(page, pageSize, "employeeId"));
+        return pageResponse(employees, page, pageSize, AdminStaffResponse::from);
+    }
+
+    /** ADMIN_GET_STAFF - Returns staff and branch details. */
+    @Override
+    @Transactional(readOnly = true)
+    public AdminStaffResponse getStaff(Long personId) {
+        return AdminStaffResponse.from(employeeRepository.findById(personId)
+                .orElseThrow(() -> new AppException(ErrorCode.EMPLOYEE_PROFILE_NOT_FOUND)));
+    }
+
+    /** ADMIN_UPDATE_STAFF - Changes the branch assigned to an existing staff profile. */
+    @Override
+    @Transactional
+    public UpdatedAdminStaffResponse updateStaff(Long personId, UpdateAdminStaffRequest request) {
+        if (request == null || request.branchId() == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        }
+        Employee employee = employeeRepository.findById(personId)
+                .orElseThrow(() -> new AppException(ErrorCode.EMPLOYEE_PROFILE_NOT_FOUND));
+        if (!branchRepository.existsById(request.branchId())) {
+            throw new AppException(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND);
+        }
+        employee.setBranchId(request.branchId());
+        return UpdatedAdminStaffResponse.from(employeeRepository.saveAndFlush(employee));
+    }
+
+    private Pageable pageable(int page, int pageSize, String sortProperty) {
+        if (page < 1 || pageSize < 1 || pageSize > 100) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+        }
+        return PageRequest.of(page - 1, pageSize, Sort.by(Sort.Direction.ASC, sortProperty));
+    }
+
+    private String normalize(String value) {
+        if (value == null || value.isBlank()) return null;
+        return value.trim();
+    }
+
+    private <S, T> AdminPageResponse<T> pageResponse(
+            Page<S> source, int page, int pageSize, Function<S, T> mapper) {
+        return new AdminPageResponse<>(source.map(mapper).getContent(), page, pageSize,
+                source.getTotalElements(), source.getTotalPages());
+    }
+
+    /** ADMIN_CREATE_USER - Creates an account for an existing person without creating a new person record. */
     @Override
     @Transactional
     public CreatedUserResponse createUser(CreateUserRequest request) {
@@ -130,7 +317,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         }
 
         Role role = roleRepository.findById(request.roleId())
-                .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE));
+                .orElseThrow(() -> new AppException(ErrorCode.ROLE_NOT_FOUND));
         String username = request.username().trim();
         if (username.length() > 100 || userAccountRepository.existsByUsernameIgnoreCase(username)) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Tên đăng nhập không hợp lệ");
@@ -160,9 +347,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         }
     }
 
-    /**
-     * ADMIN_CREATE_PERSON - Creates a person record; the person ID is generated by the database and no user account, patient, or staff record is created.
-     */
+    /** ADMIN_CREATE_PERSON - Creates a person record; its ID is database-generated, without creating an account or patient/staff profile. */
     @Override
     @Transactional
     public PersonProfileResponse createPerson(CreatePersonRequest request) {
@@ -179,16 +364,14 @@ public class AdminUserServiceImpl implements AdminUserService {
                 .gender(request.gender())
                 .provinceCity(request.provinceCity())
                 .communeWard(request.wardCommune())
-                .streetAddress(request.addressLine())
+                .streetAddress(request.streetAddress())
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
         return PersonProfileResponse.from(personRepository.saveAndFlush(person));
     }
 
-    /**
-     * ADMIN_CREATE_PATIENT - Creates a patient record for an existing person; the person ID is also the patient record's primary key.
-     */
+    /** ADMIN_CREATE_PATIENT - Creates a patient record for an existing person; the person ID is also the patient record's primary key. */
     @Override
     @Transactional
     public PatientProfileResponse createPatient(CreatePatientRequest request) {
@@ -230,9 +413,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         }
     }
 
-    /**
-     * ADMIN_CREATE_STAFF - Creates a staff record for an existing person; create the user account separately with ADMIN_CREATE_USER.
-     */
+    /** ADMIN_CREATE_STAFF - Creates a staff record for an existing person; create the user account separately with ADMIN_CREATE_USER. */
     @Override
     @Transactional
     public EmployeeProfileResponse createStaff(CreateStaffRequest request) {
@@ -243,7 +424,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         Person person = personRepository.findById(request.personId())
                 .orElseThrow(() -> new AppException(ErrorCode.PERSON_NOT_FOUND));
         if (!branchRepository.existsById(request.branchId())) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+            throw new AppException(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND);
         }
         if (employeeRepository.existsById(person.getPersonId())) {
             throw new AppException(ErrorCode.PERSON_ALREADY_REGISTERED_AS_EMPLOYEE);
@@ -261,199 +442,6 @@ public class AdminUserServiceImpl implements AdminUserService {
             }
             throw exception;
         }
-    }
-
-    /**
-     * ADMIN_EDIT_USER - Updates a user's full name, role, or active status.
-     */
-    @Override
-    @Transactional
-    public UserResponse editUser(String id, EditUserRequest request) {
-        log.info("Admin updating a user: id={}", id);
-        Long userId = parseUserId(id);
-
-        UserAccount userAccount = userAccountRepository.findById(userId)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
-
-        if (request.getFullName() != null && !request.getFullName().trim().isEmpty()) {
-            if (userAccount.getPerson() != null) {
-                userAccount.getPerson().setFullName(request.getFullName().trim());
-                OffsetDateTime now = OffsetDateTime.now();
-                if (userAccount.getPerson().getCreatedAt() != null && now.isBefore(userAccount.getPerson().getCreatedAt())) {
-                    now = userAccount.getPerson().getCreatedAt();
-                }
-                userAccount.getPerson().setUpdatedAt(now);
-                personRepository.save(userAccount.getPerson());
-            }
-        }
-
-        if (request.getIsActive() != null && !request.getIsActive().trim().isEmpty()) {
-            boolean active = "1".equals(request.getIsActive().trim()) || "true".equalsIgnoreCase(request.getIsActive().trim());
-            userAccount.setActive(active);
-        }
-
-        if (request.getRoleId() != null && !request.getRoleId().trim().isEmpty()) {
-            Role role = resolveRole(request.getRoleId().trim());
-            userAccount.setRole(role);
-
-            if (userAccount.getPerson() != null) {
-                Long personId = userAccount.getPerson().getPersonId();
-                if ("benh_nhan".equalsIgnoreCase(role.getName()) || Long.valueOf(4L).equals(role.getRoleId())) {
-                    if (!patientRepository.existsById(personId)) {
-                        Patient bn = Patient.builder()
-                                .person(userAccount.getPerson())
-                                .build();
-                        patientRepository.save(bn);
-                    }
-                } else {
-                    if (!employeeRepository.existsById(personId)) {
-                        Long branchId = branchRepository.findFirstByOrderByBranchIdAsc()
-                            .map(Branch -> Branch.getBranchId())
-                                .orElse(1L);
-                        Employee nv = Employee.builder()
-                                .branchId(branchId)
-                                .person(userAccount.getPerson())
-                                .build();
-                        employeeRepository.save(nv);
-                    }
-                }
-            }
-        }
-
-        OffsetDateTime nowUserAccount = OffsetDateTime.now();
-        if (userAccount.getCreatedAt() != null && nowUserAccount.isBefore(userAccount.getCreatedAt())) {
-            nowUserAccount = userAccount.getCreatedAt();
-        }
-        userAccount.setUpdatedAt(nowUserAccount);
-        userAccount = userAccountRepository.save(userAccount);
-
-        return mapToUserResponse(userAccount);
-    }
-
-    /**
-     * ADMIN_DELETE_USER - Deletes a user account from the system.
-     */
-    @Override
-    @Transactional
-    public void deleteUser(String id) {
-        log.info("Admin deleting a user: id={}", id);
-        Long userId = parseUserId(id);
-
-        UserAccount userAccount = userAccountRepository.findById(userId)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
-
-        userAccountRepository.delete(userAccount);
-        userAccountRepository.flush();
-    }
-
-    /**
-     * ADMIN_ASSIGN_USER - Assigns or transfers a medical staff member to a branch, department, and working room.
-     */
-    @Override
-    @Transactional
-    public StaffAssignResponse assignUser(AssignUserRequest request) {
-        if (request == null || request.getUserId() == null || request.getBranchId() == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
-        }
-
-        UserAccount account = userAccountRepository.findById(request.getUserId())
-                .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
-        if (account.getPerson() == null) {
-            throw new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND);
-        }
-
-        Branch branch = branchRepository.findById(request.getBranchId())
-                .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Chi nhánh không tồn tại"));
-        if (!Boolean.TRUE.equals(branch.getActive())) {
-            throw new AppException(ErrorCode.BRANCH_INACTIVE);
-        }
-
-        Employee employee = employeeRepository.findById(account.getPerson().getPersonId())
-                .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Người dùng không phải nhân viên y tế"));
-
-        employee.setBranchId(branch.getBranchId());
-        employeeRepository.saveAndFlush(employee);
-
-        return StaffAssignResponse.builder()
-                .staffId(String.valueOf(employee.getEmployeeId()))
-                .userId(String.valueOf(account.getAccountId()))
-                .branchId(String.valueOf(branch.getBranchId()))
-                .branchName(branch.getName())
-                .build();
-    }
-
-    private UserResponse mapToUserResponse(UserAccount userAccount) {
-        Person nguoi = userAccount.getPerson();
-        Role role = userAccount.getRole();
-
-        return UserResponse.builder()
-                .userId(String.valueOf(userAccount.getAccountId()))
-                .fullName(nguoi != null ? nguoi.getFullName() : "")
-                .phone(userAccount.getUsername())
-                .roleId(role != null ? String.valueOf(role.getRoleId()) : "4")
-                .isActive(Boolean.TRUE.equals(userAccount.getActive()) ? "1" : "0")
-                .createdAt(formatOffsetDateTime(userAccount.getCreatedAt()))
-                .updatedAt(formatOffsetDateTime(userAccount.getUpdatedAt()))
-                .build();
-    }
-
-    private UserDetailsResponse mapToUserDetailsResponse(UserAccount userAccount) {
-        Person nguoi = userAccount.getPerson();
-        Role role = userAccount.getRole();
-
-        return UserDetailsResponse.builder()
-                .userId(String.valueOf(userAccount.getAccountId()))
-                .fullName(nguoi != null ? nguoi.getFullName() : "")
-                .phone(userAccount.getUsername())
-                .roleId(role != null ? String.valueOf(role.getRoleId()) : "4")
-                .isActive(Boolean.TRUE.equals(userAccount.getActive()) ? "1" : "0")
-                .createdAt(formatOffsetDateTime(userAccount.getCreatedAt()))
-                .updatedAt(formatOffsetDateTime(userAccount.getUpdatedAt()))
-                .build();
-    }
-
-    private Long parseUserId(String id) {
-        try {
-            return Long.parseLong(id);
-        } catch (NumberFormatException ex) {
-            throw new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND);
-        }
-    }
-
-    private Role resolveRole(String roleIdentifier) {
-        if (roleIdentifier == null || roleIdentifier.trim().isEmpty()) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Vai trò không tồn tại");
-        }
-        String trimmed = roleIdentifier.trim();
-        try {
-            long roleId = Long.parseLong(trimmed);
-            return roleRepository.findById(roleId)
-                    .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Vai trò không tồn tại"));
-        } catch (NumberFormatException e) {
-            String roleName = trimmed.toLowerCase();
-            if ("admin".equals(roleName)) {
-                return roleRepository.findByName("admin")
-                        .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Vai trò không tồn tại"));
-            }
-            if ("doctor".equals(roleName) || "bac_si".equals(roleName)) {
-                return roleRepository.findByName("bac_si")
-                        .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Vai trò không tồn tại"));
-            }
-            if ("nurse".equals(roleName) || "dieu_duong".equals(roleName)) {
-                return roleRepository.findByName("dieu_duong")
-                        .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Vai trò không tồn tại"));
-            }
-            if ("patient".equals(roleName) || "benh_nhan".equals(roleName)) {
-                return roleRepository.findByName("benh_nhan")
-                        .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Vai trò không tồn tại"));
-            }
-            return roleRepository.findByName(roleName)
-                    .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Vai trò không tồn tại"));
-        }
-    }
-
-    private String formatOffsetDateTime(OffsetDateTime dateTime) {
-        return dateTime != null ? dateTime.format(DATE_TIME_FORMATTER) : null;
     }
 
     private String trimToNull(String value) {

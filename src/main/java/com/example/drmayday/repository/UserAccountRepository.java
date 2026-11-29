@@ -27,23 +27,40 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
 
     boolean existsByUsernameIgnoreCase(String username);
 
+    boolean existsByUsernameIgnoreCaseAndAccountIdNot(String username, Long accountId);
+
     boolean existsByPerson_PersonId(Long personId);
 
     @Override
-    @EntityGraph(attributePaths = {"person"})
+    @EntityGraph(attributePaths = {"person", "role"})
     Optional<UserAccount> findById(Long accountId);
 
-    @Override
-    @EntityGraph(attributePaths = {"person"})
-    Page<UserAccount> findAll(Pageable pageable);
+    @Query(value = """
+            SELECT u FROM UserAccount u
+            JOIN FETCH u.person p
+            JOIN FETCH u.role r
+            WHERE (:keyword IS NULL
+                OR LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
+              AND (:roleId IS NULL OR r.roleId = :roleId)
+              AND (:active IS NULL OR u.active = :active)
+            """,
+            countQuery = """
+            SELECT COUNT(u) FROM UserAccount u
+            JOIN u.person p
+            JOIN u.role r
+            WHERE (:keyword IS NULL
+                OR LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
+              AND (:roleId IS NULL OR r.roleId = :roleId)
+              AND (:active IS NULL OR u.active = :active)
+            """)
+    Page<UserAccount> searchAdminUsers(
+            @Param("keyword") String keyword,
+            @Param("roleId") Long roleId,
+            @Param("active") Boolean active,
+            Pageable pageable);
 
-    @Query(value = "SELECT u FROM UserAccount u JOIN FETCH u.person p JOIN FETCH u.role r " +
-                   "WHERE LOWER(u.username) LIKE LOWER(CONCAT('%', :search, '%')) " +
-                   "OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :search, '%')) " +
-                   "OR LOWER(p.phoneNumber) LIKE LOWER(CONCAT('%', :search, '%'))",
-           countQuery = "SELECT count(u) FROM UserAccount u JOIN u.person p " +
-                        "WHERE LOWER(u.username) LIKE LOWER(CONCAT('%', :search, '%')) " +
-                        "OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :search, '%')) " +
-                        "OR LOWER(p.phoneNumber) LIKE LOWER(CONCAT('%', :search, '%'))")
-    Page<UserAccount> searchWithDetails(@Param("search") String search, Pageable pageable);
 }

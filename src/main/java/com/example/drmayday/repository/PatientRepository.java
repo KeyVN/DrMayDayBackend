@@ -1,8 +1,37 @@
 package com.example.drmayday.repository;
 
 import com.example.drmayday.entity.Patient;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface PatientRepository extends JpaRepository<Patient, Long> {
     boolean existsByHisCode(String hisCode);
+
+    boolean existsByHisCodeAndPatientIdNot(String hisCode, Long patientId);
+
+    @Query(value = """
+            SELECT pt FROM Patient pt
+            JOIN FETCH pt.person p
+            WHERE (:keyword IS NULL
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%')
+                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (:occupation IS NULL OR pt.occupation = :occupation)
+            """,
+            countQuery = """
+            SELECT COUNT(pt) FROM Patient pt
+            JOIN pt.person p
+            WHERE (:keyword IS NULL
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%')
+                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (:occupation IS NULL OR pt.occupation = :occupation)
+            """)
+    Page<Patient> searchAdminPatients(
+            @Param("keyword") String keyword,
+            @Param("occupation") String occupation,
+            Pageable pageable);
 }

@@ -1,18 +1,22 @@
 package com.example.drmayday.features.rbac.controller;
 
-import com.example.drmayday.features.rbac.dto.CreatePermissionRequest;
-import com.example.drmayday.features.rbac.dto.EditPermissionRequest;
-import com.example.drmayday.features.rbac.dto.PermissionResponse;
-import com.example.drmayday.features.rbac.service.PermissionService;
 import com.example.drmayday.common.dto.BaseResponse;
+import com.example.drmayday.features.rbac.dto.PermissionResponse;
+import com.example.drmayday.features.rbac.dto.PermissionUpdateResponse;
+import com.example.drmayday.features.rbac.dto.RbacPageResponse;
+import com.example.drmayday.features.rbac.dto.UpdatePermissionMetadataRequest;
+import com.example.drmayday.features.rbac.service.PermissionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/permissions")
@@ -21,45 +25,32 @@ public class PermissionController {
 
     private final PermissionService permissionService;
 
-    /**
-     * RBAC_SET_PERMISSION - Creates a new permission in the permission system.
-     */
-    @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<BaseResponse<PermissionResponse>> setPermission(
-            @Valid @RequestBody CreatePermissionRequest req) {
-        PermissionResponse response = permissionService.createPermission(req);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(BaseResponse.created(response));
-    }
-
-    /**
-     * RBAC_GET_LIST_PERMISSION - Retrieves all permissions in the system.
-     */
+    /** RBAC_LIST_PERMISSIONS - Lists catalog permissions with optional filters and pagination. */
     @GetMapping
-    public ResponseEntity<BaseResponse<List<PermissionResponse>>> getListPermissions() {
-        return ResponseEntity.ok(BaseResponse.ok(permissionService.getListPermissions()));
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<BaseResponse<RbacPageResponse<PermissionResponse>>> listPermissions(
+            @RequestParam(name = "permission_group", required = false) String permissionGroup,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
+        return ResponseEntity.ok(BaseResponse.ok(
+                permissionService.listPermissions(permissionGroup, keyword, page, pageSize)));
     }
 
-    /**
-     * RBAC_EDIT_PERMISSION - Updates the details of an existing permission.
-     */
-    @PutMapping("/{id}")
+    /** RBAC_GET_PERMISSION_DETAIL - Returns a catalog permission by ID. */
+    @GetMapping("/{permission_id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<BaseResponse<PermissionResponse>> editPermission(
-            @PathVariable String id,
-            @RequestBody EditPermissionRequest req) {
-        PermissionResponse response = permissionService.editPermission(id, req);
-        return ResponseEntity.ok(BaseResponse.ok(response));
+    public ResponseEntity<BaseResponse<PermissionResponse>> getPermissionDetail(
+            @PathVariable("permission_id") Long permissionId) {
+        return ResponseEntity.ok(BaseResponse.ok(permissionService.getPermissionDetail(permissionId)));
     }
 
-    /**
-     * RBAC_DELETE_PERMISSION - Deletes a permission from the system.
-     */
-    @DeleteMapping("/{id}")
+    /** RBAC_UPDATE_PERMISSION - Updates permission metadata without changing its system-defined name. */
+    @PutMapping("/{permission_id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<BaseResponse<Void>> deletePermission(@PathVariable String id) {
-        permissionService.deletePermission(id);
-        return ResponseEntity.ok(BaseResponse.ok());
+    public ResponseEntity<BaseResponse<PermissionUpdateResponse>> updatePermission(
+            @PathVariable("permission_id") Long permissionId,
+            @Valid @RequestBody UpdatePermissionMetadataRequest request) {
+        return ResponseEntity.ok(BaseResponse.ok(permissionService.updatePermission(permissionId, request)));
     }
 }

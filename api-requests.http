@@ -389,10 +389,10 @@ Content-Type: application/json
 
 
 ### =====================================================================
-### PHẦN 3: QUẢN TRỊ QUYỀN HẠN & VAI TRÒ (APIs 15 - 23)
+### PHẦN 4: PHÂN QUYỀN NGƯỜI DÙNG (11 API RBAC)
 ### =====================================================================
 
-### API 15: RBAC_SET_ROLE - Tạo vai trò mới (201 Created - Mã 1001)
+### RBAC_CREATE_ROLE - Tạo vai trò mới (201 Created - Mã 1001)
 POST {{baseUrl}}/api/v1/roles
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
@@ -400,70 +400,63 @@ Content-Type: application/json
 {
   "role_name": "duoc_si",
   "display_name": "Dược sĩ",
-  "description": "Quản lý danh mục thuốc"
+  "role_description": "Quản lý danh mục thuốc"
 }
 
-### API 16: RBAC_GET_ROLE - Lấy danh sách tất cả vai trò (200 OK - Mã 1000)
-GET {{baseUrl}}/api/v1/roles
+### RBAC_LIST_ROLES - Tìm kiếm và phân trang vai trò
+GET {{baseUrl}}/api/v1/roles?keyword=doctor&page=1&page_size=20
 Authorization: Bearer {{adminToken}}
 
-### API 17: RBAC_SET_PERMISSION - Tạo quyền hạn mới (201 Created - Mã 1001)
-POST {{baseUrl}}/api/v1/permissions
+### RBAC_GET_ROLE_DETAIL - Chi tiết vai trò và quyền được gán
+GET {{baseUrl}}/api/v1/roles/1
+Authorization: Bearer {{adminToken}}
+
+### RBAC_UPDATE_ROLE - Cập nhật một phần vai trò
+PUT {{baseUrl}}/api/v1/roles/1
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
-  "permission_name": "export_reports",
-  "description": "Xuất báo cáo thống kê",
-  "group_name": "REPORTS"
+  "display_name": "Bác sĩ",
+  "role_description": "Khám và điều trị bệnh nhân"
 }
 
-### API 18: RBAC_GET_LIST_PERMISSION - Lấy danh sách quyền hạn (200 OK - Mã 1000)
-GET {{baseUrl}}/api/v1/permissions
+### RBAC_DELETE_ROLE - Xóa vai trò không được tài khoản sử dụng
+DELETE {{baseUrl}}/api/v1/roles/99
 Authorization: Bearer {{adminToken}}
 
-### API 19: perm03 / edit_permission - Chỉnh sửa thông tin quyền hạn (200 OK - Mã 1000)
+### RBAC_LIST_PERMISSIONS - Danh mục quyền hạn, có lọc và phân trang
+GET {{baseUrl}}/api/v1/permissions?permission_group=CLINICAL&keyword=record&page=1&page_size=20
+Authorization: Bearer {{adminToken}}
+
+### RBAC_GET_PERMISSION_DETAIL - Chi tiết quyền hạn trong danh mục
+GET {{baseUrl}}/api/v1/permissions/1
+Authorization: Bearer {{adminToken}}
+
+### RBAC_UPDATE_PERMISSION - Cập nhật metadata; permission_name là cố định
 PUT {{baseUrl}}/api/v1/permissions/1
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
-  "permission_name": "manage_users_v2",
-  "description": "Quản lý người dùng phiên bản 2",
-  "group_name": "USER_MANAGEMENT"
+  "description": "Đọc hồ sơ bệnh án",
+  "permission_group": "CLINICAL"
 }
 
-### API 19: perm03 / edit_permission - Quyền hạn không tồn tại (404 Not Found - Mã 2006)
-PUT {{baseUrl}}/api/v1/permissions/999999
+### RBAC_ASSIGN_ROLE_PERMISSIONS - Thay thế quyền được gán (mảng rỗng sẽ thu hồi toàn bộ)
+PUT {{baseUrl}}/api/v1/roles/1/permissions
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
-  "permission_name": "unknown_permission"
+  "permission_ids": [1, 2]
 }
 
-### API 20: perm04 / delete_permission - Xóa quyền hạn khỏi hệ thống (200 OK - Mã 1000)
-DELETE {{baseUrl}}/api/v1/permissions/99
-Authorization: Bearer {{adminToken}}
-
-### API 20: perm04 / delete_permission - Quyền hạn không tồn tại (404 Not Found - Mã 2006)
-DELETE {{baseUrl}}/api/v1/permissions/999999
-Authorization: Bearer {{adminToken}}
-
-### API 21: roleperm01 / set_role_permissions - Gán danh sách quyền hạn cho vai trò (200 OK - Mã 1000)
-POST {{baseUrl}}/api/v1/roles/1/permissions
-Authorization: Bearer {{adminToken}}
-Content-Type: application/json
-
-{
-  "permission_ids": ["1", "2"]
-}
-
-### API 22: roleperm02 / get_role_permissions - Lấy danh sách quyền hạn của vai trò (200 OK - Mã 1000)
+### RBAC_LIST_ROLE_PERMISSIONS - Danh sách quyền và metadata gán
 GET {{baseUrl}}/api/v1/roles/1/permissions
-Authorization: Bearer {{adminToken}}
+Authorization: Bearer {{patientToken}}
 
-### API 23: roleperm03 / delete_role_permissions - Thu hồi một quyền hạn khỏi vai trò (200 OK - Mã 1000)
+### RBAC_REMOVE_ROLE_PERMISSION - Thu hồi một quyền khỏi vai trò
 DELETE {{baseUrl}}/api/v1/roles/1/permissions/2
 Authorization: Bearer {{adminToken}}
 

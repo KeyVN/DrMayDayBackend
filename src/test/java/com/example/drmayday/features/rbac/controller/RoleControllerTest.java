@@ -4,7 +4,11 @@ import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.features.rbac.dto.CreateRoleRequest;
+import com.example.drmayday.features.rbac.dto.RbacPageResponse;
+import com.example.drmayday.features.rbac.dto.RoleDetailResponse;
+import com.example.drmayday.features.rbac.dto.RolePermissionSummaryResponse;
 import com.example.drmayday.features.rbac.dto.RoleResponse;
+import com.example.drmayday.features.rbac.dto.RoleUpdateResponse;
 import com.example.drmayday.features.rbac.service.RoleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,9 +24,13 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -30,77 +38,83 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RoleControllerTest {
 
     private MockMvc mockMvc;
-
     @Mock
     private RoleService roleService;
-
     @InjectMocks
     private RoleController roleController;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(roleController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
     @Test
-    @DisplayName("API 15: POST /api/v1/roles - Tạo vai trò thành công (201 Created, mã 1001)")
-    void setRole_success() throws Exception {
-        RoleResponse response = RoleResponse.builder()
-                .roleId("5")
-                .roleName("duoc_si")
-                .displayName("Dược sĩ")
-                .description("Quản lý thuốc")
-                .build();
-        when(roleService.createRole(any(CreateRoleRequest.class))).thenReturn(response);
-
-        mockMvc.perform(post("/api/v1/roles")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role_name\":\"duoc_si\",\"display_name\":\"Dược sĩ\",\"description\":\"Quản lý thuốc\"}"))
+    @DisplayName("RBAC_CREATE_ROLE [Happy Path] POST creates role")
+    void createRole_validRequest_returnsCreated() throws Exception {
+        when(roleService.createRole(any(CreateRoleRequest.class))).thenReturn(
+                RoleResponse.builder().roleId(5L).roleName("nurse").displayName("Nurse").build());
+        mockMvc.perform(post("/api/v1/roles").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role_name\":\"nurse\",\"display_name\":\"Nurse\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("1001"))
-                .andExpect(jsonPath("$.data.role_id").value("5"))
-                .andExpect(jsonPath("$.data.role_name").value("duoc_si"))
-                .andExpect(jsonPath("$.data.display_name").value("Dược sĩ"));
+                .andExpect(jsonPath("$.data.role_id").value(5));
     }
 
     @Test
-    @DisplayName("API 15: POST /api/v1/roles - Thiếu role_name trả về 400 (2001)")
-    void setRole_missingRoleName() throws Exception {
-        mockMvc.perform(post("/api/v1/roles")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"description\":\"Thiếu tên\"}"))
+    @DisplayName("RBAC_CREATE_ROLE [Unhappy Path] Missing display_name returns 2001")
+    void createRole_missingRequiredField_returnsBadRequest() throws Exception {
+        mockMvc.perform(post("/api/v1/roles").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role_name\":\"nurse\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("2001"));
     }
 
     @Test
-    @DisplayName("API 15: POST /api/v1/roles - Trùng role_name trả về 409 (3107)")
-    void setRole_duplicate() throws Exception {
-        when(roleService.createRole(any(CreateRoleRequest.class)))
-                .thenThrow(new AppException(ErrorCode.ROLE_ALREADY_EXISTS));
-
-        mockMvc.perform(post("/api/v1/roles")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role_name\":\"admin\"}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("3107"));
+    @DisplayName("RBAC_LIST_ROLES [Happy Path] Returns paginated roles")
+    void listRoles_pageRequested_returnsPage() throws Exception {
+        when(roleService.listRoles("doc", 2, 5)).thenReturn(
+                new RbacPageResponse<>(List.of(RoleResponse.builder().roleId(1L).roleName("doctor").build()),
+                        2, 5, 6, 2));
+        mockMvc.perform(get("/api/v1/roles").param("keyword", "doc").param("page", "2").param("page_size", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].role_name").value("doctor"))
+                .andExpect(jsonPath("$.data.page").value(2));
     }
 
     @Test
-    @DisplayName("API 16: GET /api/v1/roles - Lấy danh sách vai trò thành công (200 OK)")
-    void getRoles_success() throws Exception {
-        when(roleService.getRoles()).thenReturn(List.of(
-                RoleResponse.builder().roleId("1").roleName("admin").displayName("Quản trị viên").build(),
-                RoleResponse.builder().roleId("2").roleName("bac_si").displayName("Bác sĩ").build()
-        ));
-
-        mockMvc.perform(get("/api/v1/roles"))
+    @DisplayName("RBAC_GET_ROLE_DETAIL [Happy Path] Returns role detail")
+    void getRoleDetail_existingRole_returnsDetail() throws Exception {
+        when(roleService.getRoleDetail(1L)).thenReturn(
+                new RoleDetailResponse(1L, "doctor", "Doctor", null, null, null,
+                        List.of(new RolePermissionSummaryResponse(3L, "read_records", "CLINICAL", "Read records"))));
+        mockMvc.perform(get("/api/v1/roles/1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.data.length()").value(2))
-                .andExpect(jsonPath("$.data[0].role_name").value("admin"))
-                .andExpect(jsonPath("$.data[1].role_name").value("bac_si"));
+                .andExpect(jsonPath("$.data.role_id").value(1))
+                .andExpect(jsonPath("$.data.permissions[0].permission_id").value(3))
+                .andExpect(jsonPath("$.data.permissions[0].created_at").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("RBAC_UPDATE_ROLE [Happy Path] Updates role")
+    void updateRole_validPatch_returnsUpdatedRole() throws Exception {
+        when(roleService.updateRole(eq(1L), any())).thenReturn(
+                new RoleUpdateResponse(1L, "doctor", "Senior doctor", null, null));
+        mockMvc.perform(put("/api/v1/roles/1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"display_name\":\"Senior doctor\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.display_name").value("Senior doctor"))
+                .andExpect(jsonPath("$.data.created_at").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("RBAC_DELETE_ROLE [Exception Path] Role in use returns 3109")
+    void deleteRole_inUse_returnsConflict() throws Exception {
+        org.mockito.Mockito.doThrow(new AppException(ErrorCode.ROLE_IN_USE))
+                .when(roleService).deleteRole(1L);
+        mockMvc.perform(delete("/api/v1/roles/1"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("3109"));
+        verify(roleService).deleteRole(1L);
     }
 }

@@ -46,6 +46,7 @@ public enum ErrorCode {
     PERSON_NOT_FOUND("3014", "Không tìm thấy người", HttpStatus.NOT_FOUND),
     PATIENT_HIS_CODE_ALREADY_EXISTS("3015", "Mã HIS bệnh nhân đã tồn tại", HttpStatus.CONFLICT),
     ROLE_NOT_FOUND("3016", "Không tìm thấy vai trò", HttpStatus.NOT_FOUND),
+    PERMISSION_NOT_FOUND("3017", "Không tìm thấy quyền hạn", HttpStatus.NOT_FOUND),
     EMPLOYEE_BRANCH_NOT_FOUND("3020", "Không tìm thấy chi nhánh nhân viên", HttpStatus.NOT_FOUND),
     PASSWORD_RESET_TOKEN_INVALID("3021", "Mã khôi phục mật khẩu không hợp lệ hoặc đã hết hạn", HttpStatus.UNAUTHORIZED),
     PASSWORD_RESET_RATE_LIMIT_EXCEEDED("3022", "Quá nhiều yêu cầu khôi phục mật khẩu", HttpStatus.TOO_MANY_REQUESTS),
@@ -55,6 +56,7 @@ public enum ErrorCode {
     CANNOT_ACCESS_ANOTHER_USER_DATA("3106", "Không thể truy cập dữ liệu của người dùng khác", HttpStatus.FORBIDDEN),
     ROLE_ALREADY_EXISTS("3107", "Tên vai trò đã tồn tại", HttpStatus.CONFLICT),
     PERMISSION_ALREADY_EXISTS("3108", "Tên quyền hạn đã tồn tại", HttpStatus.CONFLICT),
+    ROLE_IN_USE("3109", "Vai trò đang được sử dụng bởi tài khoản", HttpStatus.CONFLICT),
 
     // 4xxx - Medical record and form builder errors
     MEDICAL_RECORD_NOT_FOUND("4001", "Không tìm thấy hồ sơ bệnh án", HttpStatus.NOT_FOUND),

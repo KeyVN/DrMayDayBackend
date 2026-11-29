@@ -39,10 +39,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (StringUtils.hasText(jwt)) {
                 Claims claims = jwtTokenProvider.parseAndValidateClaims(jwt);
                 Long userId = Long.valueOf(claims.getSubject());
+                Object personIdClaim = claims.get("person_id");
+                Long personId = null;
+                if (personIdClaim instanceof Number number) {
+                    personId = number.longValue();
+                } else if (personIdClaim instanceof String value) {
+                    personId = Long.valueOf(value);
+                }
                 String phone = claims.get("phone", String.class);
                 String role = claims.get("role", String.class);
 
-                UserPrincipal principal = UserPrincipal.create(userId, phone, role);
+                UserPrincipal principal = UserPrincipal.create(userId, personId, phone, role);
 
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());

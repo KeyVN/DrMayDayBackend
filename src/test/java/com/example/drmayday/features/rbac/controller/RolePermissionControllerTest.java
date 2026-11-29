@@ -1,11 +1,12 @@
 package com.example.drmayday.features.rbac.controller;
 
-import com.example.drmayday.features.rbac.dto.SetRolePermissionsRequest;
-import com.example.drmayday.features.rbac.dto.PermissionResponse;
-import com.example.drmayday.features.rbac.service.RolePermissionService;
+import com.example.drmayday.common.security.UserPrincipal;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
-import com.example.drmayday.common.exception.ResourceNotFoundException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.drmayday.features.rbac.dto.AssignedRolePermissionsResponse;
+import com.example.drmayday.features.rbac.dto.RolePermissionItemResponse;
+import com.example.drmayday.features.rbac.dto.RolePermissionsResponse;
+import com.example.drmayday.features.rbac.service.RolePermissionService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,16 +14,21 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -30,92 +36,59 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RolePermissionControllerTest {
 
     private MockMvc mockMvc;
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
     @Mock
     private RolePermissionService rolePermissionService;
-
     @InjectMocks
     private RolePermissionController rolePermissionController;
 
     @BeforeEach
     void setUp() {
+        UserPrincipal principal = UserPrincipal.create(1L, 42L, "0900000001", "admin");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
         mockMvc = MockMvcBuilders.standaloneSetup(rolePermissionController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
-    @DisplayName("API 21: POST /api/v1/roles/{role_id}/permissions - Gán quyền hạn thành công (200 OK)")
-    void setRolePermissions_success() throws Exception {
-        SetRolePermissionsRequest request = SetRolePermissionsRequest.builder()
-                .permissionIds(List.of("1", "2", "3"))
-                .build();
-
-        doNothing().when(rolePermissionService).setRolePermissions(eq("1"), any(SetRolePermissionsRequest.class));
-
-        mockMvc.perform(post("/api/v1/roles/1/permissions")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+    @DisplayName("RBAC_ASSIGN_ROLE_PERMISSIONS [Happy Path] PUT replaces permission assignments")
+    void setRolePermissions_validRequest_returnsAssignment() throws Exception {
+        OffsetDateTime assignedAt = OffsetDateTime.now();
+        when(rolePermissionService.setRolePermissions(eq(1L), any(), eq(42L)))
+                .thenReturn(new AssignedRolePermissionsResponse(1L, List.of(3L, 4L), assignedAt));
+        mockMvc.perform(put("/api/v1/roles/1/permissions")
+                        .contentType("application/json")
+                        .content("{\"permission_ids\":[3,4]}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.message").value("Thành công"));
-
-        verify(rolePermissionService, times(1)).setRolePermissions(eq("1"), any(SetRolePermissionsRequest.class));
+                .andExpect(jsonPath("$.data.role_id").value(1))
+                .andExpect(jsonPath("$.data.permission_ids[0]").value(3))
+                .andExpect(jsonPath("$.data.assigned_at").exists());
+        verify(rolePermissionService).setRolePermissions(eq(1L), any(), eq(42L));
     }
 
     @Test
-    @DisplayName("API 22: GET /api/v1/roles/{role_id}/permissions - Lấy danh sách thành công (200 OK)")
-    void getRolePermissions_success() throws Exception {
-        List<PermissionResponse> permissions = List.of(
-                PermissionResponse.builder()
-                        .permissionId("1")
-                        .permissionName("manage_users")
-                        .description("Quản lý người dùng")
-                        .build(),
-                PermissionResponse.builder()
-                        .permissionId("2")
-                        .permissionName("manage_medical_records")
-                        .description("Quản lý bệnh án")
-                        .build()
-        );
-
-        when(rolePermissionService.getRolePermissions("1")).thenReturn(permissions);
-
+    @DisplayName("RBAC_LIST_ROLE_PERMISSIONS [Happy Path] Lists assignment metadata")
+    void getRolePermissions_existingRole_returnsAssignments() throws Exception {
+        when(rolePermissionService.getRolePermissions(1L)).thenReturn(new RolePermissionsResponse(1L, List.of(
+                new RolePermissionItemResponse(3L, "read_records", "CLINICAL", "Read records",
+                        OffsetDateTime.now(), 42L))));
         mockMvc.perform(get("/api/v1/roles/1/permissions"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.message").value("Thành công"))
-                .andExpect(jsonPath("$.data[0].permission_id").value("1"))
-                .andExpect(jsonPath("$.data[0].permission_name").value("manage_users"))
-                .andExpect(jsonPath("$.data[1].permission_id").value("2"))
-                .andExpect(jsonPath("$.data[1].permission_name").value("manage_medical_records"));
-
-        verify(rolePermissionService, times(1)).getRolePermissions("1");
+                .andExpect(jsonPath("$.data.role_id").value(1))
+                .andExpect(jsonPath("$.data.permissions[0].assigned_by_person_id").value(42));
     }
 
     @Test
-    @DisplayName("API 22: GET /api/v1/roles/{role_id}/permissions - Vai trò không tồn tại (404)")
-    void getRolePermissions_roleNotFound() throws Exception {
-        when(rolePermissionService.getRolePermissions("999"))
-                .thenThrow(new ResourceNotFoundException("Không tìm thấy vai trò với id: 999"));
-
-        mockMvc.perform(get("/api/v1/roles/999/permissions"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("2006"))
-                .andExpect(jsonPath("$.message").value("Không tìm thấy vai trò với id: 999"));
-    }
-
-    @Test
-    @DisplayName("API 23: DELETE /api/v1/roles/{role_id}/permissions/{permission_id} - Thu hồi quyền thành công (200 OK)")
-    void deleteRolePermission_success() throws Exception {
-        doNothing().when(rolePermissionService).deleteRolePermission("1", "2");
-
-        mockMvc.perform(delete("/api/v1/roles/1/permissions/2"))
+    @DisplayName("RBAC_REMOVE_ROLE_PERMISSION [Happy Path] Deletes only the assignment")
+    void deleteRolePermission_existingRelation_returnsSuccess() throws Exception {
+        mockMvc.perform(delete("/api/v1/roles/1/permissions/3"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.message").value("Thành công"));
-
-        verify(rolePermissionService, times(1)).deleteRolePermission("1", "2");
+                .andExpect(jsonPath("$.code").value("1000"));
+        verify(rolePermissionService).deleteRolePermission(1L, 3L);
     }
 }

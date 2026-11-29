@@ -15,18 +15,29 @@ import java.util.Set;
 public class UserPrincipal implements UserDetails {
 
     private final Long userId;
+    private final Long personId;
     private final String phone;
     private final String roleName;
     private final Collection<? extends GrantedAuthority> authorities;
 
     public UserPrincipal(Long userId, String phone, String roleName, Collection<? extends GrantedAuthority> authorities) {
+        this(userId, null, phone, roleName, authorities);
+    }
+
+    public UserPrincipal(Long userId, Long personId, String phone, String roleName,
+                         Collection<? extends GrantedAuthority> authorities) {
         this.userId = userId;
+        this.personId = personId;
         this.phone = phone;
         this.roleName = roleName;
         this.authorities = authorities;
     }
 
     public static UserPrincipal create(Long userId, String phone, String roleName) {
+        return create(userId, null, phone, roleName);
+    }
+
+    public static UserPrincipal create(Long userId, Long personId, String phone, String roleName) {
         String roleStr = roleName != null && !roleName.isBlank() ? roleName.trim() : "benh_nhan";
         String normalized = roleStr.toUpperCase();
         if (normalized.startsWith("ROLE_")) {
@@ -58,6 +69,7 @@ public class UserPrincipal implements UserDetails {
 
         return new UserPrincipal(
                 userId,
+                personId,
                 phone,
                 roleStr,
                 Collections.unmodifiableSet(authorities)
@@ -66,6 +78,10 @@ public class UserPrincipal implements UserDetails {
 
     public Long getUserId() {
         return userId;
+    }
+
+    public Long getPersonId() {
+        return personId;
     }
 
     public Long getUserIdAsLong() {

@@ -1,15 +1,18 @@
 package com.example.drmayday.features.rbac.service;
 
-import com.example.drmayday.common.exception.BadRequestException;
-import com.example.drmayday.common.exception.ResourceNotFoundException;
+import com.example.drmayday.common.exception.AppException;
+import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.entity.Permission;
 import com.example.drmayday.entity.Role;
 import com.example.drmayday.entity.RolePermission;
-import com.example.drmayday.features.rbac.dto.PermissionResponse;
+import com.example.drmayday.entity.RolePermissionId;
+import com.example.drmayday.features.rbac.dto.AssignedRolePermissionsResponse;
+import com.example.drmayday.features.rbac.dto.RolePermissionsResponse;
 import com.example.drmayday.features.rbac.dto.SetRolePermissionsRequest;
 import com.example.drmayday.repository.PermissionRepository;
 import com.example.drmayday.repository.RolePermissionRepository;
 import com.example.drmayday.repository.RoleRepository;
+import com.example.drmayday.features.rbac.service.impl.RolePermissionServiceImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -33,228 +36,140 @@ import static org.mockito.Mockito.when;
 class RolePermissionServiceTest {
 
     private static final Long ROLE_ID = 4L;
-    private static final Long FIRST_PERMISSION_ID = 10L;
-    private static final Long SECOND_PERMISSION_ID = 11L;
+    private static final Long PERMISSION_ID = 10L;
 
     @Mock
     private RoleRepository roleRepository;
-
     @Mock
     private PermissionRepository permissionRepository;
-
     @Mock
     private RolePermissionRepository rolePermissionRepository;
-
     @InjectMocks
-    private RolePermissionService rolePermissionService;
+    private RolePermissionServiceImpl rolePermissionService;
 
     private static Role role() {
         return Role.builder().roleId(ROLE_ID).name("doctor").displayName("Doctor").build();
     }
 
-    private static Permission permission(Long id, String name) {
-        OffsetDateTime now = OffsetDateTime.now();
-        return Permission.builder()
-                .permissionId(id)
-                .name(name)
-                .createdAt(now)
-                .updatedAt(now)
-                .build();
+    private static Permission permission(Long id) {
+        return Permission.builder().permissionId(id).name("read_records")
+                .permissionGroup("CLINICAL").description("Read records").build();
+    }
+
+    private static void assertError(ErrorCode expected, org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {
+        assertThatThrownBy(action).isInstanceOfSatisfying(
+                AppException.class, exception -> assertThat(exception.getErrorCode()).isEqualTo(expected));
     }
 
     @Nested
     @DisplayName("setRolePermissions")
     class SetRolePermissionsTests {
-
         @Test
-        @DisplayName("[Happy Path] Valid IDs with duplicates — replaces assignments with unique permissions")
-        void setRolePermissions_validIds_replacesWithUniquePermissions() {
+        @DisplayName("[Happy Path] Existing role and unique permission IDs — replaces assignments and records actor")
+        void setRolePermissions_validRequest_replacesAssignments() {
             when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.of(role()));
-            when(permissionRepository.findAllById(List.of(FIRST_PERMISSION_ID, SECOND_PERMISSION_ID)))
-                    .thenReturn(List.of(
-                            permission(FIRST_PERMISSION_ID, "read"),
-                            permission(SECOND_PERMISSION_ID, "write")));
-            List<RolePermission> assignments = new java.util.ArrayList<>();
-            when(rolePermissionRepository.saveAll(any())).thenAnswer(invocation -> {
-                assignments.addAll(invocation.getArgument(0));
-                return invocation.getArgument(0);
-            });
+            when(permissionRepository.findAllById(List.of(PERMISSION_ID))).thenReturn(List.of(permission(PERMISSION_ID)));
+            when(rolePermissionRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+            when(rolePermissionRepository.findLatestAssignedAtByRoleId(ROLE_ID)).thenReturn(OffsetDateTime.now());
 
-            rolePermissionService.setRolePermissions("4", SetRolePermissionsRequest.builder()
-                    .permissionIds(List.of("10", "10", " ", "11"))
-                    .build());
+            AssignedRolePermissionsResponse response = rolePermissionService.setRolePermissions(
+                    ROLE_ID, SetRolePermissionsRequest.builder()
+                            .permissionIds(List.of(PERMISSION_ID, PERMISSION_ID)).build(), 25L);
 
             verify(rolePermissionRepository).deleteByRoleId(ROLE_ID);
-            assertThat(assignments).hasSize(2);
-            assertThat(assignments).extracting(assignment -> assignment.getId().getPermissionId())
-                    .containsExactly(FIRST_PERMISSION_ID, SECOND_PERMISSION_ID);
-            assertThat(assignments).allSatisfy(assignment -> assertThat(assignment.getAssignedAt()).isNotNull());
+            verify(rolePermissionRepository).saveAll(any());
+            assertThat(response.roleId()).isEqualTo(ROLE_ID);
+            assertThat(response.permissionIds()).containsExactly(PERMISSION_ID);
+            assertThat(response.assignedAt()).isNotNull();
         }
 
         @Test
-        @DisplayName("[Alternate Path] Empty permission list — clears existing assignments")
-        void setRolePermissions_emptyList_clearsAssignments() {
+        @DisplayName("[Alternate Path] Empty permission IDs — clears all assignments")
+        void setRolePermissions_emptyRequest_clearsAssignments() {
             when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.of(role()));
-
-            rolePermissionService.setRolePermissions("4", SetRolePermissionsRequest.builder()
-                    .permissionIds(List.of())
-                    .build());
-
+            when(rolePermissionRepository.currentDatabaseTime()).thenReturn(OffsetDateTime.now());
+            AssignedRolePermissionsResponse response = rolePermissionService.setRolePermissions(
+                    ROLE_ID, SetRolePermissionsRequest.builder().permissionIds(List.of()).build(), null);
             verify(rolePermissionRepository).deleteByRoleId(ROLE_ID);
             verify(rolePermissionRepository, never()).saveAll(any());
+            assertThat(response.permissionIds()).isEmpty();
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Invalid permission ID — rejects without replacing assignments")
-        void setRolePermissions_invalidPermissionId_rejectsRequest() {
-            when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.of(role()));
-
-            assertThatThrownBy(() -> rolePermissionService.setRolePermissions("4",
-                    SetRolePermissionsRequest.builder().permissionIds(List.of("not-a-number")).build()))
-                    .isInstanceOf(BadRequestException.class);
-
-            verify(rolePermissionRepository, never()).deleteByRoleId(ROLE_ID);
-            verify(rolePermissionRepository, never()).saveAll(any());
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Role does not exist — returns not found")
-        void setRolePermissions_missingRole_returnsNotFound() {
+        @DisplayName("[Unhappy Path] Missing role, missing permissions, or null ID — leaves assignments unchanged")
+        void setRolePermissions_invalidRequest_doesNotReplaceAssignments() {
             when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> rolePermissionService.setRolePermissions("4",
-                    SetRolePermissionsRequest.builder().permissionIds(List.of("10")).build()))
-                    .isInstanceOf(ResourceNotFoundException.class);
-
-            verify(rolePermissionRepository, never()).deleteByRoleId(ROLE_ID);
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] One or more permissions do not exist — rejects request")
-        void setRolePermissions_missingPermission_rejectsRequest() {
+            assertError(ErrorCode.ROLE_NOT_FOUND, () -> rolePermissionService.setRolePermissions(
+                    ROLE_ID, SetRolePermissionsRequest.builder().permissionIds(List.of()).build(), null));
             when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.of(role()));
-            when(permissionRepository.findAllById(List.of(FIRST_PERMISSION_ID))).thenReturn(List.of());
-
-            assertThatThrownBy(() -> rolePermissionService.setRolePermissions("4",
-                    SetRolePermissionsRequest.builder().permissionIds(List.of("10")).build()))
-                    .isInstanceOf(BadRequestException.class);
-
+            when(permissionRepository.findAllById(List.of(PERMISSION_ID))).thenReturn(List.of());
+            assertError(ErrorCode.PERMISSION_NOT_FOUND, () -> rolePermissionService.setRolePermissions(
+                    ROLE_ID, SetRolePermissionsRequest.builder().permissionIds(List.of(PERMISSION_ID)).build(), null));
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE, () -> rolePermissionService.setRolePermissions(
+                    ROLE_ID, SetRolePermissionsRequest.builder().permissionIds(java.util.Arrays.asList((Long) null)).build(), null));
             verify(rolePermissionRepository, never()).deleteByRoleId(ROLE_ID);
-        }
-
-        @Test
-        @DisplayName("[Exception Path] Repository fails — propagates original exception")
-        void setRolePermissions_repositoryThrows_propagatesException() {
-            IllegalStateException failure = new IllegalStateException("database unavailable");
-            when(roleRepository.findById(ROLE_ID)).thenThrow(failure);
-
-            assertThatThrownBy(() -> rolePermissionService.setRolePermissions("4",
-                    SetRolePermissionsRequest.builder().permissionIds(List.of()).build()))
-                    .isSameAs(failure);
         }
     }
 
     @Nested
     @DisplayName("getRolePermissions")
     class GetRolePermissionsTests {
-
         @Test
-        @DisplayName("[Happy Path] Role exists — returns mapped permissions")
-        void getRolePermissions_existingRole_returnsPermissions() {
+        @DisplayName("[Happy Path] Role assignments exist — returns permission and assignment metadata")
+        void getRolePermissions_assignedPermissions_returnsMetadata() {
             when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.of(role()));
-            when(rolePermissionRepository.findPermissionsByRoleId(ROLE_ID)).thenReturn(List.of(
-                    permission(FIRST_PERMISSION_ID, "read"),
-                    permission(SECOND_PERMISSION_ID, "write")));
+            RolePermission assignment = RolePermission.builder()
+                    .id(new RolePermissionId(ROLE_ID, PERMISSION_ID))
+                    .permission(permission(PERMISSION_ID))
+                    .assignedAt(OffsetDateTime.now())
+                    .assignedByPersonId(25L)
+                    .build();
+            when(rolePermissionRepository.findRolePermissionsWithPermissions(ROLE_ID)).thenReturn(List.of(assignment));
 
-            List<PermissionResponse> response = rolePermissionService.getRolePermissions("4");
-
-            assertThat(response).extracting("permissionId")
-                    .containsExactly("10", "11");
-            assertThat(response).extracting("permissionName")
-                    .containsExactly("read", "write");
+            RolePermissionsResponse response = rolePermissionService.getRolePermissions(ROLE_ID);
+            assertThat(response.roleId()).isEqualTo(ROLE_ID);
+            assertThat(response.permissions()).hasSize(1);
+            assertThat(response.permissions().get(0).assignedByPersonId()).isEqualTo(25L);
+            assertThat(response.permissions().get(0).permissionName()).isEqualTo("read_records");
         }
 
         @Test
-        @DisplayName("[Alternate Path] Role has no permissions — returns an empty list")
+        @DisplayName("[Alternate Path] Role has no assignments — returns empty list")
         void getRolePermissions_emptyRole_returnsEmptyList() {
             when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.of(role()));
-            when(rolePermissionRepository.findPermissionsByRoleId(ROLE_ID)).thenReturn(List.of());
-
-            assertThat(rolePermissionService.getRolePermissions("4")).isEmpty();
+            when(rolePermissionRepository.findRolePermissionsWithPermissions(ROLE_ID)).thenReturn(List.of());
+            assertThat(rolePermissionService.getRolePermissions(ROLE_ID).permissions()).isEmpty();
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Role does not exist — returns not found")
-        void getRolePermissions_missingRole_returnsNotFound() {
+        @DisplayName("[Unhappy Path] Role missing — returns 3016")
+        void getRolePermissions_missingRole_throwsNotFound() {
             when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> rolePermissionService.getRolePermissions("4"))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        @DisplayName("[Exception Path] Repository fails — propagates original exception")
-        void getRolePermissions_repositoryThrows_propagatesException() {
-            IllegalStateException failure = new IllegalStateException("database unavailable");
-            when(roleRepository.findById(ROLE_ID)).thenThrow(failure);
-
-            assertThatThrownBy(() -> rolePermissionService.getRolePermissions("4")).isSameAs(failure);
+            assertError(ErrorCode.ROLE_NOT_FOUND, () -> rolePermissionService.getRolePermissions(ROLE_ID));
         }
     }
 
     @Nested
     @DisplayName("deleteRolePermission")
     class DeleteRolePermissionTests {
-
         @Test
-        @DisplayName("[Happy Path] Assigned permission — deletes the role-permission relation")
-        void deleteRolePermission_assignedPermission_deletesRelation() {
+        @DisplayName("[Happy Path] Permission exists — removes relationship only")
+        void deleteRolePermission_existingPermission_removesAssignment() {
             when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.of(role()));
-            when(permissionRepository.findById(FIRST_PERMISSION_ID))
-                    .thenReturn(Optional.of(permission(FIRST_PERMISSION_ID, "read")));
-            when(rolePermissionRepository.existsByIdRoleIdAndIdPermissionId(ROLE_ID, FIRST_PERMISSION_ID))
-                    .thenReturn(true);
-
-            rolePermissionService.deleteRolePermission("4", "10");
-
-            verify(rolePermissionRepository).deleteByRoleIdAndPermissionId(ROLE_ID, FIRST_PERMISSION_ID);
+            when(permissionRepository.existsById(PERMISSION_ID)).thenReturn(true);
+            rolePermissionService.deleteRolePermission(ROLE_ID, PERMISSION_ID);
+            verify(rolePermissionRepository).deleteByRoleIdAndPermissionId(ROLE_ID, PERMISSION_ID);
+            verify(permissionRepository, never()).delete(any(Permission.class));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Relation is not assigned — returns not found")
-        void deleteRolePermission_unassignedPermission_returnsNotFound() {
+        @DisplayName("[Unhappy Path] Permission missing — returns 3017")
+        void deleteRolePermission_missingPermission_throwsNotFound() {
             when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.of(role()));
-            when(permissionRepository.findById(FIRST_PERMISSION_ID))
-                    .thenReturn(Optional.of(permission(FIRST_PERMISSION_ID, "read")));
-            when(rolePermissionRepository.existsByIdRoleIdAndIdPermissionId(ROLE_ID, FIRST_PERMISSION_ID))
-                    .thenReturn(false);
-
-            assertThatThrownBy(() -> rolePermissionService.deleteRolePermission("4", "10"))
-                    .isInstanceOf(ResourceNotFoundException.class);
-
-            verify(rolePermissionRepository, never())
-                    .deleteByRoleIdAndPermissionId(ROLE_ID, FIRST_PERMISSION_ID);
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Role or permission does not exist — returns not found")
-        void deleteRolePermission_missingRole_returnsNotFound() {
-            when(roleRepository.findById(ROLE_ID)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> rolePermissionService.deleteRolePermission("4", "10"))
-                    .isInstanceOf(ResourceNotFoundException.class);
-
-            verify(permissionRepository, never()).findById(any());
-        }
-
-        @Test
-        @DisplayName("[Exception Path] Repository fails — propagates original exception")
-        void deleteRolePermission_repositoryThrows_propagatesException() {
-            IllegalStateException failure = new IllegalStateException("database unavailable");
-            when(roleRepository.findById(ROLE_ID)).thenThrow(failure);
-
-            assertThatThrownBy(() -> rolePermissionService.deleteRolePermission("4", "10"))
-                    .isSameAs(failure);
+            when(permissionRepository.existsById(PERMISSION_ID)).thenReturn(false);
+            assertError(ErrorCode.PERMISSION_NOT_FOUND,
+                    () -> rolePermissionService.deleteRolePermission(ROLE_ID, PERMISSION_ID));
+            verify(rolePermissionRepository, never()).deleteByRoleIdAndPermissionId(ROLE_ID, PERMISSION_ID);
         }
     }
 }

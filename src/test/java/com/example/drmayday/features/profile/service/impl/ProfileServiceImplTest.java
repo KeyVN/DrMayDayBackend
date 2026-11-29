@@ -139,7 +139,7 @@ class ProfileServiceImplTest {
             assertThat(response.phoneNumber()).isEqualTo("0912345678");
             assertThat(response.provinceCity()).isEqualTo("Hà Nội");
             assertThat(response.wardCommune()).isEqualTo("Phường A");
-            assertThat(response.addressLine()).isEqualTo("Số 1");
+            assertThat(response.streetAddress()).isEqualTo("Số 1");
             assertThat(response.createdAt()).isNotNull();
             assertThat(response.updatedAt()).isNotNull();
         }
@@ -187,7 +187,7 @@ class ProfileServiceImplTest {
             request.setPhoneNumber("0999999999");
             request.setProvinceCity("  Đà Nẵng ");
             request.setWardCommune("Phường B");
-            request.setAddressLine("  Đường C ");
+            request.setStreetAddress("  Đường C ");
 
             PersonProfileResponse response = service.updatePersonProfile(ACCOUNT_ID, request);
 
@@ -197,7 +197,7 @@ class ProfileServiceImplTest {
             assertThat(response.phoneNumber()).isEqualTo("0999999999");
             assertThat(response.provinceCity()).isEqualTo("Đà Nẵng");
             assertThat(response.wardCommune()).isEqualTo("Phường B");
-            assertThat(response.addressLine()).isEqualTo("Đường C");
+            assertThat(response.streetAddress()).isEqualTo("Đường C");
             assertThat(person.getUpdatedAt()).isAfter(person.getCreatedAt());
             verify(personRepository).save(person);
         }
@@ -274,8 +274,8 @@ class ProfileServiceImplTest {
             assertThat(response.ethnicity()).isEqualTo("Kinh");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-1");
             assertThat(response.healthInsuranceValidUntil()).isEqualTo(LocalDate.of(2030, 1, 1));
-            assertThat(response.emergencyContactNameAddress()).isEqualTo("Contact, Address");
-            assertThat(response.emergencyContactPhone()).isEqualTo("0987654321");
+            assertThat(response.emergencyContactNameAndAddress()).isEqualTo("Contact, Address");
+            assertThat(response.emergencyContactPhoneNumber()).isEqualTo("0987654321");
         }
 
         @Test
@@ -317,8 +317,8 @@ class ProfileServiceImplTest {
             request.setEthnicity("  Tày ");
             request.setHealthInsuranceNumber(" BHYT-NEW ");
             request.setHealthInsuranceValidUntil(LocalDate.of(2032, 5, 6));
-            request.setEmergencyContactNameAddress(" New Contact ");
-            request.setEmergencyContactPhone("0900000000");
+            request.setEmergencyContactNameAndAddress(" New Contact ");
+            request.setEmergencyContactPhoneNumber("0900000000");
 
             PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
 
@@ -327,8 +327,8 @@ class ProfileServiceImplTest {
             assertThat(response.ethnicity()).isEqualTo("Tày");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-NEW");
             assertThat(response.healthInsuranceValidUntil()).isEqualTo(LocalDate.of(2032, 5, 6));
-            assertThat(response.emergencyContactNameAddress()).isEqualTo("New Contact");
-            assertThat(response.emergencyContactPhone()).isEqualTo("0900000000");
+            assertThat(response.emergencyContactNameAndAddress()).isEqualTo("New Contact");
+            assertThat(response.emergencyContactPhoneNumber()).isEqualTo("0900000000");
             verify(patientRepository).save(patient);
         }
 
@@ -365,15 +365,20 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] No patient fields supplied — returns missing required parameter")
-        void updatePatientProfile_noUpdateFields_returnsMissingParameter() {
+        @DisplayName("[Alternate Path] Person identifier only — leaves the patient profile unchanged")
+        void updatePatientProfile_personIdOnly_returnsCurrentPatient() {
+            Person person = person();
+            Patient patient = patient(person);
+            givenAccount(person);
+            when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.of(patient));
+            when(patientRepository.save(patient)).thenReturn(patient);
             UpdatePatientProfileRequest request = new UpdatePatientProfileRequest();
             request.setPersonId(PERSON_ID);
 
-            assertAppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
-                    () -> service.updatePatientProfile(ACCOUNT_ID, request));
+            PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
 
-            verify(userAccountRepository, never()).findById(any());
+            assertThat(response.hisCode()).isEqualTo("HIS-1");
+            verify(patientRepository).save(patient);
         }
 
         @Test
@@ -527,8 +532,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Branch does not exist — returns invalid parameter value")
-        void updateEmployeeProfile_missingBranch_returnsBadRequest() {
+        @DisplayName("[Unhappy Path] Branch does not exist — returns branch not found")
+        void updateEmployeeProfile_missingBranch_returnsNotFound() {
             Person person = person();
             givenAccount(person);
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.of(employee(person)));
@@ -537,7 +542,7 @@ class ProfileServiceImplTest {
             request.setPersonId(PERSON_ID);
             request.setBranchId(NEW_BRANCH_ID);
 
-            assertAppException(ErrorCode.INVALID_PARAMETER_VALUE,
+            assertAppException(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND,
                     () -> service.updateEmployeeProfile(ACCOUNT_ID, request));
 
             verify(employeeRepository, never()).save(any(Employee.class));

@@ -120,12 +120,12 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] ngay_ke_don sai định dạng YYYY-MM-DD trả về 400 và mã 2003")
+        @DisplayName("[Unhappy Path] ngay_ke_don sai định dạng YYYY-MM-DD trả về 400 và mã 2002")
         void malformedDate() throws Exception {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 1, \"phien_kham_id\": 10, \"ngay_ke_don\": \"24/11/2026\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"));
+                    .andExpect(jsonPath("$.code").value("2002"));
             verify(prescriptionService, never()).createPrescription(any());
         }
 

@@ -55,11 +55,11 @@ class GlobalExceptionHandlerTest {
     class UnreadableBody {
 
         @Test
-        @DisplayName("[Unhappy Path] Field sai kiểu trả về 2003 kèm tên field")
+        @DisplayName("[Unhappy Path] Field sai kiểu trả về 2002 kèm tên field")
         void topLevelFieldWrongType() throws Exception {
             mockMvc.perform(post("/echo").contentType(MediaType.APPLICATION_JSON).content("{\"chi_so\": \"cao\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"))
+                    .andExpect(jsonPath("$.code").value("2002"))
                     .andExpect(jsonPath("$.message").value("Giá trị của trường chi_so không đúng kiểu dữ liệu"));
         }
 
@@ -69,7 +69,7 @@ class GlobalExceptionHandlerTest {
             mockMvc.perform(post("/echo").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"items\": [{\"so_luong\": 1}, {\"so_luong\": \"hai\"}]}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"))
+                    .andExpect(jsonPath("$.code").value("2002"))
                     .andExpect(jsonPath("$.message").value("Giá trị của trường items[1].so_luong không đúng kiểu dữ liệu"));
         }
 

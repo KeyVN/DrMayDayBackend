@@ -82,8 +82,8 @@ public class ProfileServiceImpl implements ProfileService {
         if (request.getWardCommune() != null) {
             person.setCommuneWard(request.getWardCommune().trim());
         }
-        if (request.getAddressLine() != null) {
-            person.setStreetAddress(request.getAddressLine().trim());
+        if (request.getStreetAddress() != null) {
+            person.setStreetAddress(request.getStreetAddress().trim());
         }
         person.setUpdatedAt(OffsetDateTime.now());
 
@@ -106,7 +106,7 @@ public class ProfileServiceImpl implements ProfileService {
     @Override
     @Transactional
     public PatientProfileResponse updatePatientProfile(Long accountId, UpdatePatientProfileRequest request) {
-        if (request == null || request.getPersonId() == null || !request.hasUpdates()) {
+        if (request == null || request.getPersonId() == null) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
 
@@ -131,11 +131,11 @@ public class ProfileServiceImpl implements ProfileService {
         if (request.getHealthInsuranceValidUntil() != null) {
             patient.setHealthInsuranceValidUntil(request.getHealthInsuranceValidUntil());
         }
-        if (request.getEmergencyContactNameAddress() != null) {
-            patient.setEmergencyContactNameAndAddress(request.getEmergencyContactNameAddress().trim());
+        if (request.getEmergencyContactNameAndAddress() != null) {
+            patient.setEmergencyContactNameAndAddress(request.getEmergencyContactNameAndAddress().trim());
         }
-        if (request.getEmergencyContactPhone() != null) {
-            patient.setEmergencyContactPhone(request.getEmergencyContactPhone().trim());
+        if (request.getEmergencyContactPhoneNumber() != null) {
+            patient.setEmergencyContactPhone(request.getEmergencyContactPhoneNumber().trim());
         }
 
         return PatientProfileResponse.from(patientRepository.save(patient));
@@ -168,7 +168,7 @@ public class ProfileServiceImpl implements ProfileService {
 
         Employee employee = findEmployee(person.getPersonId());
         if (!branchRepository.existsById(request.getBranchId())) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+            throw new AppException(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND);
         }
 
         employee.setBranchId(request.getBranchId());

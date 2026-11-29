@@ -123,12 +123,12 @@ class LabResultControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Chỉ số không phải số trả về 400 và mã 2003")
+        @DisplayName("[Unhappy Path] Chỉ số không phải số trả về 400 và mã 2002")
         void nonNumericValue() throws Exception {
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 1, \"phien_kham_id\": 10, \"wbc\": \"cao\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"))
+                    .andExpect(jsonPath("$.code").value("2002"))
                     .andExpect(jsonPath("$.message").value("Giá trị của trường wbc không đúng kiểu dữ liệu"));
             verify(labResultService, never()).upsertLabResults(any());
         }

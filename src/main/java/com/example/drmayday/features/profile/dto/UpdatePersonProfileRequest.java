@@ -34,9 +34,9 @@ public class UpdatePersonProfileRequest {
     @Size(max = 100, message = "2003")
     private String wardCommune;
 
-    @JsonProperty("address_line")
+    @JsonProperty("street_address")
     @Size(max = 255, message = "2003")
-    private String addressLine;
+    private String streetAddress;
 
     public String getFullName() {
         return fullName;
@@ -86,16 +86,16 @@ public class UpdatePersonProfileRequest {
         this.wardCommune = wardCommune;
     }
 
-    public String getAddressLine() {
-        return addressLine;
+    public String getStreetAddress() {
+        return streetAddress;
     }
 
-    public void setAddressLine(String addressLine) {
-        this.addressLine = addressLine;
+    public void setStreetAddress(String streetAddress) {
+        this.streetAddress = streetAddress;
     }
 
     public boolean hasUpdates() {
         return fullName != null || dateOfBirth != null || gender != null || phoneNumber != null
-                || provinceCity != null || wardCommune != null || addressLine != null;
+                || provinceCity != null || wardCommune != null || streetAddress != null;
     }
 }

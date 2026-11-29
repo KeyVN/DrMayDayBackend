@@ -84,6 +84,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
     public ResponseEntity<BaseResponse<Void>> handleHttpMessageNotReadableException(org.springframework.http.converter.HttpMessageNotReadableException ex) {
         log.warn("Failed to read request body: {}", ex.getMessage());
+        tools.jackson.core.JacksonException jackson = findCause(ex, tools.jackson.core.JacksonException.class);
+        if (jackson instanceof tools.jackson.databind.exc.UnrecognizedPropertyException) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(BaseResponse.error(ErrorCode.INVALID_PARAMETER_VALUE.getCode(), describeUnreadableBody(ex)));
+        }
+        if (jackson instanceof tools.jackson.databind.exc.MismatchedInputException) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(BaseResponse.error(ErrorCode.INVALID_PARAMETER_TYPE.getCode(),
+                            describeUnreadableBody(ex)));
+        }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(BaseResponse.error(ErrorCode.INVALID_PARAMETER_VALUE.getCode(), describeUnreadableBody(ex)));
     }

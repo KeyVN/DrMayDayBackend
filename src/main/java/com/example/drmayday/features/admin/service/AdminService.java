@@ -23,7 +23,7 @@ import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
 import com.example.drmayday.features.profile.dto.UpdatePersonProfileRequest;
 
-public interface AdminUserService {
+public interface AdminService {
 
     /** ADMIN_LIST_PERSONS - Searches people by name or phone with one-based pagination. */
     AdminPageResponse<AdminPersonSummaryResponse> listPersons(String keyword, int page, int pageSize);

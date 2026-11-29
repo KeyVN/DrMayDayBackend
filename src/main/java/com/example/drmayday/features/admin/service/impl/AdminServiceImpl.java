@@ -23,7 +23,7 @@ import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.Employee;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.entity.Role;
-import com.example.drmayday.features.admin.service.AdminUserService;
+import com.example.drmayday.features.admin.service.AdminService;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
@@ -51,7 +51,7 @@ import java.util.Locale;
 import java.util.function.Function;
 
 @Service
-public class AdminUserServiceImpl implements AdminUserService {
+public class AdminServiceImpl implements AdminService {
 
     private final UserAccountRepository userAccountRepository;
     private final PersonRepository personRepository;
@@ -61,7 +61,7 @@ public class AdminUserServiceImpl implements AdminUserService {
     private final BranchRepository branchRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public AdminUserServiceImpl(UserAccountRepository userAccountRepository,
+    public AdminServiceImpl(UserAccountRepository userAccountRepository,
                                 PersonRepository personRepository,
                                 PatientRepository patientRepository,
                                 EmployeeRepository employeeRepository,

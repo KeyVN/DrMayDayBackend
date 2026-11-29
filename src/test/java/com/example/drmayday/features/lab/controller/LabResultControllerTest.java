@@ -62,12 +62,12 @@ class LabResultControllerTest {
     // ── LAB_UPSERT_LAB_RESULTS ──
 
     @Nested
-    @DisplayName("PUT /api/v1/lab-results")
+    @DisplayName("LAB_UPSERT_LAB_RESULTS")
     class UpsertLabResults {
 
         @Test
-        @DisplayName("[Happy Path] Nhập kết quả lần đầu trả về 201 và mã 1001")
-        void returnsCreated() throws Exception {
+        @DisplayName("[Happy Path] Returns created")
+        void upsertLabResults_returns_created() throws Exception {
             when(labResultService.upsertLabResults(any(UpsertLabResultsRequest.class))).thenReturn(acuteResponse(true));
 
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON).content("""
@@ -88,8 +88,8 @@ class LabResultControllerTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Nhập lại kết quả đã có trả về 200 và mã 1000")
-        void returnsOk() throws Exception {
+        @DisplayName("[Happy Path] Returns ok")
+        void upsertLabResults_returns_ok() throws Exception {
             when(labResultService.upsertLabResults(any())).thenReturn(acuteResponse(false));
 
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
@@ -99,8 +99,8 @@ class LabResultControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Field không khớp loại phiên trả về 400 và mã 8103")
-        void fieldTypeMismatch() throws Exception {
+        @DisplayName("[Unhappy Path] Field type mismatch")
+        void upsertLabResults_field_type_mismatch() throws Exception {
             when(labResultService.upsertLabResults(any()))
                     .thenThrow(new AppException(ErrorCode.LAB_RESULT_FIELD_TYPE_MISMATCH));
 
@@ -111,8 +111,8 @@ class LabResultControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] asst_duong_kinh_mm khi test huyết thanh không dương tính trả về 400 và mã 8105")
-        void asstWithoutPositiveSerumTest() throws Exception {
+        @DisplayName("[Unhappy Path] Asst without positive serum test")
+        void upsertLabResults_asst_without_positive_serum_test() throws Exception {
             when(labResultService.upsertLabResults(any()))
                     .thenThrow(new AppException(ErrorCode.ASST_REQUIRES_POSITIVE_SERUM_TEST));
 
@@ -123,8 +123,8 @@ class LabResultControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Chỉ số không phải số trả về 400 và mã 2002")
-        void nonNumericValue() throws Exception {
+        @DisplayName("[Unhappy Path] Non numeric value")
+        void upsertLabResults_non_numeric_value() throws Exception {
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 1, \"phien_kham_id\": 10, \"wbc\": \"cao\"}"))
                     .andExpect(status().isBadRequest())
@@ -134,8 +134,8 @@ class LabResultControllerTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Hồ sơ bệnh án không tồn tại trả về 404 và mã 4001")
-        void recordNotFound() throws Exception {
+        @DisplayName("[Exception Path] Record not found")
+        void upsertLabResults_record_not_found() throws Exception {
             when(labResultService.upsertLabResults(any())).thenThrow(new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
 
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
@@ -148,12 +148,12 @@ class LabResultControllerTest {
     // ── LAB_GET_LAB_RESULTS ──
 
     @Nested
-    @DisplayName("GET /api/v1/lab-results")
+    @DisplayName("LAB_GET_LAB_RESULTS")
     class GetLabResults {
 
         @Test
-        @DisplayName("[Happy Path] Phiên đã có kết quả trả về 200 và mã 1000")
-        void returnsResult() throws Exception {
+        @DisplayName("[Happy Path] Returns result")
+        void getLabResults_returns_result() throws Exception {
             when(labResultService.getLabResults(10L)).thenReturn(acuteResponse(false));
 
             mockMvc.perform(get(BASE).param("phien_kham_id", "10"))
@@ -164,8 +164,8 @@ class LabResultControllerTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Phiên chưa có kết quả trả về 404 và mã 8104")
-        void resultNotFound() throws Exception {
+        @DisplayName("[Exception Path] Result not found")
+        void getLabResults_result_not_found() throws Exception {
             when(labResultService.getLabResults(10L)).thenThrow(new AppException(ErrorCode.LAB_RESULT_NOT_FOUND));
 
             mockMvc.perform(get(BASE).param("phien_kham_id", "10"))
@@ -174,8 +174,8 @@ class LabResultControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu phien_kham_id trả về 400 và mã 2001")
-        void missingVisitId() throws Exception {
+        @DisplayName("[Unhappy Path] Missing visit id")
+        void getLabResults_missing_visit_id() throws Exception {
             when(labResultService.getLabResults(null))
                     .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: phien_kham_id"));
 

@@ -62,7 +62,7 @@ class RolePermissionServiceTest {
     }
 
     @Nested
-    @DisplayName("setRolePermissions")
+    @DisplayName("RBAC_ASSIGN_ROLE_PERMISSIONS")
     class SetRolePermissionsTests {
         @Test
         @DisplayName("[Happy Path] Existing role and unique permission IDs — replaces assignments and records actor")
@@ -112,7 +112,7 @@ class RolePermissionServiceTest {
     }
 
     @Nested
-    @DisplayName("getRolePermissions")
+    @DisplayName("RBAC_LIST_ROLE_PERMISSIONS")
     class GetRolePermissionsTests {
         @Test
         @DisplayName("[Happy Path] Role assignments exist — returns permission and assignment metadata")
@@ -150,7 +150,7 @@ class RolePermissionServiceTest {
     }
 
     @Nested
-    @DisplayName("deleteRolePermission")
+    @DisplayName("RBAC_REMOVE_ROLE_PERMISSION")
     class DeleteRolePermissionTests {
         @Test
         @DisplayName("[Happy Path] Permission exists — removes relationship only")

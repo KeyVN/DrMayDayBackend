@@ -81,12 +81,12 @@ class PrescriptionControllerTest {
     // ── PRESCRIPTIONS_CREATE_PRESCRIPTIONS ──
 
     @Nested
-    @DisplayName("POST /api/v1/prescriptions")
+    @DisplayName("PRESCRIPTIONS_CREATE_PRESCRIPTIONS")
     class CreatePrescription {
 
         @Test
-        @DisplayName("[Happy Path] Kê đơn hợp lệ trả về 201 và mã 1001")
-        void returnsCreated() throws Exception {
+        @DisplayName("[Happy Path] Returns created")
+        void createPrescription_returns_created() throws Exception {
             when(prescriptionService.createPrescription(any(CreatePrescriptionRequest.class))).thenReturn(sampleResponse());
 
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("""
@@ -109,8 +109,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] items rỗng trả về 400 và mã 8001")
-        void emptyItems() throws Exception {
+        @DisplayName("[Unhappy Path] Empty items")
+        void createPrescription_empty_items() throws Exception {
             when(prescriptionService.createPrescription(any())).thenThrow(new AppException(ErrorCode.PRESCRIPTION_ITEMS_EMPTY));
 
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
@@ -120,8 +120,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] ngay_ke_don sai định dạng YYYY-MM-DD trả về 400 và mã 2002")
-        void malformedDate() throws Exception {
+        @DisplayName("[Unhappy Path] Malformed date")
+        void createPrescription_malformed_date() throws Exception {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 1, \"phien_kham_id\": 10, \"ngay_ke_don\": \"24/11/2026\"}"))
                     .andExpect(status().isBadRequest())
@@ -130,8 +130,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Phiên khám không thuộc hồ sơ trả về 404 và mã 5008")
-        void visitNotInRecord() throws Exception {
+        @DisplayName("[Exception Path] Visit not in record")
+        void createPrescription_visit_not_in_record() throws Exception {
             when(prescriptionService.createPrescription(any())).thenThrow(new AppException(ErrorCode.EXAM_NOT_FOUND));
 
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
@@ -144,12 +144,12 @@ class PrescriptionControllerTest {
     // ── PRESCRIPTIONS_GET_PRESCRIPTIONS ──
 
     @Nested
-    @DisplayName("GET /api/v1/prescriptions")
+    @DisplayName("PRESCRIPTIONS_GET_PRESCRIPTIONS")
     class GetPrescriptions {
 
         @Test
-        @DisplayName("[Happy Path] Lọc theo phien_kham_id trả về 200 và danh sách đơn")
-        void filtersByVisit() throws Exception {
+        @DisplayName("[Happy Path] Filters by visit")
+        void getPrescriptions_filters_by_visit() throws Exception {
             when(prescriptionService.getPrescriptions(10L, null)).thenReturn(List.of(sampleResponse()));
 
             mockMvc.perform(get(BASE).param("phien_kham_id", "10"))
@@ -160,8 +160,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Lọc theo record_id trả về 200")
-        void filtersByRecord() throws Exception {
+        @DisplayName("[Happy Path] Filters by record")
+        void getPrescriptions_filters_by_record() throws Exception {
             when(prescriptionService.getPrescriptions(null, 1L)).thenReturn(List.of());
 
             mockMvc.perform(get(BASE).param("record_id", "1"))
@@ -170,8 +170,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Không truyền query nào trả về 400 và mã 2001")
-        void missingFilters() throws Exception {
+        @DisplayName("[Unhappy Path] Missing filters")
+        void getPrescriptions_missing_filters() throws Exception {
             when(prescriptionService.getPrescriptions(null, null))
                     .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Cần truyền ít nhất một trong hai tham số"));
 
@@ -181,8 +181,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] phien_kham_id không phải số trả về 400 và mã 2002")
-        void nonNumericFilter() throws Exception {
+        @DisplayName("[Unhappy Path] Non numeric filter")
+        void getPrescriptions_non_numeric_filter() throws Exception {
             mockMvc.perform(get(BASE).param("phien_kham_id", "abc"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2002"));
@@ -192,12 +192,12 @@ class PrescriptionControllerTest {
     // ── PRESCRIPTIONS_UPDATE_PRESCRIPTION ──
 
     @Nested
-    @DisplayName("PUT /api/v1/prescriptions/{id}")
+    @DisplayName("PRESCRIPTIONS_UPDATE_PRESCRIPTION")
     class UpdatePrescription {
 
         @Test
-        @DisplayName("[Happy Path] Đổi trạng thái đơn trả về 200 và mã 1000")
-        void updatesPrescription() throws Exception {
+        @DisplayName("[Happy Path] Updates prescription")
+        void updatePrescription_updates_prescription() throws Exception {
             PrescriptionResponse updated = sampleResponse();
             updated.setTrangThaiDon("HOAN_THANH");
             when(prescriptionService.updatePrescription(eq(100L), any(UpdatePrescriptionRequest.class))).thenReturn(updated);
@@ -210,8 +210,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] id không tồn tại trả về 404 và mã 8003")
-        void prescriptionNotFound() throws Exception {
+        @DisplayName("[Exception Path] Prescription not found")
+        void updatePrescription_prescription_not_found() throws Exception {
             when(prescriptionService.updatePrescription(eq(999L), any()))
                     .thenThrow(new AppException(ErrorCode.PRESCRIPTION_NOT_FOUND));
 
@@ -221,8 +221,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Item vi phạm XOR trả về 400 và mã 8004")
-        void itemViolatesXor() throws Exception {
+        @DisplayName("[Unhappy Path] Item violates xor")
+        void updatePrescription_item_violates_xor() throws Exception {
             when(prescriptionService.updatePrescription(eq(100L), any()))
                     .thenThrow(new AppException(ErrorCode.PRESCRIPTION_ITEM_MEDICATION_CONFLICT));
 
@@ -236,12 +236,12 @@ class PrescriptionControllerTest {
     // ── PRESCRIPTIONS_UPSERT_STOP_MEDICATION ──
 
     @Nested
-    @DisplayName("PUT /api/v1/prescriptions/stop-instructions")
+    @DisplayName("PRESCRIPTIONS_UPSERT_STOP_MEDICATION")
     class UpsertStopMedication {
 
         @Test
-        @DisplayName("[Happy Path] Ghi chỉ dẫn ngừng thuốc trả về 200, không bị nhầm sang PUT /{id}")
-        void savesInstructions() throws Exception {
+        @DisplayName("[Happy Path] Saves instructions")
+        void upsertStopMedication_saves_instructions() throws Exception {
             when(prescriptionService.upsertStopMedication(any(UpsertStopMedicationRequest.class))).thenReturn(sampleStopResponse());
 
             mockMvc.perform(put(STOP).contentType(MediaType.APPLICATION_JSON).content("""
@@ -258,8 +258,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] muc_dich = Khac không ghi rõ trả về 400 và mã 8201")
-        void otherPurposeWithoutDescription() throws Exception {
+        @DisplayName("[Unhappy Path] Other purpose without description")
+        void upsertStopMedication_other_purpose_without_description() throws Exception {
             when(prescriptionService.upsertStopMedication(any()))
                     .thenThrow(new AppException(ErrorCode.STOP_PURPOSE_OTHER_DESCRIPTION_REQUIRED));
 
@@ -270,8 +270,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] don_thuoc_id không tồn tại trả về 404 và mã 8003")
-        void prescriptionNotFound() throws Exception {
+        @DisplayName("[Exception Path] Prescription not found")
+        void upsertStopMedication_prescription_not_found() throws Exception {
             when(prescriptionService.upsertStopMedication(any()))
                     .thenThrow(new AppException(ErrorCode.PRESCRIPTION_NOT_FOUND));
 
@@ -285,12 +285,12 @@ class PrescriptionControllerTest {
     // ── PRESCRIPTIONS_GET_STOP_MEDICATION ──
 
     @Nested
-    @DisplayName("GET /api/v1/prescriptions/stop-instructions")
+    @DisplayName("PRESCRIPTIONS_GET_STOP_MEDICATION")
     class GetStopMedication {
 
         @Test
-        @DisplayName("[Happy Path] Lấy chỉ dẫn ngừng thuốc trả về 200")
-        void returnsInstructions() throws Exception {
+        @DisplayName("[Happy Path] Returns instructions")
+        void getStopMedication_returns_instructions() throws Exception {
             when(prescriptionService.getStopMedication(100L)).thenReturn(sampleStopResponse());
 
             mockMvc.perform(get(STOP).param("don_thuoc_id", "100"))
@@ -300,8 +300,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu don_thuoc_id trả về 400 và mã 2001")
-        void missingPrescriptionId() throws Exception {
+        @DisplayName("[Unhappy Path] Missing prescription id")
+        void getStopMedication_missing_prescription_id() throws Exception {
             when(prescriptionService.getStopMedication(null))
                     .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: don_thuoc_id"));
 
@@ -312,8 +312,8 @@ class PrescriptionControllerTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] don_thuoc_id không tồn tại trả về 404 và mã 8003")
-        void prescriptionNotFound() throws Exception {
+        @DisplayName("[Exception Path] Prescription not found")
+        void getStopMedication_prescription_not_found() throws Exception {
             when(prescriptionService.getStopMedication(999L)).thenThrow(new AppException(ErrorCode.PRESCRIPTION_NOT_FOUND));
 
             mockMvc.perform(get(STOP).param("don_thuoc_id", "999"))

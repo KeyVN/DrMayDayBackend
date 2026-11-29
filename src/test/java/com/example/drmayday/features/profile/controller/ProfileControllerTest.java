@@ -74,7 +74,7 @@ class ProfileControllerTest {
     private ProfileService profileService;
 
     @Nested
-    @DisplayName("GET /api/v1/profile/person")
+    @DisplayName("PROFILE_PERSON_GET")
     class GetPersonProfileTests {
 
         @Test
@@ -122,7 +122,7 @@ class ProfileControllerTest {
     }
 
     @Nested
-    @DisplayName("PUT /api/v1/profile/person")
+    @DisplayName("PROFILE_PERSON_PUT")
     class UpdatePersonProfileTests {
 
         @Test
@@ -236,7 +236,7 @@ class ProfileControllerTest {
     }
 
     @Nested
-    @DisplayName("GET /api/v1/profile/patient")
+    @DisplayName("PROFILE_PATIENT_GET")
     class GetPatientProfileTests {
 
         @Test
@@ -282,7 +282,7 @@ class ProfileControllerTest {
     }
 
     @Nested
-    @DisplayName("PUT /api/v1/profile/patient")
+    @DisplayName("PROFILE_PATIENT_PUT")
     class UpdatePatientProfileTests {
 
         @Test
@@ -379,7 +379,7 @@ class ProfileControllerTest {
     }
 
     @Nested
-    @DisplayName("GET /api/v1/profile/employee")
+    @DisplayName("PROFILE_EMPLOYEE_GET")
     class GetEmployeeProfileTests {
 
         @Test
@@ -419,7 +419,7 @@ class ProfileControllerTest {
     }
 
     @Nested
-    @DisplayName("PUT /api/v1/profile/employee")
+    @DisplayName("PROFILE_EMPLOYEE_PUT")
     class UpdateEmployeeProfileTests {
 
         @Test

@@ -2,7 +2,7 @@ package com.example.drmayday.features.admin.controller;
 
 import com.example.drmayday.common.dto.BaseResponse;
 import com.example.drmayday.features.admin.dto.*;
-import com.example.drmayday.features.admin.service.AdminUserService;
+import com.example.drmayday.features.admin.service.AdminService;
 import com.example.drmayday.features.profile.dto.*;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -13,12 +13,12 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/admin")
 @PreAuthorize("hasRole('ADMIN')")
-public class AdminUserController {
+public class AdminController {
 
-    private final AdminUserService adminUserService;
+    private final AdminService adminService;
 
-    public AdminUserController(AdminUserService adminUserService) {
-        this.adminUserService = adminUserService;
+    public AdminController(AdminService adminService) {
+        this.adminService = adminService;
     }
 
     /** ADMIN_CREATE_PERSON - Creates a person record; its ID is database-generated, without creating an account or patient/staff profile. */
@@ -26,7 +26,7 @@ public class AdminUserController {
     public ResponseEntity<BaseResponse<PersonProfileResponse>> createPerson(
             @Valid @RequestBody CreatePersonRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(BaseResponse.created("Created successfully", adminUserService.createPerson(request)));
+                .body(BaseResponse.created("Created successfully", adminService.createPerson(request)));
     }
 
     /** ADMIN_LIST_PERSONS - Searches people by name or phone with one-based pagination. */
@@ -35,13 +35,13 @@ public class AdminUserController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
-        return ResponseEntity.ok(BaseResponse.success(adminUserService.listPersons(keyword, page, pageSize)));
+        return ResponseEntity.ok(BaseResponse.success(adminService.listPersons(keyword, page, pageSize)));
     }
 
     /** ADMIN_GET_PERSON - Returns a person by ID. */
     @GetMapping("/persons/{person_id}")
     public ResponseEntity<BaseResponse<PersonProfileResponse>> getPerson(@PathVariable("person_id") Long personId) {
-        return ResponseEntity.ok(BaseResponse.success(adminUserService.getPerson(personId)));
+        return ResponseEntity.ok(BaseResponse.success(adminService.getPerson(personId)));
     }
 
     /** ADMIN_UPDATE_PERSON - Updates supplied person fields without changing the person ID. */
@@ -49,7 +49,7 @@ public class AdminUserController {
     public ResponseEntity<BaseResponse<PersonProfileResponse>> updatePerson(
             @PathVariable("person_id") Long personId,
             @Valid @RequestBody UpdatePersonProfileRequest request) {
-        return ResponseEntity.ok(BaseResponse.success(adminUserService.updatePerson(personId, request)));
+        return ResponseEntity.ok(BaseResponse.success(adminService.updatePerson(personId, request)));
     }
 
     /** ADMIN_CREATE_USER - Creates an account for an existing person without creating a new person record. */
@@ -57,7 +57,7 @@ public class AdminUserController {
     public ResponseEntity<BaseResponse<CreatedUserResponse>> createUser(
             @Valid @RequestBody CreateUserRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(BaseResponse.created("Created successfully", adminUserService.createUser(request)));
+                .body(BaseResponse.created("Created successfully", adminService.createUser(request)));
     }
 
     /** ADMIN_LIST_USERS - Lists accounts with linked person and role data; supports search, filtering, and pagination. */
@@ -69,14 +69,14 @@ public class AdminUserController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
         return ResponseEntity.ok(BaseResponse.success(
-                adminUserService.listUsers(keyword, roleId, isActive, page, pageSize)));
+                adminService.listUsers(keyword, roleId, isActive, page, pageSize)));
     }
 
     /** ADMIN_GET_USER - Returns account details and linked person and role information without password data. */
     @GetMapping("/users/{user_id}")
     public ResponseEntity<BaseResponse<AdminUserDetailsResponse>> getUser(
             @PathVariable("user_id") Long userId) {
-        return ResponseEntity.ok(BaseResponse.success(adminUserService.getUser(userId)));
+        return ResponseEntity.ok(BaseResponse.success(adminService.getUser(userId)));
     }
 
     /** ADMIN_UPDATE_USER - Updates username and active status; role changes use ADMIN_ASSIGN_USER_ROLE. */
@@ -84,13 +84,13 @@ public class AdminUserController {
     public ResponseEntity<BaseResponse<AdminUserUpdateResponse>> updateUser(
             @PathVariable("user_id") Long userId,
             @Valid @RequestBody UpdateAdminUserRequest request) {
-        return ResponseEntity.ok(BaseResponse.success(adminUserService.updateUser(userId, request)));
+        return ResponseEntity.ok(BaseResponse.success(adminService.updateUser(userId, request)));
     }
 
     /** ADMIN_DELETE_USER - Deactivates an account while retaining person and medical records. */
     @DeleteMapping("/users/{user_id}")
     public ResponseEntity<BaseResponse<Void>> deactivateUser(@PathVariable("user_id") Long userId) {
-        adminUserService.deactivateUser(userId);
+        adminService.deactivateUser(userId);
         return ResponseEntity.ok(BaseResponse.ok());
     }
 
@@ -100,7 +100,7 @@ public class AdminUserController {
             @PathVariable("user_id") Long userId,
             @Valid @RequestBody AssignUserRoleRequest request) {
         return ResponseEntity.ok(BaseResponse.success(
-                adminUserService.assignUserRole(userId, request.roleId())));
+                adminService.assignUserRole(userId, request.roleId())));
     }
 
     /** ADMIN_CREATE_PATIENT - Creates a patient record for an existing person; the person ID is also the patient record's primary key. */
@@ -108,7 +108,7 @@ public class AdminUserController {
     public ResponseEntity<BaseResponse<PatientProfileResponse>> createPatient(
             @Valid @RequestBody CreatePatientRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(BaseResponse.created("Created successfully", adminUserService.createPatient(request)));
+                .body(BaseResponse.created("Created successfully", adminService.createPatient(request)));
     }
 
     /** ADMIN_LIST_PATIENTS - Lists patient profiles joined with person data. */
@@ -119,14 +119,14 @@ public class AdminUserController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
         return ResponseEntity.ok(BaseResponse.success(
-                adminUserService.listPatients(keyword, occupation, page, pageSize)));
+                adminService.listPatients(keyword, occupation, page, pageSize)));
     }
 
     /** ADMIN_GET_PATIENT - Returns person and patient details. */
     @GetMapping("/patients/{person_id}")
     public ResponseEntity<BaseResponse<AdminPatientResponse>> getPatient(
             @PathVariable("person_id") Long personId) {
-        return ResponseEntity.ok(BaseResponse.success(adminUserService.getPatient(personId)));
+        return ResponseEntity.ok(BaseResponse.success(adminService.getPatient(personId)));
     }
 
     /** ADMIN_UPDATE_PATIENT - Updates patient-specific administrative fields only. */
@@ -134,7 +134,7 @@ public class AdminUserController {
     public ResponseEntity<BaseResponse<PatientProfileResponse>> updatePatient(
             @PathVariable("person_id") Long personId,
             @Valid @RequestBody UpdateAdminPatientRequest request) {
-        return ResponseEntity.ok(BaseResponse.success(adminUserService.updatePatient(personId, request)));
+        return ResponseEntity.ok(BaseResponse.success(adminService.updatePatient(personId, request)));
     }
 
     /** ADMIN_CREATE_STAFF - Creates a staff record for an existing person; create the user account separately with ADMIN_CREATE_USER. */
@@ -142,7 +142,7 @@ public class AdminUserController {
     public ResponseEntity<BaseResponse<EmployeeProfileResponse>> createStaff(
             @Valid @RequestBody CreateStaffRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(BaseResponse.created("Created successfully", adminUserService.createStaff(request)));
+                .body(BaseResponse.created("Created successfully", adminService.createStaff(request)));
     }
 
     /** ADMIN_LIST_STAFF - Lists staff joined with person and branch data. */
@@ -153,14 +153,14 @@ public class AdminUserController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
         return ResponseEntity.ok(BaseResponse.success(
-                adminUserService.listStaff(branchId, keyword, page, pageSize)));
+                adminService.listStaff(branchId, keyword, page, pageSize)));
     }
 
     /** ADMIN_GET_STAFF - Returns staff and branch details. */
     @GetMapping("/staff/{person_id}")
     public ResponseEntity<BaseResponse<AdminStaffResponse>> getStaff(
             @PathVariable("person_id") Long personId) {
-        return ResponseEntity.ok(BaseResponse.success(adminUserService.getStaff(personId)));
+        return ResponseEntity.ok(BaseResponse.success(adminService.getStaff(personId)));
     }
 
     /** ADMIN_UPDATE_STAFF - Changes the branch assigned to an existing staff profile. */
@@ -168,6 +168,6 @@ public class AdminUserController {
     public ResponseEntity<BaseResponse<UpdatedAdminStaffResponse>> updateStaff(
             @PathVariable("person_id") Long personId,
             @Valid @RequestBody UpdateAdminStaffRequest request) {
-        return ResponseEntity.ok(BaseResponse.success(adminUserService.updateStaff(personId, request)));
+        return ResponseEntity.ok(BaseResponse.success(adminService.updateStaff(personId, request)));
     }
 }

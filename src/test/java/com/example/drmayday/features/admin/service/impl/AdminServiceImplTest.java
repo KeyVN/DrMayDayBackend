@@ -12,9 +12,13 @@ import com.example.drmayday.features.admin.dto.CreatePersonRequest;
 import com.example.drmayday.features.admin.dto.CreateStaffRequest;
 import com.example.drmayday.features.admin.dto.CreateUserRequest;
 import com.example.drmayday.features.admin.dto.CreatedUserResponse;
+import com.example.drmayday.features.admin.dto.UpdateAdminPatientRequest;
+import com.example.drmayday.features.admin.dto.UpdateAdminStaffRequest;
+import com.example.drmayday.features.admin.dto.UpdateAdminUserRequest;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
+import com.example.drmayday.features.profile.dto.UpdatePersonProfileRequest;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.EmployeeRepository;
 import com.example.drmayday.repository.PatientRepository;
@@ -29,6 +33,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
@@ -38,12 +45,13 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class AdminUserServiceImplTest {
+class AdminServiceImplTest {
 
     private static final long PERSON_ID = 101L;
     private static final long ROLE_ID = 2L;
@@ -71,11 +79,11 @@ class AdminUserServiceImplTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
-    private AdminUserServiceImpl service;
+    private AdminServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new AdminUserServiceImpl(
+        service = new AdminServiceImpl(
                 userAccountRepository,
                 personRepository,
                 patientRepository,
@@ -106,7 +114,7 @@ class AdminUserServiceImplTest {
     }
 
     @Nested
-    @DisplayName("createPerson")
+    @DisplayName("ADMIN_CREATE_PERSON")
     class CreatePersonTests {
 
         @Test
@@ -151,7 +159,7 @@ class AdminUserServiceImplTest {
     }
 
     @Nested
-    @DisplayName("createUser")
+    @DisplayName("ADMIN_CREATE_USER")
     class CreateUserTests {
 
         @Test
@@ -267,7 +275,7 @@ class AdminUserServiceImplTest {
     }
 
     @Nested
-    @DisplayName("createPatient")
+    @DisplayName("ADMIN_CREATE_PATIENT")
     class CreatePatientTests {
 
         @Test
@@ -343,7 +351,7 @@ class AdminUserServiceImplTest {
     }
 
     @Nested
-    @DisplayName("createStaff")
+    @DisplayName("ADMIN_CREATE_STAFF")
     class CreateStaffTests {
 
         @Test
@@ -408,6 +416,262 @@ class AdminUserServiceImplTest {
             assertError(ErrorCode.PERSON_ALREADY_REGISTERED_AS_EMPLOYEE,
                     () -> service.createStaff(new CreateStaffRequest(PERSON_ID, BRANCH_ID)));
         }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_LIST_PERSONS")
+    class ListPersonsTests {
+        @Test
+        @DisplayName("[Happy Path] Keyword and page supplied — returns matching people")
+        void listPersons_keywordAndPage_returnsPage() {
+            when(personRepository.searchAdminPersons(eq("Existing"), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(java.util.List.of(managementPerson()), PageRequest.of(0, 20), 1));
+
+            var response = service.listPersons("Existing", 1, 20);
+
+            assertThat(response.items()).hasSize(1);
+            assertThat(response.items().get(0).personId()).isEqualTo(11L);
+            assertThat(response.items().get(0).fullName()).isEqualTo("Existing Name");
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_GET_PERSON")
+    class GetPersonTests {
+        @Test
+        @DisplayName("[Happy Path] Person exists — returns person details")
+        void getPerson_existingPerson_returnsDetails() {
+            when(personRepository.findById(11L)).thenReturn(Optional.of(managementPerson()));
+
+            var response = service.getPerson(11L);
+
+            assertThat(response.personId()).isEqualTo(11L);
+            assertThat(response.fullName()).isEqualTo("Existing Name");
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_UPDATE_PERSON")
+    class UpdatePersonTests {
+        @Test
+        @DisplayName("[Happy Path] Person fields supplied — updates only the requested fields")
+        void updatePerson_providedFields_updatesPerson() {
+            Person person = managementPerson();
+            when(personRepository.findById(11L)).thenReturn(Optional.of(person));
+            when(personRepository.saveAndFlush(person)).thenReturn(person);
+            UpdatePersonProfileRequest request = new UpdatePersonProfileRequest();
+            request.setFullName("  Updated Name  ");
+
+            var response = service.updatePerson(11L, request);
+
+            assertThat(response.fullName()).isEqualTo("Updated Name");
+            assertThat(person.getPhoneNumber()).isEqualTo("0912345678");
+            verify(personRepository).saveAndFlush(person);
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_LIST_USERS")
+    class ListUsersTests {
+        @Test
+        @DisplayName("[Alternate Path] Role and active filters supplied — returns filtered users")
+        void listUsers_roleAndStatusFilters_returnsPage() {
+            when(userAccountRepository.searchAdminUsers(eq("doctor"), eq(2L), eq(true), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(java.util.List.of(managementAccount()), PageRequest.of(0, 20), 1));
+
+            var response = service.listUsers("doctor", 2L, true, 1, 20);
+
+            assertThat(response.items()).hasSize(1);
+            assertThat(response.items().get(0).userId()).isEqualTo(21L);
+            assertThat(response.items().get(0).username()).isEqualTo("old.user");
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_GET_USER")
+    class GetUserTests {
+        @Test
+        @DisplayName("[Happy Path] Account exists — returns account, person, and role details")
+        void getUser_existingUser_returnsDetails() {
+            when(userAccountRepository.findById(21L)).thenReturn(Optional.of(managementAccount()));
+
+            var response = service.getUser(21L);
+
+            assertThat(response.userId()).isEqualTo(21L);
+            assertThat(response.username()).isEqualTo("old.user");
+            assertThat(response.roleName()).isEqualTo("benh_nhan");
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_UPDATE_USER")
+    class UpdateUserTests {
+        @Test
+        @DisplayName("[Happy Path] Valid username and active status supplied — updates account")
+        void updateUser_validUpdate_updatesAccount() {
+            UserAccount account = managementAccount();
+            when(userAccountRepository.findById(21L)).thenReturn(Optional.of(account));
+            when(userAccountRepository.existsByUsernameIgnoreCaseAndAccountIdNot("new.user", 21L)).thenReturn(false);
+            when(userAccountRepository.saveAndFlush(account)).thenReturn(account);
+
+            var response = service.updateUser(21L, new UpdateAdminUserRequest("new.user", false));
+
+            assertThat(response.username()).isEqualTo("new.user");
+            assertThat(response.isActive()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_DELETE_USER")
+    class DeactivateUserTests {
+        @Test
+        @DisplayName("[Happy Path] Existing account — deactivates without deleting it")
+        void deactivateUser_existingAccount_marksInactive() {
+            UserAccount account = managementAccount();
+            when(userAccountRepository.findById(21L)).thenReturn(Optional.of(account));
+            when(userAccountRepository.saveAndFlush(account)).thenReturn(account);
+
+            service.deactivateUser(21L);
+
+            assertThat(account.getActive()).isFalse();
+            verify(userAccountRepository).saveAndFlush(account);
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_ASSIGN_USER_ROLE")
+    class AssignUserRoleTests {
+        @Test
+        @DisplayName("[Happy Path] Existing account and role — updates the assigned role")
+        void assignUserRole_validRole_updatesRole() {
+            UserAccount account = managementAccount();
+            Role role = Role.builder().roleId(3L).name("bac_si").displayName("Bác sĩ").build();
+            when(userAccountRepository.findById(21L)).thenReturn(Optional.of(account));
+            when(roleRepository.findById(3L)).thenReturn(Optional.of(role));
+            when(userAccountRepository.saveAndFlush(account)).thenReturn(account);
+
+            var response = service.assignUserRole(21L, 3L);
+
+            assertThat(response.roleId()).isEqualTo(3L);
+            assertThat(account.getPerson().getPersonId()).isEqualTo(11L);
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_LIST_PATIENTS")
+    class ListPatientsTests {
+        @Test
+        @DisplayName("[Alternate Path] Keyword and occupation supplied — returns matching patients")
+        void listPatients_keywordAndOccupation_returnsPage() {
+            Patient patient = Patient.builder().patientId(11L).person(managementPerson())
+                    .hisCode("HIS-1").occupation("Nong dan").build();
+            when(patientRepository.searchAdminPatients(eq("HIS"), eq("Nong dan"), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(java.util.List.of(patient), PageRequest.of(0, 20), 1));
+
+            var response = service.listPatients("HIS", "Nong dan", 1, 20);
+
+            assertThat(response.items()).hasSize(1);
+            assertThat(response.items().get(0).personId()).isEqualTo(11L);
+            assertThat(response.items().get(0).hisCode()).isEqualTo("HIS-1");
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_GET_PATIENT")
+    class GetPatientTests {
+        @Test
+        @DisplayName("[Happy Path] Patient profile exists — returns patient details")
+        void getPatient_existingPatient_returnsDetails() {
+            Patient patient = Patient.builder().patientId(11L).person(managementPerson())
+                    .hisCode("HIS-1").occupation("Nong dan").build();
+            when(patientRepository.findById(11L)).thenReturn(Optional.of(patient));
+
+            var response = service.getPatient(11L);
+
+            assertThat(response.personId()).isEqualTo(11L);
+            assertThat(response.fullName()).isEqualTo("Existing Name");
+            assertThat(response.hisCode()).isEqualTo("HIS-1");
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_UPDATE_PATIENT")
+    class UpdatePatientTests {
+        @Test
+        @DisplayName("[Unhappy Path] HIS code already exists — rejects the update")
+        void updatePatient_duplicateHisCode_throwsConflict() {
+            Patient patient = Patient.builder().patientId(11L).person(managementPerson()).hisCode("HIS-1").build();
+            when(patientRepository.findById(11L)).thenReturn(Optional.of(patient));
+            when(patientRepository.existsByHisCodeAndPatientIdNot("HIS-2", 11L)).thenReturn(true);
+
+            assertThatThrownBy(() -> service.updatePatient(11L,
+                    new UpdateAdminPatientRequest("HIS-2", null, null, null, null, null, null)))
+                    .isInstanceOfSatisfying(AppException.class,
+                            exception -> assertThat(exception.getErrorCode())
+                                    .isEqualTo(ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS));
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_LIST_STAFF")
+    class ListStaffTests {
+        @Test
+        @DisplayName("[Alternate Path] Branch and keyword supplied — returns matching staff")
+        void listStaff_branchAndKeyword_returnsPage() {
+            Employee employee = Employee.builder().employeeId(11L).person(managementPerson()).branchId(5L).build();
+            when(branchRepository.existsById(5L)).thenReturn(true);
+            when(employeeRepository.searchAdminEmployees(eq(5L), eq("Existing"), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(java.util.List.of(employee), PageRequest.of(0, 20), 1));
+
+            var response = service.listStaff(5L, "Existing", 1, 20);
+
+            assertThat(response.items()).hasSize(1);
+            assertThat(response.items().get(0).personId()).isEqualTo(11L);
+            assertThat(response.items().get(0).branchId()).isEqualTo(5L);
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_GET_STAFF")
+    class GetStaffTests {
+        @Test
+        @DisplayName("[Happy Path] Staff profile exists — returns staff and branch details")
+        void getStaff_existingStaff_returnsDetails() {
+            Employee employee = Employee.builder().employeeId(11L).person(managementPerson()).branchId(5L).build();
+            when(employeeRepository.findById(11L)).thenReturn(Optional.of(employee));
+
+            var response = service.getStaff(11L);
+
+            assertThat(response.personId()).isEqualTo(11L);
+            assertThat(response.fullName()).isEqualTo("Existing Name");
+            assertThat(response.branchId()).isEqualTo(5L);
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_UPDATE_STAFF")
+    class UpdateStaffTests {
+        @Test
+        @DisplayName("[Unhappy Path] Target branch does not exist — rejects the update")
+        void updateStaff_missingBranch_throwsNotFound() {
+            Employee employee = Employee.builder().employeeId(11L).person(managementPerson()).branchId(5L).build();
+            when(employeeRepository.findById(11L)).thenReturn(Optional.of(employee));
+            when(branchRepository.existsById(9L)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.updateStaff(11L, new UpdateAdminStaffRequest(9L)))
+                    .isInstanceOfSatisfying(AppException.class,
+                            exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BRANCH_NOT_FOUND));
+        }
+    }
+
+    private static Person managementPerson() {
+        return Person.builder().personId(11L).fullName("Existing Name").phoneNumber("0912345678").build();
+    }
+
+    private static UserAccount managementAccount() {
+        return UserAccount.builder().accountId(21L).person(managementPerson())
+                .role(Role.builder().roleId(2L).name("benh_nhan").displayName("Bệnh nhân").build())
+                .username("old.user").passwordHash("hash").active(true).build();
     }
 
 }

@@ -58,7 +58,7 @@ class RoleServiceTest {
     }
 
     @Nested
-    @DisplayName("createRole")
+    @DisplayName("RBAC_CREATE_ROLE")
     class CreateRoleTests {
         @Test
         @DisplayName("[Happy Path] Valid input — creates role with a database ID")
@@ -110,7 +110,7 @@ class RoleServiceTest {
     }
 
     @Nested
-    @DisplayName("listRoles")
+    @DisplayName("RBAC_LIST_ROLES")
     class ListRolesTests {
         @Test
         @DisplayName("[Happy Path] Keyword and page — returns paged roles")
@@ -134,7 +134,7 @@ class RoleServiceTest {
     }
 
     @Nested
-    @DisplayName("getRoleDetail")
+    @DisplayName("RBAC_GET_ROLE_DETAIL")
     class GetRoleDetailTests {
         @Test
         @DisplayName("[Happy Path] Role with permissions — returns complete detail")
@@ -156,7 +156,7 @@ class RoleServiceTest {
     }
 
     @Nested
-    @DisplayName("updateRole")
+    @DisplayName("RBAC_UPDATE_ROLE")
     class UpdateRoleTests {
         @Test
         @DisplayName("[Happy Path] Supplied description — updates only supplied field")
@@ -190,7 +190,7 @@ class RoleServiceTest {
     }
 
     @Nested
-    @DisplayName("deleteRole")
+    @DisplayName("RBAC_DELETE_ROLE")
     class DeleteRoleTests {
         @Test
         @DisplayName("[Happy Path] Unused role — deletes role")

@@ -129,12 +129,12 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("API 58: checkEligibility")
+    @DisplayName("USA7_SCORE_GET_USA7SCORES_ELIGIBILITY")
     class CheckEligibilityTests {
 
         @Test
         @DisplayName("[Happy Path] Active MAN record and cycle covering today, not scored today")
-        void eligibleWithCycleNotScoredToday() {
+        void checkEligibility_eligible_with_cycle_not_scored_today() {
             LocalDate today = LocalDate.now();
             LocalDate cycleStart = today.minusDays(2);
             when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
@@ -155,8 +155,8 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Already scored today — returns scored_today=true and today_score_id")
-        void eligibleAlreadyScoredToday() {
+        @DisplayName("[Alternate Path] Eligible already scored today")
+        void checkEligibility_eligible_already_scored_today() {
             LocalDate today = LocalDate.now();
             when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
                     eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
@@ -175,8 +175,8 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Active MAN record but no active cycle yet — cycle fields are null")
-        void eligibleWithoutCycle() {
+        @DisplayName("[Alternate Path] Eligible without cycle")
+        void checkEligibility_eligible_without_cycle() {
             LocalDate today = LocalDate.now();
             when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
                     eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "draft")));
@@ -194,8 +194,8 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] No active MAN record — throws 5004")
-        void noActiveChronicRecord_throws5004() {
+        @DisplayName("[Unhappy Path] No active chronic record throws5004")
+        void checkEligibility_no_active_chronic_record_throws5004() {
             when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
                     eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.empty());
 
@@ -204,12 +204,12 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("API 59: createScore")
+    @DisplayName("USA7_SCORE_CREATE_USA7SCORES")
     class CreateScoreTests {
 
         @Test
-        @DisplayName("[Happy Path] First score without cycle — auto-creates 7-day cycle and returns day 1")
-        void createScore_autoCreatesCycle() {
+        @DisplayName("[Happy Path] Create score auto creates cycle")
+        void createScore_auto_creates_cycle() {
             LocalDate scoreDate = LocalDate.of(2026, 11, 20);
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
             when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
@@ -245,8 +245,8 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Existing active cycle — assigns cycle day 4 without creating new cycle")
-        void createScore_existingCycle_day4() {
+        @DisplayName("[Happy Path] Create score existing cycle day4")
+        void createScore_existing_cycle_day4() {
             LocalDate start = LocalDate.of(2026, 11, 10);
             LocalDate scoreDate = LocalDate.of(2026, 11, 13);
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
@@ -274,8 +274,8 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Duplicate score same date — throws 5002")
-        void createScore_duplicateDay_throws5002() {
+        @DisplayName("[Unhappy Path] Create score duplicate day throws5002")
+        void createScore_duplicate_day_throws5002() {
             LocalDate scoreDate = LocalDate.of(2026, 11, 20);
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
             when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
@@ -287,8 +287,8 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Score out of 0-3 range — throws 5003")
-        void createScore_outOfRange_throws5003() {
+        @DisplayName("[Unhappy Path] Create score out of range throws5003")
+        void createScore_out_of_range_throws5003() {
             assertError(ErrorCode.UAS7_SCORE_OUT_OF_RANGE,
                     () -> service.createScore(CreateUas7ScoreRequest.builder()
                             .recordId(RECORD_ID).hssScore(2).issScore(5).build()));
@@ -301,8 +301,8 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Missing required fields — throws 2001")
-        void createScore_missingRequired_throws2001() {
+        @DisplayName("[Unhappy Path] Create score missing required throws2001")
+        void createScore_missing_required_throws2001() {
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.createScore(null));
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
                     () -> service.createScore(CreateUas7ScoreRequest.builder().hssScore(1).issScore(1).build()));
@@ -311,8 +311,8 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Invalid/closed/CAP/foreign record — throws 5004")
-        void createScore_invalidRecord_throws5004() {
+        @DisplayName("[Unhappy Path] Create score invalid record throws5004")
+        void createScore_invalid_record_throws5004() {
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.empty());
             assertError(ErrorCode.UAS7_NO_ACTIVE_RECORD,
                     () -> service.createScore(CreateUas7ScoreRequest.builder()
@@ -336,8 +336,8 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Auto-created cycle overlaps existing active cycle — throws 5006")
-        void createScore_overlappingAutoCycle_throws5006() {
+        @DisplayName("[Unhappy Path] Create score overlapping auto cycle throws5006")
+        void createScore_overlapping_auto_cycle_throws5006() {
             LocalDate scoreDate = LocalDate.of(2026, 11, 15);
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
             when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
@@ -353,12 +353,12 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("API 60: getPatientScores")
+    @DisplayName("USA7_SCORE_GET_USA7SCORES_PATIENT")
     class GetPatientScoresTests {
 
         @Test
         @DisplayName("[Happy Path] Owner patient fetches history with filters")
-        void getPatientScores_ownerSuccess() {
+        void getPatientScores_owner_success() {
             LocalDate from = LocalDate.of(2026, 11, 1);
             LocalDate to = LocalDate.of(2026, 11, 30);
             when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
@@ -386,7 +386,7 @@ class Uas7ServiceImplTest {
 
         @Test
         @DisplayName("[Alternate Path] Doctor reads any patient's scores")
-        void getPatientScores_doctorAllowed() {
+        void getPatientScores_doctor_allowed() {
             authenticateAs(999L, "bac_si");
             when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
             when(dailyUasLogRepository.findByPatientIdFiltered(PATIENT_ID, null, null, null)).thenReturn(List.of());
@@ -395,16 +395,16 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Missing patient — throws 3007")
-        void getPatientScores_missingPatient_throws3007() {
+        @DisplayName("[Unhappy Path] Get patient scores missing patient throws3007")
+        void getPatientScores_missing_patient_throws3007() {
             when(patientRepository.existsById(9999L)).thenReturn(false);
 
             assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND, () -> service.getPatientScores("9999", null, null, null));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Foreign patient — throws 3106")
-        void getPatientScores_foreignPatient_throws3106() {
+        @DisplayName("[Unhappy Path] Get patient scores foreign patient throws3106")
+        void getPatientScores_foreign_patient_throws3106() {
             when(patientRepository.existsById(OTHER_PATIENT_ID)).thenReturn(true);
 
             assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
@@ -412,8 +412,8 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Invalid date range or cycle_id — throws 2003")
-        void getPatientScores_invalidParams_throws2003() {
+        @DisplayName("[Unhappy Path] Get patient scores invalid params throws2003")
+        void getPatientScores_invalid_params_throws2003() {
             when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
 
             assertError(ErrorCode.INVALID_PARAMETER_VALUE,
@@ -425,12 +425,12 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("API 61: createCycle")
+    @DisplayName("USA7_SCORE_CREATE_USA7_CYCLE")
     class CreateCycleTests {
 
         @Test
         @DisplayName("[Happy Path] Creates 7-day cycle with end_date = start_date + 6")
-        void createCycle_success() {
+        void createCycle_validRequest_returnsCreatedCycle() {
             LocalDate start = LocalDate.of(2026, 10, 20);
             when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
             when(cycleRepository.existsOverlappingActive(PATIENT_ID, start, start.plusDays(6))).thenReturn(false);
@@ -451,7 +451,7 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Overlapping active cycle — throws 5006")
+        @DisplayName("[Unhappy Path] Create cycle overlap throws5006")
         void createCycle_overlap_throws5006() {
             LocalDate start = LocalDate.of(2026, 10, 20);
             when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
@@ -464,7 +464,7 @@ class Uas7ServiceImplTest {
 
         @Test
         @DisplayName("[Unhappy Path] Missing patient / foreign patient / missing ngay_bat_dau")
-        void createCycle_validationErrors() {
+        void createCycle_validation_errors() {
             when(patientRepository.existsById(999L)).thenReturn(false);
             assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND,
                     () -> service.createCycle("999", CreateUas7CycleRequest.builder().ngayBatDau(LocalDate.now()).build()));
@@ -481,12 +481,12 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("API 62: getPatientCycles")
+    @DisplayName("USA7_SCORE_GET_LIST_USA7_CYCLES")
     class GetPatientCyclesTests {
 
         @Test
         @DisplayName("[Happy Path] Returns cycles with batch-counted valid days (7 and 3)")
-        void getPatientCycles_returnsCounts() {
+        void getPatientCycles_returns_counts() {
             when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
             Uas7TrackingCycle c1 = activeCycle(LocalDate.of(2026, 11, 10));
             c1.setTrackingCycleId(101L);
@@ -509,7 +509,7 @@ class Uas7ServiceImplTest {
 
         @Test
         @DisplayName("[Alternate Path] No cycles returns empty list")
-        void getPatientCycles_empty() {
+        void getPatientCycles_noCycles_returnsEmptyList() {
             when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
             when(cycleRepository.findByPatientIdOrderByStartDateDescTrackingCycleIdDesc(PATIENT_ID)).thenReturn(List.of());
 
@@ -518,7 +518,7 @@ class Uas7ServiceImplTest {
 
         @Test
         @DisplayName("[Unhappy Path] Missing or foreign patient")
-        void getPatientCycles_errors() {
+        void getPatientCycles_invalidPatient_returnsExpectedError() {
             when(patientRepository.existsById(999L)).thenReturn(false);
             assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND, () -> service.getPatientCycles("999"));
 
@@ -529,12 +529,12 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("API 63: getCycleDetail")
+    @DisplayName("USA7_SCORE_GET_USA7_CYCLE_DETAIL")
     class GetCycleDetailTests {
 
         @Test
         @DisplayName("[Happy Path] Returns cycle detail with logs ASC and valid count")
-        void getCycleDetail_success() {
+        void getCycleDetail_existingCycle_returnsDetails() {
             Uas7TrackingCycle cycle = activeCycle(LocalDate.of(2026, 11, 1));
             when(cycleRepository.findById(CYCLE_ID)).thenReturn(Optional.of(cycle));
             when(dailyUasLogRepository.findByTrackingCycleIdOrderByScoreDateAsc(CYCLE_ID)).thenReturn(List.of(
@@ -556,7 +556,7 @@ class Uas7ServiceImplTest {
 
         @Test
         @DisplayName("[Unhappy Path] Missing cycle throws 5005; foreign patient throws 3106")
-        void getCycleDetail_errors() {
+        void getCycleDetail_missingOrForeignCycle_returnsExpectedError() {
             when(cycleRepository.findById(999L)).thenReturn(Optional.empty());
             assertError(ErrorCode.UAS7_CYCLE_NOT_FOUND, () -> service.getCycleDetail("999"));
 
@@ -569,12 +569,12 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("API 64: updateCycleStatus")
+    @DisplayName("USA7_SCORE_UPDATE_USA7_CYCLE_STATUS")
     class UpdateCycleStatusTests {
 
         @Test
         @DisplayName("[Happy Path] DANG_THEO_DOI -> HOAN_THANH and DANG_THEO_DOI -> HUY")
-        void updateCycleStatus_validTransitions() {
+        void updateCycleStatus_valid_transitions() {
             Uas7TrackingCycle cycle = activeCycle(LocalDate.of(2026, 11, 1));
             when(cycleRepository.findById(CYCLE_ID)).thenReturn(Optional.of(cycle));
             when(cycleRepository.saveAndFlush(any(Uas7TrackingCycle.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -596,7 +596,7 @@ class Uas7ServiceImplTest {
 
         @Test
         @DisplayName("[Unhappy Path] Invalid transitions throw 5007; unknown enum throws 2003")
-        void updateCycleStatus_invalidTransitions() {
+        void updateCycleStatus_invalid_transitions() {
             Uas7TrackingCycle completedCycle = activeCycle(LocalDate.of(2026, 11, 1));
             completedCycle.setCycleStatus("HOAN_THANH");
             when(cycleRepository.findById(CYCLE_ID)).thenReturn(Optional.of(completedCycle));
@@ -629,7 +629,7 @@ class Uas7ServiceImplTest {
 
         @Test
         @DisplayName("[Unhappy Path] Missing cycle throws 5005; foreign patient throws 3106")
-        void updateCycleStatus_notFoundOrForbidden() {
+        void updateCycleStatus_not_found_or_forbidden() {
             when(cycleRepository.findById(999L)).thenReturn(Optional.empty());
             assertError(ErrorCode.UAS7_CYCLE_NOT_FOUND,
                     () -> service.updateCycleStatus("999",

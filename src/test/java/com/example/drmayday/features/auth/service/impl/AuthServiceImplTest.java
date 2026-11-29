@@ -102,12 +102,12 @@ class AuthServiceImplTest {
     }
 
     @Nested
-    @DisplayName("login")
+    @DisplayName("AUTH_LOGIN")
     class LoginTests {
 
         @Test
-        @DisplayName("[Happy Path] Valid active account — returns token and user info")
-        void login_validActiveAccount_returnsTokenAndUserInfo() {
+        @DisplayName("[Happy Path] Login valid active account returns token and user info")
+        void login_valid_active_account_returns_token_and_user_info() {
             UserAccount account = account(true);
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account));
             when(passwordEncoder.matches("correct-password", OLD_PASSWORD_HASH)).thenReturn(true);
@@ -135,8 +135,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Username identifier — issues token for matching account")
-        void login_usernameIdentifier_issuesToken() {
+        @DisplayName("[Alternate Path] Login username identifier issues token")
+        void login_username_identifier_issues_token() {
             UserAccount account = account(true);
             when(userAccountRepository.findByUsername("test-user")).thenReturn(Optional.of(account));
             when(passwordEncoder.matches("correct-password", OLD_PASSWORD_HASH)).thenReturn(true);
@@ -151,8 +151,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Account not found — returns the generic authentication error")
-        void login_accountNotFound_throwsGenericAuthenticationError() {
+        @DisplayName("[Unhappy Path] Login account not found throws generic authentication error")
+        void login_account_not_found_throws_generic_authentication_error() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
 
             assertAppException(
@@ -166,8 +166,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Inactive account — throws password incorrect")
-        void login_inactiveAccount_throwsPasswordIncorrect() {
+        @DisplayName("[Unhappy Path] Login inactive account throws password incorrect")
+        void login_inactive_account_throws_password_incorrect() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(false)));
 
             assertAppException(
@@ -181,8 +181,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Incorrect password — throws password incorrect")
-        void login_incorrectPassword_throwsPasswordIncorrect() {
+        @DisplayName("[Unhappy Path] Login incorrect password throws password incorrect")
+        void login_incorrect_password_throws_password_incorrect() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.matches("wrong-password", OLD_PASSWORD_HASH)).thenReturn(false);
 
@@ -196,8 +196,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Null active account — throws password incorrect")
-        void login_nullActiveAccount_throwsPasswordIncorrect() {
+        @DisplayName("[Alternate Path] Login null active account throws password incorrect")
+        void login_null_active_account_throws_password_incorrect() {
             UserAccount account = account(null);
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account));
 
@@ -212,8 +212,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Repository throws — propagates exception")
-        void login_repositoryThrows_propagatesException() {
+        @DisplayName("[Exception Path] Login repository throws propagates exception")
+        void login_repository_throws_propagates_exception() {
             IllegalStateException failure = new IllegalStateException("repository unavailable");
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenThrow(failure);
 
@@ -229,8 +229,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Password encoder throws — propagates exception")
-        void login_passwordEncoderThrows_propagatesException() {
+        @DisplayName("[Exception Path] Login password encoder throws propagates exception")
+        void login_password_encoder_throws_propagates_exception() {
             IllegalStateException failure = new IllegalStateException("encoder unavailable");
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.matches("password", OLD_PASSWORD_HASH)).thenThrow(failure);
@@ -246,8 +246,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Token provider throws — propagates exception")
-        void login_tokenProviderThrows_propagatesException() {
+        @DisplayName("[Exception Path] Login token provider throws propagates exception")
+        void login_token_provider_throws_propagates_exception() {
             IllegalStateException failure = new IllegalStateException("token provider unavailable");
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.matches("password", OLD_PASSWORD_HASH)).thenReturn(true);
@@ -263,20 +263,20 @@ class AuthServiceImplTest {
     }
 
     @Nested
-    @DisplayName("logout")
+    @DisplayName("AUTH_LOGOUT")
     class LogoutTests {
 
         @Test
-        @DisplayName("[Happy Path] Valid authorization header — invalidates token")
-        void logout_validAuthorizationHeader_invalidatesToken() {
+        @DisplayName("[Happy Path] Logout valid authorization header invalidates token")
+        void logout_valid_authorization_header_invalidates_token() {
             authService.logout(AUTHORIZATION_HEADER);
 
             verify(jwtTokenProvider).invalidateToken(AUTHORIZATION_HEADER);
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Missing authorization header — rejects unauthenticated request")
-        void logout_missingAuthorizationHeader_rejectsRequest() {
+        @DisplayName("[Unhappy Path] Logout missing authorization header rejects request")
+        void logout_missing_authorization_header_rejects_request() {
             assertAppException(
                     ErrorCode.USER_NOT_AUTHENTICATED,
                     () -> authService.logout(null)
@@ -286,8 +286,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Token provider throws — propagates exception")
-        void logout_tokenProviderThrows_propagatesException() {
+        @DisplayName("[Exception Path] Logout token provider throws propagates exception")
+        void logout_token_provider_throws_propagates_exception() {
             IllegalArgumentException failure = new IllegalArgumentException("invalid token");
             doThrow(failure).when(jwtTokenProvider).invalidateToken(AUTHORIZATION_HEADER);
 
@@ -301,12 +301,12 @@ class AuthServiceImplTest {
     }
 
     @Nested
-    @DisplayName("forgotPassword")
+    @DisplayName("AUTH_FORGOT_PASSWORD")
     class ForgotPasswordTests {
 
         @Test
-        @DisplayName("[Happy Path] Existing account — stores encoded code and sends sms")
-        void forgotPassword_existingAccount_storesEncodedCodeAndSendsSms() {
+        @DisplayName("[Happy Path] Forgot password existing account stores encoded code and sends sms")
+        void forgotPassword_existing_account_stores_encoded_code_and_sends_sms() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(passwordEncoder.encode(anyString())).thenAnswer(invocation ->
@@ -329,8 +329,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Account not found — returns the same recovery confirmation")
-        void forgotPassword_accountNotFound_returnsWithoutSending() {
+        @DisplayName("[Alternate Path] Forgot password account not found returns without sending")
+        void forgotPassword_account_not_found_returns_without_sending() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
 
             authService.forgotPassword(new ForgotPasswordRequest(PHONE));
@@ -340,8 +340,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] More than five requests in the window — returns rate-limit error")
-        void forgotPassword_rateLimitExceeded_throwsTooManyRequests() {
+        @DisplayName("[Unhappy Path] Forgot password rate limit exceeded throws too many requests")
+        void forgotPassword_rate_limit_exceeded_throws_too_many_requests() {
             when(valueOperations.increment(anyString())).thenReturn(6L);
 
             assertAppException(
@@ -354,8 +354,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Repository throws — propagates exception without side effects")
-        void forgotPassword_repositoryThrows_propagatesExceptionWithoutSideEffects() {
+        @DisplayName("[Exception Path] Forgot password repository throws propagates exception without side effects")
+        void forgotPassword_repository_throws_propagates_exception_without_side_effects() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE))
                     .thenThrow(new IllegalStateException("database unavailable"));
 
@@ -369,8 +369,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Password encoder throws — does not write or send")
-        void forgotPassword_passwordEncoderThrows_doesNotWriteOrSend() {
+        @DisplayName("[Exception Path] Forgot password password encoder throws does not write or send")
+        void forgotPassword_password_encoder_throws_does_not_write_or_send() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.encode(anyString())).thenThrow(new IllegalStateException("encoder unavailable"));
 
@@ -384,8 +384,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Redis write throws — does not send sms")
-        void forgotPassword_redisWriteThrows_doesNotSendSms() {
+        @DisplayName("[Exception Path] Forgot password redis write throws does not send sms")
+        void forgotPassword_redis_write_throws_does_not_send_sms() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(passwordEncoder.encode(anyString())).thenReturn("encoded-code");
@@ -401,8 +401,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Sms sender throws — propagates exception after redis write")
-        void forgotPassword_smsSenderThrows_propagatesExceptionAfterRedisWrite() {
+        @DisplayName("[Exception Path] Forgot password sms sender throws propagates exception after redis write")
+        void forgotPassword_sms_sender_throws_propagates_exception_after_redis_write() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(passwordEncoder.encode(anyString())).thenReturn("encoded-code");
@@ -425,12 +425,12 @@ class AuthServiceImplTest {
     }
 
     @Nested
-    @DisplayName("resetPassword")
+    @DisplayName("AUTH_RESET_PASSWORD")
     class ResetPasswordTests {
 
         @Test
-        @DisplayName("[Happy Path] Valid code and matching passwords — updates password and consumes code")
-        void resetPassword_validCodeAndMatchingPasswords_updatesPasswordAndConsumesCode() {
+        @DisplayName("[Happy Path] Reset password valid code and matching passwords updates password and consumes code")
+        void resetPassword_valid_code_and_matching_passwords_updates_password_and_consumes_code() {
             UserAccount account = account(true);
             stubResetPasswordAccount(account);
             stubValidResetCode();
@@ -448,8 +448,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Account not found — throws user account not found")
-        void resetPassword_accountNotFound_throwsUserAccountNotFound() {
+        @DisplayName("[Unhappy Path] Reset password account not found throws user account not found")
+        void resetPassword_account_not_found_throws_user_account_not_found() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
 
             assertAppException(
@@ -462,8 +462,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Missing code — throws invalid or expired reset token")
-        void resetPassword_missingCode_throwsInvalidToken() {
+        @DisplayName("[Unhappy Path] Reset password missing code throws invalid token")
+        void resetPassword_missing_code_throws_invalid_token() {
             UserAccount account = account(true);
             stubResetPasswordAccount(account);
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
@@ -481,8 +481,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Invalid code — throws invalid or expired reset token")
-        void resetPassword_invalidCode_throwsInvalidToken() {
+        @DisplayName("[Unhappy Path] Reset password invalid code throws invalid token")
+        void resetPassword_invalid_code_throws_invalid_token() {
             UserAccount account = account(true);
             stubResetPasswordAccount(account);
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
@@ -502,8 +502,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Mismatched confirmation — throws invalid parameter value")
-        void resetPassword_mismatchedConfirmation_throwsInvalidParameterValue() {
+        @DisplayName("[Unhappy Path] Reset password mismatched confirmation throws invalid parameter value")
+        void resetPassword_mismatched_confirmation_throws_invalid_parameter_value() {
             UserAccount account = account(true);
             stubResetPasswordAccount(account);
             stubValidResetCode();
@@ -521,20 +521,20 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Delete returns false — throws invalid parameter value")
-        void resetPassword_deleteReturnsFalse_throwsInvalidParameterValue() {
+        @DisplayName("[Unhappy Path] Reset password delete returns false throws invalid parameter value")
+        void resetPassword_delete_returns_false_throws_invalid_parameter_value() {
             resetPassword_deleteReturnsFalseOrNull_throwsInvalidParameterValue(false);
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Delete returns null — throws invalid parameter value")
-        void resetPassword_deleteReturnsNull_throwsInvalidParameterValue() {
+        @DisplayName("[Unhappy Path] Reset password delete returns null throws invalid parameter value")
+        void resetPassword_delete_returns_null_throws_invalid_parameter_value() {
             resetPassword_deleteReturnsFalseOrNull_throwsInvalidParameterValue(null);
         }
 
         @Test
-        @DisplayName("[Exception Path] Password encoder matches throws — propagates exception")
-        void resetPassword_passwordEncoderMatchesThrows_propagatesException() {
+        @DisplayName("[Exception Path] Reset password password encoder matches throws propagates exception")
+        void resetPassword_password_encoder_matches_throws_propagates_exception() {
             stubResetPasswordAccount(account(true));
             when(valueOperations.get(RESET_TOKEN_KEY)).thenReturn("encoded:123456");
             when(passwordEncoder.matches("123456", "encoded:123456"))
@@ -552,8 +552,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Redis read throws — propagates exception")
-        void resetPassword_redisReadThrows_propagatesException() {
+        @DisplayName("[Exception Path] Reset password redis read throws propagates exception")
+        void resetPassword_redis_read_throws_propagates_exception() {
             stubResetPasswordAccount(account(true));
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(valueOperations.get(RESET_TOKEN_KEY)).thenThrow(new IllegalStateException("redis unavailable"));
@@ -568,8 +568,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Password encoder throws — propagates exception")
-        void resetPassword_passwordEncoderThrows_propagatesException() {
+        @DisplayName("[Exception Path] Reset password password encoder throws propagates exception")
+        void resetPassword_password_encoder_throws_propagates_exception() {
             stubResetPasswordAccount(account(true));
             stubValidResetCode();
             when(passwordEncoder.encode("new-password"))
@@ -586,8 +586,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Repository save throws — propagates exception")
-        void resetPassword_repositorySaveThrows_propagatesException() {
+        @DisplayName("[Exception Path] Reset password repository save throws propagates exception")
+        void resetPassword_repository_save_throws_propagates_exception() {
             UserAccount account = account(true);
             stubResetPasswordAccount(account);
             stubValidResetCode();
@@ -606,8 +606,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Redis delete throws — propagates exception")
-        void resetPassword_redisDeleteThrows_propagatesException() {
+        @DisplayName("[Exception Path] Reset password redis delete throws propagates exception")
+        void resetPassword_redis_delete_throws_propagates_exception() {
             stubResetPasswordAccount(account(true));
             stubValidResetCode();
             when(passwordEncoder.encode("new-password")).thenReturn(NEW_PASSWORD_HASH);
@@ -625,8 +625,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Token invalidation throws — propagates exception")
-        void resetPassword_tokenInvalidationThrows_propagatesException() {
+        @DisplayName("[Exception Path] Reset password token invalidation throws propagates exception")
+        void resetPassword_token_invalidation_throws_propagates_exception() {
             stubResetPasswordAccount(account(true));
             stubValidResetCode();
             when(passwordEncoder.encode("new-password")).thenReturn(NEW_PASSWORD_HASH);
@@ -646,12 +646,12 @@ class AuthServiceImplTest {
     }
 
     @Nested
-    @DisplayName("changePassword")
+    @DisplayName("AUTH_CHANGE_PASSWORD")
     class ChangePasswordTests {
 
         @Test
-        @DisplayName("[Happy Path] Valid current password — updates password and invalidates tokens")
-        void changePassword_validCurrentPassword_updatesPasswordAndInvalidatesTokens() {
+        @DisplayName("[Happy Path] Change password valid current password updates password and invalidates tokens")
+        void changePassword_valid_current_password_updates_password_and_invalidates_tokens() {
             UserAccount account = account(true);
             authenticateAs(42L);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account));
@@ -669,8 +669,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Account not found — throws user account not found")
-        void changePassword_accountNotFound_throwsUserAccountNotFound() {
+        @DisplayName("[Unhappy Path] Change password account not found throws user account not found")
+        void changePassword_account_not_found_throws_user_account_not_found() {
             authenticateAs(42L);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.empty());
 
@@ -685,8 +685,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Incorrect current password — throws password incorrect")
-        void changePassword_incorrectCurrentPassword_throwsPasswordIncorrect() {
+        @DisplayName("[Unhappy Path] Change password incorrect current password throws password incorrect")
+        void changePassword_incorrect_current_password_throws_password_incorrect() {
             authenticateAs(42L);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.matches("wrong-password", OLD_PASSWORD_HASH)).thenReturn(false);
@@ -703,8 +703,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Mismatched confirmation — throws invalid parameter value")
-        void changePassword_mismatchedConfirmation_throwsInvalidParameterValue() {
+        @DisplayName("[Unhappy Path] Change password mismatched confirmation throws invalid parameter value")
+        void changePassword_mismatched_confirmation_throws_invalid_parameter_value() {
             authenticateAs(42L);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.matches("old-password", OLD_PASSWORD_HASH)).thenReturn(true);
@@ -721,8 +721,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Null security context — throws user not authenticated")
-        void changePassword_nullSecurityContext_throwsUserNotAuthenticated() {
+        @DisplayName("[Alternate Path] Change password null security context throws user not authenticated")
+        void changePassword_null_security_context_throws_user_not_authenticated() {
             SecurityContextHolder.clearContext();
 
             assertAppException(
@@ -735,8 +735,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Repository lookup throws — propagates exception")
-        void changePassword_repositoryLookupThrows_propagatesException() {
+        @DisplayName("[Exception Path] Change password repository lookup throws propagates exception")
+        void changePassword_repository_lookup_throws_propagates_exception() {
             authenticateAs(42L);
             when(userAccountRepository.findById(42L))
                     .thenThrow(new IllegalStateException("database unavailable"));
@@ -752,8 +752,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Password encoder matches throws — propagates exception")
-        void changePassword_passwordEncoderMatchesThrows_propagatesException() {
+        @DisplayName("[Exception Path] Change password password encoder matches throws propagates exception")
+        void changePassword_password_encoder_matches_throws_propagates_exception() {
             authenticateAs(42L);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.matches("old-password", OLD_PASSWORD_HASH))
@@ -771,8 +771,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Password encoder throws — propagates exception")
-        void changePassword_passwordEncoderThrows_propagatesException() {
+        @DisplayName("[Exception Path] Change password password encoder throws propagates exception")
+        void changePassword_password_encoder_throws_propagates_exception() {
             authenticateAs(42L);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.matches("old-password", OLD_PASSWORD_HASH)).thenReturn(true);
@@ -790,8 +790,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Repository save throws — propagates exception")
-        void changePassword_repositorySaveThrows_propagatesException() {
+        @DisplayName("[Exception Path] Change password repository save throws propagates exception")
+        void changePassword_repository_save_throws_propagates_exception() {
             UserAccount account = account(true);
             authenticateAs(42L);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account));
@@ -810,8 +810,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Token invalidation throws — skips user token invalidation")
-        void changePassword_tokenInvalidationThrows_skipsUserTokenInvalidation() {
+        @DisplayName("[Exception Path] Change password token invalidation throws skips user token invalidation")
+        void changePassword_token_invalidation_throws_skips_user_token_invalidation() {
             authenticateAs(42L);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.matches("old-password", OLD_PASSWORD_HASH)).thenReturn(true);
@@ -830,8 +830,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] User token invalidation throws — propagates exception")
-        void changePassword_userTokenInvalidationThrows_propagatesException() {
+        @DisplayName("[Exception Path] Change password user token invalidation throws propagates exception")
+        void changePassword_user_token_invalidation_throws_propagates_exception() {
             authenticateAs(42L);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.matches("old-password", OLD_PASSWORD_HASH)).thenReturn(true);

@@ -115,12 +115,12 @@ class LabResultServiceImplTest {
     // ── LAB_UPSERT_LAB_RESULTS ──
 
     @Nested
-    @DisplayName("upsertLabResults")
+    @DisplayName("LAB_UPSERT_LAB_RESULTS")
     class UpsertLabResults {
 
         @Test
-        @DisplayName("[Happy Path] Phiên CAP nhập WBC/NEU/LYM/PLT lần đầu thì tạo mới (created = true)")
-        void createsAcuteResult() {
+        @DisplayName("[Happy Path] Creates acute result")
+        void upsertLabResults_creates_acute_result() {
             givenVisit("CAP");
             givenNoExistingResult();
             when(acuteRepository.findById(RESULT_ID)).thenReturn(Optional.empty());
@@ -150,8 +150,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Nhập lại (sửa CRP) thì cập nhật kết quả cũ (created = false)")
-        void replacesExistingResult() {
+        @DisplayName("[Happy Path] Replaces existing result")
+        void upsertLabResults_replaces_existing_result() {
             givenVisit("CAP");
             givenExistingResult("CAP");
             AcuteClinicalTestResult existingCap = AcuteClinicalTestResult.builder()
@@ -168,8 +168,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Phiên MAN với test_huyet_thanh_tu_than = Chua lam lưu bình thường")
-        void savesChronicResult() {
+        @DisplayName("[Alternate Path] Saves chronic result")
+        void upsertLabResults_saves_chronic_result() {
             givenVisit("MAN");
             givenNoExistingResult();
             when(chronicRepository.findById(RESULT_ID)).thenReturn(Optional.empty());
@@ -186,8 +186,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Phiên MAN có asst_duong_kinh_mm khi test_huyet_thanh_tu_than = Duong tinh")
-        void acceptsAsstWithPositiveSerumTest() {
+        @DisplayName("[Alternate Path] Accepts asst with positive serum test")
+        void upsertLabResults_accepts_asst_with_positive_serum_test() {
             givenVisit("MAN");
             givenNoExistingResult();
             when(chronicRepository.findById(RESULT_ID)).thenReturn(Optional.empty());
@@ -200,8 +200,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Phiên MAN gửi field lym/neu của CAP trả về 8103")
-        void chronicVisitWithAcuteFields() {
+        @DisplayName("[Unhappy Path] Chronic visit with acute fields")
+        void upsertLabResults_chronic_visit_with_acute_fields() {
             givenVisit("MAN");
 
             AppException ex = assertThrows(AppException.class, () -> service.upsertLabResults(
@@ -213,8 +213,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Phiên CAP gửi field tsh của MAN trả về 8103")
-        void acuteVisitWithChronicFields() {
+        @DisplayName("[Unhappy Path] Acute visit with chronic fields")
+        void upsertLabResults_acute_visit_with_chronic_fields() {
             givenVisit("CAP");
 
             assertError(ErrorCode.LAB_RESULT_FIELD_TYPE_MISMATCH,
@@ -222,8 +222,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] asst_duong_kinh_mm khi test_huyet_thanh_tu_than khác Duong tinh trả về 8105")
-        void asstWithoutPositiveSerumTest() {
+        @DisplayName("[Unhappy Path] Asst without positive serum test")
+        void upsertLabResults_asst_without_positive_serum_test() {
             givenVisit("MAN");
 
             assertError(ErrorCode.ASST_REQUIRES_POSITIVE_SERUM_TEST, () -> service.upsertLabResults(request()
@@ -231,8 +231,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Chỉ số âm trả về 2003")
-        void negativeValue() {
+        @DisplayName("[Unhappy Path] Negative value")
+        void upsertLabResults_negative_value() {
             givenVisit("CAP");
 
             AppException ex = assertThrows(AppException.class,
@@ -243,8 +243,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Kết quả định tính ngoài Duong tinh/Am tinh/Chua lam trả về 2003")
-        void invalidQualitativeResult() {
+        @DisplayName("[Unhappy Path] Invalid qualitative result")
+        void upsertLabResults_invalid_qualitative_result() {
             givenVisit("MAN");
 
             assertError(ErrorCode.INVALID_PARAMETER_VALUE,
@@ -252,8 +252,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] ana_hep2 = Chua lam (chỉ nhận Duong tinh/Am tinh) trả về 2003")
-        void invalidAnaHep2() {
+        @DisplayName("[Unhappy Path] Invalid ana hep2")
+        void upsertLabResults_invalid_ana_hep2() {
             givenVisit("MAN");
 
             assertError(ErrorCode.INVALID_PARAMETER_VALUE,
@@ -261,30 +261,30 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu record_id trả về 2001")
-        void missingRecordId() {
+        @DisplayName("[Unhappy Path] Missing record id")
+        void upsertLabResults_missing_record_id() {
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
                     () -> service.upsertLabResults(request().recordId(null).build()));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu phien_kham_id trả về 2001")
-        void missingVisitId() {
+        @DisplayName("[Unhappy Path] Missing visit id")
+        void upsertLabResults_missing_visit_id() {
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
                     () -> service.upsertLabResults(request().phienKhamId(null).build()));
         }
 
         @Test
-        @DisplayName("[Exception Path] Hồ sơ bệnh án không tồn tại trả về 4001")
-        void recordNotFound() {
+        @DisplayName("[Exception Path] Record not found")
+        void upsertLabResults_record_not_found() {
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.empty());
 
             assertError(ErrorCode.MEDICAL_RECORD_NOT_FOUND, () -> service.upsertLabResults(request().build()));
         }
 
         @Test
-        @DisplayName("[Exception Path] Phiên khám không thuộc hồ sơ trả về 5008")
-        void visitNotInRecord() {
+        @DisplayName("[Exception Path] Visit not in record")
+        void upsertLabResults_visit_not_in_record() {
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
                     MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build()));
             MedicalVisit otherVisit = visit("CAP");
@@ -298,12 +298,12 @@ class LabResultServiceImplTest {
     // ── LAB_GET_LAB_RESULTS ──
 
     @Nested
-    @DisplayName("getLabResults")
+    @DisplayName("LAB_GET_LAB_RESULTS")
     class GetLabResults {
 
         @Test
-        @DisplayName("[Happy Path] Phiên đã có kết quả CAP trả về field chung + CAP + nlr/plr")
-        void returnsAcuteResult() {
+        @DisplayName("[Happy Path] Returns acute result")
+        void getLabResults_returns_acute_result() {
             when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
                     .thenReturn(Optional.of(parent("CAP")));
             when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit("CAP")));
@@ -322,8 +322,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Phiên MAN có kết quả trả về field MAN")
-        void returnsChronicResult() {
+        @DisplayName("[Happy Path] Returns chronic result")
+        void getLabResults_returns_chronic_result() {
             when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
                     .thenReturn(Optional.of(parent("MAN")));
             when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit("MAN")));
@@ -339,8 +339,8 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Phiên chưa nhập kết quả trả về 8104")
-        void resultNotFound() {
+        @DisplayName("[Exception Path] Result not found")
+        void getLabResults_result_not_found() {
             when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
                     .thenReturn(Optional.empty());
 
@@ -348,14 +348,14 @@ class LabResultServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu phien_kham_id trả về 2001")
-        void missingVisitId() {
+        @DisplayName("[Unhappy Path] Missing visit id")
+        void getLabResults_missing_visit_id() {
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.getLabResults(null));
         }
 
         @Test
-        @DisplayName("[Exception Path] Bệnh nhân xem kết quả của hồ sơ người khác trả về 3106")
-        void patientReadsAnotherPatientsResult() {
+        @DisplayName("[Exception Path] Patient reads another patients result")
+        void getLabResults_patient_reads_another_patients_result() {
             loginAsPatient(99L);
             when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
                     .thenReturn(Optional.of(parent("CAP")));

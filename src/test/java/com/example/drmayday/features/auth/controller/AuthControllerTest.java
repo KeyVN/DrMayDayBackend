@@ -66,7 +66,7 @@ class AuthControllerTest {
     private AuthService authService;
 
     @Nested
-    @DisplayName("POST /api/v1/auth/login")
+    @DisplayName("AUTH_LOGIN")
     class LoginTests {
 
         @Test
@@ -187,7 +187,7 @@ class AuthControllerTest {
     }
 
     @Nested
-    @DisplayName("POST /api/v1/auth/logout")
+    @DisplayName("AUTH_LOGOUT")
     class LogoutTests {
 
         @Test
@@ -232,7 +232,7 @@ class AuthControllerTest {
     }
 
     @Nested
-    @DisplayName("POST /api/v1/auth/forgot-password")
+    @DisplayName("AUTH_FORGOT_PASSWORD")
     class ForgotPasswordTests {
 
         @Test
@@ -298,7 +298,7 @@ class AuthControllerTest {
     }
 
     @Nested
-    @DisplayName("POST /api/v1/auth/reset-password")
+    @DisplayName("AUTH_RESET_PASSWORD")
     class ResetPasswordTests {
 
         @Test
@@ -387,7 +387,7 @@ class AuthControllerTest {
     }
 
     @Nested
-    @DisplayName("PUT /api/v1/auth/change-password")
+    @DisplayName("AUTH_CHANGE_PASSWORD")
     class ChangePasswordTests {
 
         @Test

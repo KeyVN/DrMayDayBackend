@@ -53,11 +53,11 @@ class PermissionServiceTest {
     }
 
     @Nested
-    @DisplayName("listPermissions")
+    @DisplayName("RBAC_LIST_PERMISSIONS")
     class ListPermissionsTests {
         @Test
         @DisplayName("[Happy Path] Group, keyword and pagination — returns filtered page")
-        void listPermissions_filtersAndPaginates() {
+        void listPermissions_keywordAndPage_returnsFilteredPage() {
             when(permissionRepository.searchPermissions(eq("CLINICAL"), eq("record"), any())).thenReturn(
                     new PageImpl<>(List.of(permission()), PageRequest.of(0, 10, Sort.by("permissionId")), 1));
             var result = permissionService.listPermissions(" CLINICAL ", " record ", 1, 10);
@@ -84,7 +84,7 @@ class PermissionServiceTest {
     }
 
     @Nested
-    @DisplayName("getPermissionDetail")
+    @DisplayName("RBAC_GET_PERMISSION_DETAIL")
     class GetPermissionDetailTests {
         @Test
         @DisplayName("[Happy Path] Catalog ID exists — returns permission")
@@ -104,7 +104,7 @@ class PermissionServiceTest {
     }
 
     @Nested
-    @DisplayName("updatePermission")
+    @DisplayName("RBAC_UPDATE_PERMISSION")
     class UpdatePermissionTests {
         @Test
         @DisplayName("[Happy Path] Group and description — updates metadata only")

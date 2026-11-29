@@ -34,7 +34,12 @@ class LesionOwnerCheck {
     }
 
     void assertCurrentPatientOwns(SkinLesionEpisode episode) {
-        if (!requireCurrentPersonId().equals(episode.getPatientId())) {
+        assertCurrentPatientIs(episode.getPatientId());
+    }
+
+    // Repeated calls in one transaction hit the persistence context, not the database again
+    void assertCurrentPatientIs(Long patientId) {
+        if (!requireCurrentPersonId().equals(patientId)) {
             throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
         }
     }

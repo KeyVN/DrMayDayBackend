@@ -7,7 +7,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import java.sql.SQLException;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // covers: AC-3, AC-6, AC-8
@@ -17,6 +19,28 @@ class LesionSqlErrorsTest {
     private static DataIntegrityViolationException wrapped(String sqlState) {
         return new DataIntegrityViolationException("x",
                 new RuntimeException("x", new SQLException("x", sqlState)));
+    }
+
+    @Nested
+    @DisplayName("constraintName")
+    class ConstraintName {
+
+        @Test
+        @DisplayName("[Happy Path] Lấy tên constraint từ ConstraintViolationException nằm sâu trong chuỗi")
+        void readsNestedName() {
+            var violation = new org.hibernate.exception.ConstraintViolationException(
+                    "x", new SQLException("x", "23503"), "fk_anh_vitri_cung_dot");
+
+            assertEquals("fk_anh_vitri_cung_dot", LesionSqlErrors.constraintName(
+                    new DataIntegrityViolationException("x", new RuntimeException("x", violation))));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Không có ConstraintViolationException thì trả null")
+        void returnsNullWithoutName() {
+            assertNull(LesionSqlErrors.constraintName(wrapped("23503")));
+            assertNull(LesionSqlErrors.constraintName(new DataIntegrityViolationException("x")));
+        }
     }
 
     @Nested

@@ -83,9 +83,12 @@ public enum ErrorCode {
     // 7xxx - Lesion tracking & detail errors
     LESION_EPISODE_NOT_FOUND("7001", "Không tìm thấy đợt tổn thương da", HttpStatus.NOT_FOUND),
     LESION_LOCATION_NOT_FOUND("7002", "Không tìm thấy vị trí tổn thương", HttpStatus.NOT_FOUND),
+    LESION_PHOTO_NOT_FOUND("7003", "Không tìm thấy ảnh tổn thương", HttpStatus.NOT_FOUND),
     LESION_NAME_CANNOT_BE_EMPTY("7004", "Tên đợt tổn thương không được để trống", HttpStatus.BAD_REQUEST),
     BODY_PART_CANNOT_BE_EMPTY("7005", "Vị trí cơ thể tổn thương không được để trống", HttpStatus.BAD_REQUEST),
+    INVALID_MILESTONE_VALUE("7006", "Mốc tiến triển không hợp lệ (Phải là start, peak, hoặc normal)", HttpStatus.BAD_REQUEST),
     SYMPTOM_SCORE_OUT_OF_RANGE("7007", "Điểm số triệu chứng (ngứa, đau, rát) nằm ngoài khoảng 0-10", HttpStatus.BAD_REQUEST),
+    PHOTO_NEEDS_EPISODE_OR_LOCATION("7008", "Ảnh phải gắn với đợt hoặc vị trí tổn thương", HttpStatus.BAD_REQUEST),
     EPISODE_HAS_CHILD_DATA("7009", "Đợt tổn thương vẫn còn vị trí hoặc hình ảnh đính kèm", HttpStatus.CONFLICT),
     LESION_DETAIL_NOT_FOUND("7010", "Không tìm thấy chi tiết tổn thương", HttpStatus.NOT_FOUND),
 

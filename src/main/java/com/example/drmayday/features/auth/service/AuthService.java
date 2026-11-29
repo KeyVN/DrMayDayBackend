@@ -8,27 +8,27 @@ import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
 
 public interface AuthService {
     /**
-     * AUTH_LOGIN - Checks that the account is active, authenticates the password, and issues a JWT session token.
+     * AUTH_LOGIN - Accepts a username or phone number and password, verifies an active account, and issues a JWT access token.
      */
     LoginResponse login(LoginRequest request);
 
     /**
-     * AUTH_LOGOUT - Ends the user's session on the current device.
+     * AUTH_LOGOUT - Invalidates the supplied bearer token.
      */
     void logout(String authorizationHeader);
 
     /**
-     * AUTH_FORGOT_PASSWORD - Creates and sends a recovery code for the account identified by phone number.
+     * AUTH_FORGOT_PASSWORD - Starts recovery for a 10-digit phone number, sends a code without revealing account existence, and limits requests to five per 15 minutes.
      */
     void forgotPassword(ForgotPasswordRequest request);
 
     /**
-     * AUTH_RESET_PASSWORD - Validates the recovery code and sets a new password.
+     * AUTH_RESET_PASSWORD - Validates a one-time reset token and updates the password for the associated account.
      */
     void resetPassword(ResetPasswordRequest request);
 
     /**
-     * AUTH_CHANGE_PASSWORD - Updates the password hash for the authenticated user.
+     * AUTH_CHANGE_PASSWORD - Verifies the current password and updates the authenticated account's password.
      */
     void changePassword(String authorizationHeader, ChangePasswordRequest request);
 }

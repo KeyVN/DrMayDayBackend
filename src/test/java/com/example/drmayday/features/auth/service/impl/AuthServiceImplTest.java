@@ -45,6 +45,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -90,6 +91,9 @@ class AuthServiceImplTest {
                 passwordResetSmsSender,
                 new AuthenticationProperties(resetTokenExpirationMinutes)
         );
+        lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        lenient().when(valueOperations.increment(anyString())).thenReturn(1L);
+        lenient().when(redisTemplate.expire(anyString(), any(Duration.class))).thenReturn(true);
     }
 
     @AfterEach
@@ -107,32 +111,58 @@ class AuthServiceImplTest {
             UserAccount account = account(true);
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account));
             when(passwordEncoder.matches("correct-password", OLD_PASSWORD_HASH)).thenReturn(true);
-            when(jwtTokenProvider.generateToken(42L, PHONE, "admin")).thenReturn("signed-token");
+            when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin"))
+                    .thenReturn("signed-token");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
 
             LoginResponse response = authService.login(new LoginRequest(
                     " " + PHONE + " ", "correct-password"));
 
-            assertEquals("signed-token", response.token());
-            assertEquals(42L, response.userInfo().userId());
-            assertEquals("Test User", response.userInfo().fullName());
-            assertEquals(PHONE, response.userInfo().phone());
-            assertEquals(7L, response.userInfo().roleId());
+            assertEquals("signed-token", response.accessToken());
+            assertEquals("Bearer", response.tokenType());
+            assertEquals(3600L, response.expiresIn());
+            assertEquals(42L, response.user().userId());
+            assertEquals(9L, response.user().personId());
+            assertEquals("test-user", response.user().username());
+            assertEquals("Test User", response.user().fullName());
+            assertEquals(PHONE, response.user().phoneNumber());
+            assertEquals(7L, response.user().roleId());
+            assertEquals("admin", response.user().roleName());
+            assertEquals(true, response.user().active());
+            verify(userAccountRepository).findByUsername(PHONE);
             verify(userAccountRepository).findByPerson_PhoneNumber(PHONE);
-            verify(jwtTokenProvider).generateToken(42L, PHONE, "admin");
+            verify(jwtTokenProvider).generateToken(42L, 9L, "test-user", PHONE, "admin");
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Account not found — throws user account not found")
-        void login_accountNotFound_throwsUserAccountNotFound() {
+        @DisplayName("[Alternate Path] Username identifier — issues token for matching account")
+        void login_usernameIdentifier_issuesToken() {
+            UserAccount account = account(true);
+            when(userAccountRepository.findByUsername("test-user")).thenReturn(Optional.of(account));
+            when(passwordEncoder.matches("correct-password", OLD_PASSWORD_HASH)).thenReturn(true);
+            when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin"))
+                    .thenReturn("signed-token");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+
+            LoginResponse response = authService.login(new LoginRequest("test-user", "correct-password"));
+
+            assertEquals("signed-token", response.accessToken());
+            verify(userAccountRepository, never()).findByPerson_PhoneNumber(anyString());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Account not found — returns the generic authentication error")
+        void login_accountNotFound_throwsGenericAuthenticationError() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
 
             assertAppException(
-                    ErrorCode.USER_ACCOUNT_NOT_FOUND,
+                    ErrorCode.PASSWORD_INCORRECT,
                     () -> authService.login(new LoginRequest(PHONE, "correct-password"))
             );
 
             verify(passwordEncoder, never()).matches(anyString(), anyString());
-            verify(jwtTokenProvider, never()).generateToken(any(Long.class), anyString(), anyString());
+            verify(jwtTokenProvider, never()).generateToken(
+                    any(Long.class), any(Long.class), anyString(), anyString(), anyString());
         }
 
         @Test
@@ -146,7 +176,8 @@ class AuthServiceImplTest {
             );
 
             verify(passwordEncoder, never()).matches(anyString(), anyString());
-            verify(jwtTokenProvider, never()).generateToken(any(Long.class), anyString(), anyString());
+            verify(jwtTokenProvider, never()).generateToken(
+                    any(Long.class), any(Long.class), anyString(), anyString(), anyString());
         }
 
         @Test
@@ -160,7 +191,8 @@ class AuthServiceImplTest {
                     () -> authService.login(new LoginRequest(PHONE, "wrong-password"))
             );
 
-            verify(jwtTokenProvider, never()).generateToken(any(Long.class), anyString(), anyString());
+            verify(jwtTokenProvider, never()).generateToken(
+                    any(Long.class), any(Long.class), anyString(), anyString(), anyString());
         }
 
         @Test
@@ -175,7 +207,8 @@ class AuthServiceImplTest {
             );
 
             verify(passwordEncoder, never()).matches(anyString(), anyString());
-            verify(jwtTokenProvider, never()).generateToken(any(Long.class), anyString(), anyString());
+            verify(jwtTokenProvider, never()).generateToken(
+                    any(Long.class), any(Long.class), anyString(), anyString(), anyString());
         }
 
         @Test
@@ -191,7 +224,8 @@ class AuthServiceImplTest {
 
             assertEquals(failure, thrown);
             verify(passwordEncoder, never()).matches(anyString(), anyString());
-            verify(jwtTokenProvider, never()).generateToken(any(Long.class), anyString(), anyString());
+            verify(jwtTokenProvider, never()).generateToken(
+                    any(Long.class), any(Long.class), anyString(), anyString(), anyString());
         }
 
         @Test
@@ -207,7 +241,8 @@ class AuthServiceImplTest {
             );
 
             assertEquals(failure, thrown);
-            verify(jwtTokenProvider, never()).generateToken(any(Long.class), anyString(), anyString());
+            verify(jwtTokenProvider, never()).generateToken(
+                    any(Long.class), any(Long.class), anyString(), anyString(), anyString());
         }
 
         @Test
@@ -216,7 +251,7 @@ class AuthServiceImplTest {
             IllegalStateException failure = new IllegalStateException("token provider unavailable");
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
             when(passwordEncoder.matches("password", OLD_PASSWORD_HASH)).thenReturn(true);
-            when(jwtTokenProvider.generateToken(42L, PHONE, "admin")).thenThrow(failure);
+            when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin")).thenThrow(failure);
 
             IllegalStateException thrown = assertThrows(
                     IllegalStateException.class,
@@ -240,11 +275,14 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Null authorization header — forwards header to provider")
-        void logout_nullAuthorizationHeader_forwardsHeaderToProvider() {
-            authService.logout(null);
+        @DisplayName("[Unhappy Path] Missing authorization header — rejects unauthenticated request")
+        void logout_missingAuthorizationHeader_rejectsRequest() {
+            assertAppException(
+                    ErrorCode.USER_NOT_AUTHENTICATED,
+                    () -> authService.logout(null)
+            );
 
-            verify(jwtTokenProvider).invalidateToken(null);
+            verify(jwtTokenProvider, never()).invalidateToken(anyString());
         }
 
         @Test
@@ -291,16 +329,27 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Account not found — throws user account not found")
-        void forgotPassword_accountNotFound_throwsUserAccountNotFound() {
+        @DisplayName("[Alternate Path] Account not found — returns the same recovery confirmation")
+        void forgotPassword_accountNotFound_returnsWithoutSending() {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
 
+            authService.forgotPassword(new ForgotPasswordRequest(PHONE));
+
+            verify(valueOperations, never()).set(anyString(), anyString(), any(Duration.class));
+            verify(passwordResetSmsSender, never()).send(anyString(), anyString(), anyLong());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] More than five requests in the window — returns rate-limit error")
+        void forgotPassword_rateLimitExceeded_throwsTooManyRequests() {
+            when(valueOperations.increment(anyString())).thenReturn(6L);
+
             assertAppException(
-                    ErrorCode.USER_ACCOUNT_NOT_FOUND,
+                    ErrorCode.PASSWORD_RESET_RATE_LIMIT_EXCEEDED,
                     () -> authService.forgotPassword(new ForgotPasswordRequest(PHONE))
             );
 
-            verify(redisTemplate, never()).opsForValue();
+            verify(userAccountRepository, never()).findByPerson_PhoneNumber(anyString());
             verify(passwordResetSmsSender, never()).send(anyString(), anyString(), anyLong());
         }
 
@@ -315,7 +364,7 @@ class AuthServiceImplTest {
                     () -> authService.forgotPassword(new ForgotPasswordRequest(PHONE))
             );
 
-            verify(redisTemplate, never()).opsForValue();
+            verify(valueOperations, never()).set(anyString(), anyString(), any(Duration.class));
             verify(passwordResetSmsSender, never()).send(anyString(), anyString(), anyLong());
         }
 
@@ -404,7 +453,7 @@ class AuthServiceImplTest {
             when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
 
             assertAppException(
-                    ErrorCode.USER_ACCOUNT_NOT_FOUND,
+                    ErrorCode.PASSWORD_RESET_TOKEN_INVALID,
                     () -> authService.resetPassword(new ResetPasswordRequest(
                             PHONE, "123456", "new-password", "new-password"))
             );
@@ -413,15 +462,15 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Missing code — throws invalid parameter value")
-        void resetPassword_missingCode_throwsInvalidParameterValue() {
+        @DisplayName("[Unhappy Path] Missing code — throws invalid or expired reset token")
+        void resetPassword_missingCode_throwsInvalidToken() {
             UserAccount account = account(true);
             stubResetPasswordAccount(account);
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(valueOperations.get(RESET_TOKEN_KEY)).thenReturn(null);
 
             assertAppException(
-                    ErrorCode.INVALID_PARAMETER_VALUE,
+                    ErrorCode.PASSWORD_RESET_TOKEN_INVALID,
                     () -> authService.resetPassword(new ResetPasswordRequest(
                             PHONE, "123456", "new-password", "new-password"))
             );
@@ -432,8 +481,8 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Invalid code — throws invalid parameter value")
-        void resetPassword_invalidCode_throwsInvalidParameterValue() {
+        @DisplayName("[Unhappy Path] Invalid code — throws invalid or expired reset token")
+        void resetPassword_invalidCode_throwsInvalidToken() {
             UserAccount account = account(true);
             stubResetPasswordAccount(account);
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
@@ -441,7 +490,7 @@ class AuthServiceImplTest {
             when(passwordEncoder.matches("654321", "encoded:123456")).thenReturn(false);
 
             assertAppException(
-                    ErrorCode.INVALID_PARAMETER_VALUE,
+                    ErrorCode.PASSWORD_RESET_TOKEN_INVALID,
                     () -> authService.resetPassword(new ResetPasswordRequest(
                             PHONE, "654321", "new-password", "new-password"))
             );
@@ -848,6 +897,7 @@ class AuthServiceImplTest {
                 .accountId(42L)
                 .person(person)
                 .role(role)
+                .username("test-user")
                 .active(active)
                 .passwordHash(OLD_PASSWORD_HASH)
                 .build();

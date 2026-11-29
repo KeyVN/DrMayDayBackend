@@ -6,9 +6,9 @@ import jakarta.validation.constraints.Pattern;
 
 public record ResetPasswordRequest(
         @NotBlank(message = "2001")
-        @Pattern(regexp = "^(0|\\+84)[0-9]{9}$", message = "2004")
-        @JsonProperty("phone")
-        String phone,
+        @Pattern(regexp = "^0[0-9]{9}$", message = "2004")
+        @JsonProperty("phone_number")
+        String phoneNumber,
 
         @NotBlank(message = "2001")
         @JsonProperty("reset_token")

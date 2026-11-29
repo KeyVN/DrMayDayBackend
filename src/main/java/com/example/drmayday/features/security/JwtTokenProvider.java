@@ -4,14 +4,21 @@ import io.jsonwebtoken.Claims;
 
 public interface JwtTokenProvider {
 
-    String generateToken(Long userId, String phone, String roleName);
+    String generateToken(Long userId, Long personId, String username, String phoneNumber, String roleName);
+
+    long getAccessTokenExpirationSeconds();
 
     void invalidateToken(String token);
 
     void invalidateUserTokens(Long userId);
 
+    default String generateToken(Long userId, String phone, String roleName) {
+        return generateToken(userId, userId, null, phone, roleName);
+    }
+
     default String generateToken(Integer userId, String phone, String roleName) {
-        return generateToken(userId != null ? userId.longValue() : null, phone, roleName);
+        Long resolvedUserId = userId != null ? userId.longValue() : null;
+        return generateToken(resolvedUserId, resolvedUserId, null, phone, roleName);
     }
 
     Claims parseAndValidateClaims(String token);

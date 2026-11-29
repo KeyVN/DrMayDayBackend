@@ -23,15 +23,11 @@ public enum ErrorCode {
     RESOURCE_NOT_FOUND("2006", "Không tìm thấy tài nguyên", HttpStatus.NOT_FOUND),
 
     // 21xx - Facility business errors (branches and clinics)
-    BRANCH_NOT_FOUND("2101", "Không tìm thấy chi nhánh", HttpStatus.NOT_FOUND),
-    BRANCH_HAS_DEPENDENCIES("2102", "Chi nhánh vẫn còn phòng khám hoặc nhân viên", HttpStatus.BAD_REQUEST),
-    ROOM_NOT_FOUND("2103", "Không tìm thấy phòng khám", HttpStatus.NOT_FOUND),
-    ROOM_NAME_ALREADY_EXISTS("2104", "Tên phòng khám đã tồn tại trong chi nhánh này", HttpStatus.CONFLICT),
-    ROOM_HAS_EXAM_SESSIONS("2105", "Phòng khám đang có phiên khám", HttpStatus.BAD_REQUEST),
-    BRANCH_INACTIVE("2106", "Chi nhánh không hoạt động", HttpStatus.BAD_REQUEST),
-    LAST_BRANCH_CANNOT_BE_DELETED("2107", "Không thể xóa chi nhánh cuối cùng", HttpStatus.BAD_REQUEST),
+    BRANCH_HAS_DEPENDENCIES("2102", "Chi nhánh vẫn còn phòng khám hoặc nhân viên", HttpStatus.CONFLICT),
+    CLINIC_NAME_ALREADY_EXISTS("2104", "Tên phòng khám đã tồn tại trong chi nhánh này", HttpStatus.CONFLICT),
+    CLINIC_HAS_EXAM_SESSIONS("2105", "Phòng khám đang có phiên khám", HttpStatus.CONFLICT),
 
-    // 3xxx - Authentication and authorization errors (Auth & RBAC)
+    // 3xxx - Account, profile, topology resource, and authorization errors
     TOKEN_INVALID("3001", "Token không hợp lệ", HttpStatus.UNAUTHORIZED),
     TOKEN_EXPIRED("3002", "Token đã hết hạn", HttpStatus.UNAUTHORIZED),
     USER_NOT_AUTHENTICATED("3003", "Người dùng chưa được xác thực", HttpStatus.UNAUTHORIZED),
@@ -47,7 +43,8 @@ public enum ErrorCode {
     PATIENT_HIS_CODE_ALREADY_EXISTS("3015", "Mã HIS bệnh nhân đã tồn tại", HttpStatus.CONFLICT),
     ROLE_NOT_FOUND("3016", "Không tìm thấy vai trò", HttpStatus.NOT_FOUND),
     PERMISSION_NOT_FOUND("3017", "Không tìm thấy quyền hạn", HttpStatus.NOT_FOUND),
-    EMPLOYEE_BRANCH_NOT_FOUND("3020", "Không tìm thấy chi nhánh nhân viên", HttpStatus.NOT_FOUND),
+    CLINIC_NOT_FOUND("3019", "Không tìm thấy phòng khám", HttpStatus.NOT_FOUND),
+    BRANCH_NOT_FOUND("3020", "Không tìm thấy chi nhánh", HttpStatus.NOT_FOUND),
     PASSWORD_RESET_TOKEN_INVALID("3021", "Mã khôi phục mật khẩu không hợp lệ hoặc đã hết hạn", HttpStatus.UNAUTHORIZED),
     PASSWORD_RESET_RATE_LIMIT_EXCEEDED("3022", "Quá nhiều yêu cầu khôi phục mật khẩu", HttpStatus.TOO_MANY_REQUESTS),
     ADMIN_ROLE_REQUIRED("3102", "Yêu cầu quyền quản trị viên", HttpStatus.FORBIDDEN),

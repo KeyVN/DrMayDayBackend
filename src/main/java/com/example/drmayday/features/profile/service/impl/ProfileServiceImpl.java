@@ -168,7 +168,7 @@ public class ProfileServiceImpl implements ProfileService {
 
         Employee employee = findEmployee(person.getPersonId());
         if (!branchRepository.existsById(request.getBranchId())) {
-            throw new AppException(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND);
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
         }
 
         employee.setBranchId(request.getBranchId());

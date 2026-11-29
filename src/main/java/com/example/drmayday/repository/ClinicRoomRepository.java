@@ -10,11 +10,7 @@ import java.util.Optional;
 
 public interface ClinicRoomRepository extends JpaRepository<ClinicRoom, Long> {
 
-    @Query("select r from ClinicRoom r join fetch r.branch order by r.clinicRoomId")
-    List<ClinicRoom> findAllWithBranch();
-
-    @Query("select r from ClinicRoom r join fetch r.branch where r.branchId = :branchId order by r.clinicRoomId")
-    List<ClinicRoom> findAllByBranchIdWithBranch(@Param("branchId") Long branchId);
+    List<ClinicRoom> findAllByBranchIdOrderByClinicRoomIdAsc(Long branchId);
 
     boolean existsByBranchId(Long branchId);
 
@@ -26,9 +22,6 @@ public interface ClinicRoomRepository extends JpaRepository<ClinicRoom, Long> {
     @Query(value = "select exists(select 1 from phienkham where ma_phong_kham = :roomId)", nativeQuery = true)
     boolean hasPhienKham(@Param("roomId") Long roomId);
 
-    // Implement FOR UPDATE manually: @Lock generates FOR NO KEY UPDATE, which does not conflict with FOR KEY SHARE
-    // from phienkham's foreign key. Otherwise, a new exam session could be inserted while the room is being moved.
-    // This must be the first room read in the transaction.
     @Query(value = "select * from phongkham where ma_phong_kham = :roomId for update", nativeQuery = true)
     Optional<ClinicRoom> findByIdForUpdate(@Param("roomId") Long roomId);
 }

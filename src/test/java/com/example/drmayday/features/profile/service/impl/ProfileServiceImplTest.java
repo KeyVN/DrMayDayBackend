@@ -542,7 +542,7 @@ class ProfileServiceImplTest {
             request.setPersonId(PERSON_ID);
             request.setBranchId(NEW_BRANCH_ID);
 
-            assertAppException(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND,
+            assertAppException(ErrorCode.BRANCH_NOT_FOUND,
                     () -> service.updateEmployeeProfile(ACCOUNT_ID, request));
 
             verify(employeeRepository, never()).save(any(Employee.class));

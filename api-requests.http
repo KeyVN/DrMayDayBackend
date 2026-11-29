@@ -387,6 +387,76 @@ Content-Type: application/json
   "role_id": 2
 }
 
+### ---------------------------------------------------------------------
+### TOPOLOGY - Branches and clinics
+### ---------------------------------------------------------------------
+
+### TOPOLOGY_CREATE_BRANCH - Create a branch (201 Created - Code 1001)
+# @name createBranch
+POST {{baseUrl}}/api/v1/branches
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "branch_name": "Cơ sở Cầu Giấy",
+  "address": "Số 2 Duy Tân, Hà Nội",
+  "phone_number": "0241234567",
+  "is_active": true
+}
+
+### TOPOLOGY_LIST_BRANCHES - Filter and paginate branches
+GET {{baseUrl}}/api/v1/branches?is_active=true&keyword=Cầu Giấy&page=1&page_size=20
+Authorization: Bearer {{adminToken}}
+
+### TOPOLOGY_GET_BRANCH - Get branch details
+GET {{baseUrl}}/api/v1/branches/{{createBranch.response.body.data.branch_id}}
+Authorization: Bearer {{adminToken}}
+
+### TOPOLOGY_UPDATE_BRANCH - Update branch fields
+PUT {{baseUrl}}/api/v1/branches/{{createBranch.response.body.data.branch_id}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "phone_number": null,
+  "is_active": false
+}
+
+### TOPOLOGY_CREATE_CLINIC - Create a clinic under a branch (201 Created - Code 1001)
+# @name createClinic
+POST {{baseUrl}}/api/v1/branches/{{createBranch.response.body.data.branch_id}}/clinics
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "clinic_name": "Phòng khám 101"
+}
+
+### TOPOLOGY_LIST_CLINICS - List clinics in a branch
+GET {{baseUrl}}/api/v1/branches/{{createBranch.response.body.data.branch_id}}/clinics
+Authorization: Bearer {{adminToken}}
+
+### TOPOLOGY_GET_CLINIC - Get clinic details
+GET {{baseUrl}}/api/v1/clinics/{{createClinic.response.body.data.clinic_id}}
+Authorization: Bearer {{adminToken}}
+
+### TOPOLOGY_UPDATE_CLINIC - Update clinic name
+PUT {{baseUrl}}/api/v1/clinics/{{createClinic.response.body.data.clinic_id}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "clinic_name": "Phòng khám 102"
+}
+
+### TOPOLOGY_DELETE_CLINIC - Delete clinic if no exam session references it
+DELETE {{baseUrl}}/api/v1/clinics/{{createClinic.response.body.data.clinic_id}}
+Authorization: Bearer {{adminToken}}
+
+### TOPOLOGY_DELETE_BRANCH - Delete branch if no employee or clinic references it
+DELETE {{baseUrl}}/api/v1/branches/{{createBranch.response.body.data.branch_id}}
+Authorization: Bearer {{adminToken}}
+
 
 ### =====================================================================
 ### PHẦN 4: PHÂN QUYỀN NGƯỜI DÙNG (11 API RBAC)

@@ -381,7 +381,7 @@ class AdminUserServiceImplTest {
             when(personRepository.findById(PERSON_ID)).thenReturn(Optional.of(person()));
             when(branchRepository.existsById(BRANCH_ID)).thenReturn(false);
 
-            assertError(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND,
+            assertError(ErrorCode.BRANCH_NOT_FOUND,
                     () -> service.createStaff(new CreateStaffRequest(PERSON_ID, BRANCH_ID)));
         }
 

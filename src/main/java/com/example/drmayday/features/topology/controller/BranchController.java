@@ -3,7 +3,8 @@ package com.example.drmayday.features.topology.controller;
 import com.example.drmayday.common.dto.BaseResponse;
 import com.example.drmayday.features.topology.dto.BranchResponse;
 import com.example.drmayday.features.topology.dto.CreateBranchRequest;
-import com.example.drmayday.features.topology.dto.EditBranchRequest;
+import com.example.drmayday.features.topology.dto.TopologyPageResponse;
+import com.example.drmayday.features.topology.dto.UpdateBranchRequest;
 import com.example.drmayday.features.topology.service.BranchService;
 
 import jakarta.validation.Valid;
@@ -12,12 +13,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-
 /**
  * Controller for branch management (Topology module).
- * Handles TOPOLOGY_SET_BRANCH, TOPOLOGY_GET_LIST_BRANCHES, TOPOLOGY_GET_BRANCH_DETAIL,
- * TOPOLOGY_EDIT_BRANCH, and TOPOLOGY_DELETE_BRANCH.
+ * Handles the five topology branch APIs.
  */
 @RestController
 @RequestMapping("/api/v1/branches")
@@ -30,7 +28,7 @@ public class BranchController {
     }
 
     /**
-     * TOPOLOGY_SET_BRANCH - Adds a new medical branch to the system.
+     * TOPOLOGY_CREATE_BRANCH - Adds a new branch to the system.
      *
      * @param req New branch data
      * @return The created branch
@@ -44,51 +42,58 @@ public class BranchController {
     }
 
     /**
-     * TOPOLOGY_GET_LIST_BRANCHES - Retrieves all medical branches.
+     * TOPOLOGY_LIST_BRANCHES - Retrieves filtered and paginated branches.
      *
-     * @return The list of branches
+     * @return The paginated list of branches
      */
     @GetMapping
-    public ResponseEntity<BaseResponse<List<BranchResponse>>> getListBranches() {
-        return ResponseEntity.ok(BaseResponse.success(branchService.getListBranches()));
+    public ResponseEntity<BaseResponse<TopologyPageResponse<BranchResponse>>> getListBranches(
+            @RequestParam(name = "is_active", required = false) Boolean active,
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestParam(name = "page", defaultValue = "1") int page,
+            @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
+        return ResponseEntity.ok(BaseResponse.success(
+                branchService.getListBranches(active, keyword, page, pageSize)));
     }
 
     /**
-     * TOPOLOGY_GET_BRANCH_DETAIL - Retrieves the details of a branch by ID.
+     * TOPOLOGY_GET_BRANCH - Retrieves the details of a branch by ID.
      *
-     * @param id Branch ID
+     * @param branchId Branch ID
      * @return Branch details
      */
-    @GetMapping("/{id}")
-    public ResponseEntity<BaseResponse<BranchResponse>> getBranchDetails(@PathVariable String id) {
-        return ResponseEntity.ok(BaseResponse.success(branchService.getBranchDetails(id)));
+    @GetMapping("/{branch_id}")
+    public ResponseEntity<BaseResponse<BranchResponse>> getBranch(
+            @PathVariable("branch_id") Long branchId) {
+        return ResponseEntity.ok(BaseResponse.success(branchService.getBranch(branchId)));
     }
 
     /**
-     * TOPOLOGY_EDIT_BRANCH - Updates the details of an existing branch.
+     * TOPOLOGY_UPDATE_BRANCH - Updates the details of an existing branch.
      *
-     * @param id ID of the branch to update
+     * @param branchId ID of the branch to update
      * @param req Updated branch data
      * @return The updated branch
      */
-    @PutMapping("/{id}")
+    @PutMapping("/{branch_id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<BaseResponse<BranchResponse>> editBranch(
-            @PathVariable String id,
-            @Valid @RequestBody EditBranchRequest req) {
-        return ResponseEntity.ok(BaseResponse.success(branchService.editBranch(id, req)));
+    public ResponseEntity<BaseResponse<BranchResponse>> updateBranch(
+            @PathVariable("branch_id") Long branchId,
+            @Valid @RequestBody UpdateBranchRequest req) {
+        return ResponseEntity.ok(BaseResponse.success(branchService.updateBranch(branchId, req)));
     }
 
     /**
-     * TOPOLOGY_DELETE_BRANCH - Deletes a branch if it has no dependent resources.
+     * TOPOLOGY_DELETE_BRANCH - Deletes a branch with no employee or clinic references.
      *
-     * @param id ID of the branch to delete
+     * @param branchId ID of the branch to delete
      * @return A success response with no data
      */
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/{branch_id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<BaseResponse<Void>> deleteBranch(@PathVariable String id) {
-        branchService.deleteBranch(id);
+    public ResponseEntity<BaseResponse<Void>> deleteBranch(
+            @PathVariable("branch_id") Long branchId) {
+        branchService.deleteBranch(branchId);
         return ResponseEntity.ok(BaseResponse.ok());
     }
 }

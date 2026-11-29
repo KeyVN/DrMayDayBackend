@@ -47,9 +47,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/auth/**", "/error", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/branches/**", "/api/v1/rooms/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/branches/**", "/api/v1/rooms/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/v1/branches/**", "/api/v1/rooms/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/branches/**", "/api/v1/clinics/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/branches/**", "/api/v1/clinics/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/branches/**", "/api/v1/clinics/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

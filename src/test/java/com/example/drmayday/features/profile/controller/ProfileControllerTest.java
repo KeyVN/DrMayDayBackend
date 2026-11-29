@@ -462,7 +462,7 @@ class ProfileControllerTest {
         @DisplayName("[Unhappy Path] Service rejects unknown branch — returns not found response")
         void updateEmployeeProfile_unknownBranch_returnsNotFound() throws Exception {
             when(profileService.updateEmployeeProfile(eq(ACCOUNT_ID), any(UpdateEmployeeProfileRequest.class)))
-                    .thenThrow(new AppException(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND));
+                    .thenThrow(new AppException(ErrorCode.BRANCH_NOT_FOUND));
 
             mockMvc.perform(put(BASE_URL + "/employee")
                             .with(user(testUser()))

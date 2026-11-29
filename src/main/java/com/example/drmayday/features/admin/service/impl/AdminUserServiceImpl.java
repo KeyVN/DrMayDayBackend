@@ -276,7 +276,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         Employee employee = employeeRepository.findById(personId)
                 .orElseThrow(() -> new AppException(ErrorCode.EMPLOYEE_PROFILE_NOT_FOUND));
         if (!branchRepository.existsById(request.branchId())) {
-            throw new AppException(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND);
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
         }
         employee.setBranchId(request.branchId());
         return UpdatedAdminStaffResponse.from(employeeRepository.saveAndFlush(employee));
@@ -424,7 +424,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         Person person = personRepository.findById(request.personId())
                 .orElseThrow(() -> new AppException(ErrorCode.PERSON_NOT_FOUND));
         if (!branchRepository.existsById(request.branchId())) {
-            throw new AppException(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND);
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
         }
         if (employeeRepository.existsById(person.getPersonId())) {
             throw new AppException(ErrorCode.PERSON_ALREADY_REGISTERED_AS_EMPLOYEE);

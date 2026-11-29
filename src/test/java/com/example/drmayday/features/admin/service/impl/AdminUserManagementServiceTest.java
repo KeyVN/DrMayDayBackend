@@ -126,7 +126,7 @@ class AdminUserManagementServiceTest {
         assertThatThrownBy(() -> service.updateStaff(11L, new UpdateAdminStaffRequest(9L)))
                 .isInstanceOfSatisfying(AppException.class,
                         exception -> assertThat(exception.getErrorCode())
-                                .isEqualTo(ErrorCode.EMPLOYEE_BRANCH_NOT_FOUND));
+                                .isEqualTo(ErrorCode.BRANCH_NOT_FOUND));
     }
 
     private static Person person() {

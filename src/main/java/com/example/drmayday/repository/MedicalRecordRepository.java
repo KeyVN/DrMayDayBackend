@@ -1,9 +1,11 @@
 package com.example.drmayday.repository;
 
 import com.example.drmayday.entity.MedicalRecord;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,6 +19,13 @@ public interface MedicalRecordRepository extends JpaRepository<MedicalRecord, Lo
     Optional<MedicalRecord> findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
             Long patientId, String medicalRecordType, Collection<String> statuses);
 
+    Optional<MedicalRecord> findFirstByPatientIdAndStatusNotInOrderByMedicalRecordIdDesc(
+            Long patientId, Collection<String> statuses);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM MedicalRecord m WHERE m.medicalRecordId = :recordId")
+    Optional<MedicalRecord> findByIdForUpdate(@Param("recordId") Long recordId);
+
     @Query("SELECT m FROM MedicalRecord m WHERE " +
            "(:patientId IS NULL OR m.patientId = :patientId) AND " +
            "(:type IS NULL OR m.medicalRecordType = :type) AND " +
@@ -26,4 +35,54 @@ public interface MedicalRecordRepository extends JpaRepository<MedicalRecord, Lo
                                      @Param("type") String type,
                                      @Param("status") String status,
                                      Pageable pageable);
+
+    @Query(value = """
+            SELECT m FROM MedicalRecord m
+            LEFT JOIN FETCH m.patient pt
+            LEFT JOIN FETCH pt.person p
+            LEFT JOIN FETCH m.formTemplate t
+            LEFT JOIN FETCH m.assignedDoctor doc
+            LEFT JOIN FETCH doc.person dp
+            WHERE m.patientId = :patientId
+              AND (:status IS NULL OR m.status = :status)
+            ORDER BY m.createdAt DESC, m.medicalRecordId DESC
+            """,
+            countQuery = """
+            SELECT COUNT(m) FROM MedicalRecord m
+            WHERE m.patientId = :patientId
+              AND (:status IS NULL OR m.status = :status)
+            """)
+    Page<MedicalRecord> findByPatientForSlide(@Param("patientId") Long patientId,
+                                              @Param("status") String status,
+                                              Pageable pageable);
+
+    @Query(value = """
+            SELECT m FROM MedicalRecord m
+            LEFT JOIN FETCH m.patient pt
+            LEFT JOIN FETCH pt.person p
+            LEFT JOIN FETCH m.formTemplate t
+            LEFT JOIN FETCH m.assignedDoctor doc
+            LEFT JOIN FETCH doc.person dp
+            WHERE (:status IS NULL OR m.status = :status)
+              AND (:assignedDoctorId IS NULL OR m.assignedDoctorId = :assignedDoctorId)
+              AND (:patientKeyword IS NULL
+                   OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :patientKeyword, '%'))
+                   OR (:resolvedPatientId IS NOT NULL AND m.patientId = :resolvedPatientId))
+            ORDER BY m.createdAt DESC, m.medicalRecordId DESC
+            """,
+            countQuery = """
+            SELECT COUNT(m) FROM MedicalRecord m
+            LEFT JOIN m.patient pt
+            LEFT JOIN pt.person p
+            WHERE (:status IS NULL OR m.status = :status)
+              AND (:assignedDoctorId IS NULL OR m.assignedDoctorId = :assignedDoctorId)
+              AND (:patientKeyword IS NULL
+                   OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :patientKeyword, '%'))
+                   OR (:resolvedPatientId IS NOT NULL AND m.patientId = :resolvedPatientId))
+            """)
+    Page<MedicalRecord> findQueueForSlide(@Param("status") String status,
+                                          @Param("assignedDoctorId") Long assignedDoctorId,
+                                          @Param("patientKeyword") String patientKeyword,
+                                          @Param("resolvedPatientId") Long resolvedPatientId,
+                                          Pageable pageable);
 }

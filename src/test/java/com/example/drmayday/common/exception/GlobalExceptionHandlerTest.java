@@ -1,20 +1,30 @@
 package com.example.drmayday.common.exception;
 
+import com.example.drmayday.features.security.SecurityConfig;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -35,6 +45,11 @@ class GlobalExceptionHandlerTest {
         @PostMapping("/echo")
         String echo(@RequestBody Body body) {
             return "ok";
+        }
+
+        @GetMapping("/forbidden")
+        String forbidden() {
+            throw new AccessDeniedException("Access Denied");
         }
     }
 
@@ -89,6 +104,34 @@ class GlobalExceptionHandlerTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2003"))
                     .andExpect(jsonPath("$.message").value("Thiếu hoặc không đọc được nội dung request body"));
+        }
+    }
+
+    @Nested
+    @DisplayName("handleAccessDeniedException")
+    class AccessDeniedHandling {
+
+        @Test
+        @DisplayName("[Unhappy Path] GlobalExceptionHandler trả HTTP 403 và code 1009 cho AccessDeniedException")
+        void accessDenied_returnsSlideForbidden1009() throws Exception {
+            mockMvc.perform(get("/forbidden"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1009"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] SecurityConfig customAccessDeniedHandler trả HTTP 403 và code 1009")
+        void securityConfigAccessDeniedHandler_returnsSlideForbidden1009() throws Exception {
+            SecurityConfig config = new SecurityConfig(null, new ObjectMapper());
+            AccessDeniedHandler handler = ReflectionTestUtils.invokeMethod(config, "customAccessDeniedHandler");
+            assertThat(handler).isNotNull();
+
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            handler.handle(request, response, new AccessDeniedException("Forbidden"));
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getContentAsString()).contains("\"code\":\"1009\"");
         }
     }
 }

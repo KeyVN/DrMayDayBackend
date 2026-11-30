@@ -31,8 +31,38 @@ public class MedicalRecord {
     @Column(name = "tien_su_gia_dinh") private String familyHistory;
     @Column(name = "tien_su_gia_dinh_ghi_ro") private String familyHistoryDescription;
     @Column(name = "da_dieu_tri_truoc_kham") private Boolean treatedBeforeVisit;
+    @Column(name = "template_id", length = 100) private String templateId;
+    @Column(name = "ma_bac_si_phu_trach") private Long assignedDoctorId;
+    @Column(name = "dan_do") private String instructions;
+    @Column(name = "thoi_diem_tao", nullable = false) private OffsetDateTime createdAt;
+    @Column(name = "thoi_diem_cap_nhat", nullable = false) private OffsetDateTime updatedAt;
+    @Column(name = "thoi_diem_hoan_tat") private OffsetDateTime completedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "ma_benh_nhan", referencedColumnName = "ma_benh_nhan", insertable = false, updatable = false)
     private Patient patient;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "template_id", referencedColumnName = "template_id", insertable = false, updatable = false)
+    private FormTemplate formTemplate;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ma_bac_si_phu_trach", referencedColumnName = "ma_nhan_vien", insertable = false, updatable = false)
+    private Employee assignedDoctor;
+
+    @PrePersist
+    void beforeInsert() {
+        OffsetDateTime now = OffsetDateTime.now();
+        if (createdAt == null) {
+            createdAt = now;
+        }
+        if (updatedAt == null || updatedAt.isBefore(createdAt)) {
+            updatedAt = createdAt;
+        }
+    }
+
+    @PreUpdate
+    void beforeUpdate() {
+        updatedAt = OffsetDateTime.now();
+    }
 }

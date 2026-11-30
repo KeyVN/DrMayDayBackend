@@ -3,6 +3,9 @@ package com.example.drmayday.features.uas7.controller;
 import com.example.drmayday.common.dto.BaseResponse;
 import com.example.drmayday.features.uas7.dto.CreateUas7CycleRequest;
 import com.example.drmayday.features.uas7.dto.CreateUas7ScoreRequest;
+import com.example.drmayday.features.uas7.dto.SlideSubmitUas7ScoreRequest;
+import com.example.drmayday.features.uas7.dto.SlideUas7EligibilityResponse;
+import com.example.drmayday.features.uas7.dto.SlideUas7HistoryEntryResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
@@ -87,5 +90,31 @@ public class Uas7Controller {
             @PathVariable("id") String id,
             @Valid @RequestBody UpdateUas7CycleStatusRequest req) {
         return ResponseEntity.ok(BaseResponse.ok(uas7Service.updateCycleStatus(id, req)));
+    }
+
+    @GetMapping("/uas7/eligibility")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<BaseResponse<SlideUas7EligibilityResponse>> checkSlideUas7Eligibility(
+            @RequestParam(name = "patient_id", required = false) String patientId) {
+        return ResponseEntity.ok(BaseResponse.ok(uas7Service.checkSlideEligibility(patientId)));
+    }
+
+    @PostMapping("/uas7/scores")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN')")
+    public ResponseEntity<BaseResponse<SlideUas7HistoryEntryResponse>> submitSlideUas7Score(
+            @Valid @RequestBody SlideSubmitUas7ScoreRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(BaseResponse.created(uas7Service.submitSlideScore(req)));
+    }
+
+    @GetMapping("/uas7/history")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<BaseResponse<List<SlideUas7HistoryEntryResponse>>> getSlideUas7History(
+            @RequestParam(name = "medical_record_id", required = false) String medicalRecordId,
+            @RequestParam(name = "patient_id", required = false) String patientId,
+            @RequestParam(name = "from_date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(name = "to_date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return ResponseEntity.ok(BaseResponse.ok(
+                uas7Service.getSlideHistory(medicalRecordId, patientId, fromDate, toDate)));
     }
 }

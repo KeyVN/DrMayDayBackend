@@ -3,12 +3,16 @@ package com.example.drmayday.features.uas7.service.impl;
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.SecurityUtils;
+import com.example.drmayday.common.security.UserPrincipal;
 import com.example.drmayday.entity.DailyUasLog;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.Uas7TrackingCycle;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.uas7.dto.CreateUas7CycleRequest;
 import com.example.drmayday.features.uas7.dto.CreateUas7ScoreRequest;
+import com.example.drmayday.features.uas7.dto.SlideSubmitUas7ScoreRequest;
+import com.example.drmayday.features.uas7.dto.SlideUas7EligibilityResponse;
+import com.example.drmayday.features.uas7.dto.SlideUas7HistoryEntryResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
@@ -39,6 +43,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class Uas7ServiceImpl implements Uas7Service {
 
+    private static final String RECORD_TYPE_ACUTE = "CAP";
     private static final String RECORD_TYPE_CHRONIC = "MAN";
     private static final Set<String> TERMINAL_RECORD_STATUSES = Set.of("completed", "cancelled");
     private static final String CYCLE_STATUS_ACTIVE = "DANG_THEO_DOI";
@@ -292,6 +297,334 @@ public class Uas7ServiceImpl implements Uas7Service {
         return toCycleResponse(saved, validDays, true);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public SlideUas7EligibilityResponse checkSlideEligibility(String patientIdParam) {
+        String normalizedPatientParam = trimToNull(patientIdParam);
+        Long targetPatientId = resolvePatientIdForEligibility(normalizedPatientParam);
+        if (targetPatientId == null) {
+            String reason = (normalizedPatientParam == null && isPrivilegedCaller())
+                    ? "Cần cung cấp patient_id để kiểm tra điều kiện UAS7."
+                    : (!isPatientCaller() && normalizedPatientParam == null)
+                            ? "Chỉ tài khoản bệnh nhân hoặc truy vấn theo patient_id mới kiểm tra được điều kiện UAS7."
+                            : "Không tìm thấy hồ sơ bệnh nhân.";
+            return SlideUas7EligibilityResponse.builder()
+                    .eligible(false)
+                    .medicalRecordId(null)
+                    .reason(reason)
+                    .build();
+        }
+
+        MedicalRecord activeChronic = medicalRecordRepository
+                .findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                        targetPatientId, RECORD_TYPE_CHRONIC, TERMINAL_RECORD_STATUSES)
+                .filter(record -> chronicUrticariaRecordRepository.existsById(record.getMedicalRecordId()))
+                .orElse(null);
+
+        if (activeChronic != null) {
+            return SlideUas7EligibilityResponse.builder()
+                    .eligible(true)
+                    .medicalRecordId(String.valueOf(activeChronic.getMedicalRecordId()))
+                    .reason(null)
+                    .build();
+        }
+
+        boolean hasActiveAcute = medicalRecordRepository
+                .findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                        targetPatientId, RECORD_TYPE_ACUTE, TERMINAL_RECORD_STATUSES)
+                .isPresent();
+
+        String reason = hasActiveAcute
+                ? "Thang điểm UAS7 chỉ áp dụng cho hồ sơ mề đay mạn tính đang hoạt động."
+                : "Bạn chưa có hồ sơ mề đay mạn tính đang hoạt động.";
+
+        return SlideUas7EligibilityResponse.builder()
+                .eligible(false)
+                .medicalRecordId(null)
+                .reason(reason)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public SlideUas7HistoryEntryResponse submitSlideScore(SlideSubmitUas7ScoreRequest request) {
+        if (request == null || trimToNull(request.getMedicalRecordId()) == null
+                || request.getScoreDate() == null
+                || request.getHss7() == null
+                || request.getIss7() == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        }
+
+        int hss = request.getHss7();
+        int iss = request.getIss7();
+        if (hss < 0 || hss > 3 || iss < 0 || iss > 3) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Điểm HSS7 và ISS7 phải nằm trong khoảng từ 0 đến 3");
+        }
+
+        LocalDate scoreDate = request.getScoreDate();
+        if (scoreDate.isAfter(LocalDate.now())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Ngày chấm điểm không được lớn hơn ngày hiện tại");
+        }
+
+        Long recordId = parsePositiveId(request.getMedicalRecordId(), "medical_record_id");
+        Long patientId = resolveCurrentPatientId();
+
+        MedicalRecord record = medicalRecordRepository.findById(recordId)
+                .orElseThrow(() -> new AppException(ErrorCode.SLIDE_NOT_FOUND,
+                        "Không tìm thấy hồ sơ bệnh án: " + recordId));
+
+        if (!patientId.equals(record.getPatientId())) {
+            throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                    "Không có quyền chấm điểm UAS7 cho hồ sơ của bệnh nhân khác");
+        }
+        if (!RECORD_TYPE_CHRONIC.equals(record.getMedicalRecordType())
+                || !chronicUrticariaRecordRepository.existsById(record.getMedicalRecordId())) {
+            throw new AppException(ErrorCode.SLIDE_NOT_FOUND,
+                    "Hồ sơ bệnh án không phải loại mề đay mạn tính hợp lệ");
+        }
+        if (isTerminalRecordStatus(record.getStatus())) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Hồ sơ bệnh án đã đóng, không thể chấm điểm UAS7 mới");
+        }
+
+        if (dailyUasLogRepository.existsByPatientIdAndScoreDate(patientId, scoreDate)) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Bạn đã chấm điểm UAS7 cho ngày này rồi. Mỗi ngày chỉ được gửi một lần.");
+        }
+
+        Uas7TrackingCycle activeCycle = cycleRepository
+                .findFirstByPatientIdAndCycleStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDesc(
+                        patientId, CYCLE_STATUS_ACTIVE, scoreDate, scoreDate)
+                .orElse(null);
+
+        Long cycleId = null;
+        Short cycleDay = null;
+        if (activeCycle != null) {
+            long dayOffset = ChronoUnit.DAYS.between(activeCycle.getStartDate(), scoreDate) + 1;
+            if (dayOffset >= 1 && dayOffset <= 7) {
+                cycleId = activeCycle.getTrackingCycleId();
+                cycleDay = (short) dayOffset;
+            }
+        }
+
+        OffsetDateTime now = OffsetDateTime.now();
+        DailyUasLog logEntry = DailyUasLog.builder()
+                .trackingCycleId(cycleId)
+                .chronicMedicalRecordId(record.getMedicalRecordId())
+                .patientId(patientId)
+                .scoreDate(scoreDate)
+                .cycleDay(cycleDay)
+                .whealScoreHss((short) hss)
+                .itchScoreIss((short) iss)
+                .dayStatus(DAY_STATUS_VALID)
+                .note(trimToNull(request.getNote()))
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+
+        try {
+            DailyUasLog saved = dailyUasLogRepository.saveAndFlush(logEntry);
+            return toSlideHistoryEntryResponse(saved);
+        } catch (DataIntegrityViolationException ex) {
+            if (isDuplicateScoreConstraintViolation(ex)) {
+                throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                        "Bạn đã chấm điểm UAS7 cho ngày này rồi. Mỗi ngày chỉ được gửi một lần.");
+            }
+            throw ex;
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SlideUas7HistoryEntryResponse> getSlideHistory(String medicalRecordIdStr,
+                                                               String patientIdStr,
+                                                               LocalDate fromDate,
+                                                               LocalDate toDate) {
+        if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "from_date phải nhỏ hơn hoặc bằng to_date");
+        }
+
+        String normalizedRecordId = trimToNull(medicalRecordIdStr);
+        String normalizedPatientId = trimToNull(patientIdStr);
+        Long recordId = normalizedRecordId != null ? parsePositiveId(normalizedRecordId, "medical_record_id") : null;
+        boolean privileged = isPrivilegedCaller();
+        Long requestedPatientId = resolveRequestedPatientIdForHistory(normalizedPatientId, privileged);
+
+        Long targetPatientId = requestedPatientId;
+        if (recordId != null) {
+            MedicalRecord record = medicalRecordRepository.findById(recordId)
+                    .orElseThrow(() -> new AppException(ErrorCode.SLIDE_NOT_FOUND,
+                            "Không tìm thấy hồ sơ bệnh án: " + recordId));
+            if (!privileged && !resolveCurrentPatientId().equals(record.getPatientId())) {
+                throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                        "Không có quyền xem lịch sử UAS7 của hồ sơ khác");
+            }
+            if (targetPatientId != null && !targetPatientId.equals(record.getPatientId())) {
+                return List.of();
+            }
+            targetPatientId = record.getPatientId();
+        } else if (targetPatientId == null) {
+            targetPatientId = resolveDefaultHistoryPatientId(privileged);
+        }
+
+        return dailyUasLogRepository.findSlideHistoryFiltered(targetPatientId, recordId, fromDate, toDate)
+                .stream()
+                .map(this::toSlideHistoryEntryResponse)
+                .toList();
+    }
+
+    private Long resolveRequestedPatientIdForHistory(String normalizedPatientId, boolean privileged) {
+        if (normalizedPatientId == null) {
+            return null;
+        }
+        Long parsedCandidate = parsePositiveId(normalizedPatientId, "patient_id");
+        Long resolvedPatientId = tryResolveSlidePatientId(normalizedPatientId);
+        if (!privileged) {
+            if (!isPatientCaller()) {
+                throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                        "Không có quyền xem lịch sử UAS7 của bệnh nhân khác");
+            }
+            Long currentPatientId = resolveCurrentPatientId();
+            Long effectiveId = resolvedPatientId != null ? resolvedPatientId : parsedCandidate;
+            if (!currentPatientId.equals(effectiveId)) {
+                throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                        "Không có quyền xem lịch sử UAS7 của bệnh nhân khác");
+            }
+            return currentPatientId;
+        }
+        if (resolvedPatientId == null) {
+            throw new AppException(ErrorCode.SLIDE_NOT_FOUND,
+                    "Không tìm thấy bệnh nhân: " + normalizedPatientId);
+        }
+        return resolvedPatientId;
+    }
+
+    private Long resolveDefaultHistoryPatientId(boolean privileged) {
+        if (isPatientCaller()) {
+            return resolveCurrentPatientId();
+        }
+        if (!privileged) {
+            throw new AppException(ErrorCode.SLIDE_FORBIDDEN, "Không có quyền xem lịch sử UAS7");
+        }
+        throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                "Cần cung cấp patient_id hoặc medical_record_id để tra cứu lịch sử UAS7");
+    }
+
+    private Long resolvePatientIdForEligibility(String normalizedPatientParam) {
+        if (isPrivilegedCaller()) {
+            if (normalizedPatientParam == null) {
+                return isPatientCaller() ? resolveCurrentPatientId() : null;
+            }
+            return tryResolveSlidePatientId(normalizedPatientParam);
+        }
+
+        if (!isPatientCaller()) {
+            if (normalizedPatientParam != null) {
+                throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                        "Không có quyền kiểm tra điều kiện UAS7 của bệnh nhân khác");
+            }
+            return null;
+        }
+
+        Long currentPatientId = resolveCurrentPatientId();
+        if (normalizedPatientParam != null) {
+            Long parsedCandidate = parsePositiveId(normalizedPatientParam, "patient_id");
+            Long resolved = tryResolveSlidePatientId(normalizedPatientParam);
+            Long effectiveId = resolved != null ? resolved : parsedCandidate;
+            if (!currentPatientId.equals(effectiveId)) {
+                throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                        "Không có quyền kiểm tra điều kiện UAS7 của bệnh nhân khác");
+            }
+        }
+        return currentPatientId;
+    }
+
+    private Long tryResolveSlidePatientId(String rawPatientId) {
+        Long candidateId = parsePositiveIdOrNull(rawPatientId);
+        if (candidateId == null) {
+            return null;
+        }
+        if (patientRepository.existsById(candidateId)) {
+            return candidateId;
+        }
+        UserAccount account = userAccountRepository.findById(candidateId).orElse(null);
+        if (account != null && account.getPerson() != null
+                && patientRepository.existsById(account.getPerson().getPersonId())) {
+            return account.getPerson().getPersonId();
+        }
+        return null;
+    }
+
+    private Long parsePositiveIdOrNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            long parsed = Long.parseLong(value.trim());
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private boolean isPrivilegedCaller() {
+        return SecurityUtils.hasRole("ADMIN")
+                || SecurityUtils.hasRole("QUAN_TRI")
+                || SecurityUtils.hasRole("DOCTOR")
+                || SecurityUtils.hasRole("BAC_SI")
+                || SecurityUtils.hasRole("NURSE")
+                || SecurityUtils.hasRole("DIEU_DUONG");
+    }
+
+    private boolean isPatientCaller() {
+        return SecurityUtils.hasRole("PATIENT") || SecurityUtils.hasRole("BENH_NHAN");
+    }
+
+    private boolean isTerminalRecordStatus(String status) {
+        return status != null && TERMINAL_RECORD_STATUSES.contains(status.toLowerCase(Locale.ROOT));
+    }
+
+    private Long parsePositiveId(String rawId, String paramName) {
+        Long parsed = parsePositiveIdOrNull(rawId);
+        if (parsed == null) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, paramName + " không hợp lệ: " + rawId);
+        }
+        return parsed;
+    }
+
+    private boolean isDuplicateScoreConstraintViolation(DataIntegrityViolationException ex) {
+        return hasConstraint(ex, "uq_nhatkyuas_benhnhan_ngay")
+                || hasConstraint(ex, "duplicate key")
+                || hasConstraint(ex, "unique constraint")
+                || hasConstraint(ex, "violates unique");
+    }
+
+    private SlideUas7HistoryEntryResponse toSlideHistoryEntryResponse(DailyUasLog logEntry) {
+        int hss = logEntry.getWhealScoreHss() != null ? logEntry.getWhealScoreHss().intValue() : 0;
+        int iss = logEntry.getItchScoreIss() != null ? logEntry.getItchScoreIss().intValue() : 0;
+        int dailyTotal = logEntry.getDailyUasScore() != null
+                ? logEntry.getDailyUasScore().intValue()
+                : (hss + iss);
+        OffsetDateTime createdAt = logEntry.getCreatedAt() != null
+                ? logEntry.getCreatedAt()
+                : logEntry.getUpdatedAt();
+
+        return SlideUas7HistoryEntryResponse.builder()
+                .id(logEntry.getDailyUasLogId() != null ? String.valueOf(logEntry.getDailyUasLogId()) : null)
+                .medicalRecordId(logEntry.getChronicMedicalRecordId() != null
+                        ? String.valueOf(logEntry.getChronicMedicalRecordId())
+                        : null)
+                .scoreDate(logEntry.getScoreDate())
+                .hss7(hss)
+                .iss7(iss)
+                .dailyTotal(dailyTotal)
+                .note(logEntry.getNote())
+                .createdAt(createdAt)
+                .build();
+    }
+
     private Uas7TrackingCycle createAutomaticCycle(Long patientId, LocalDate startDate) {
         LocalDate endDate = startDate.plusDays(6);
         if (cycleRepository.existsOverlappingActive(patientId, startDate, endDate)) {
@@ -309,7 +642,11 @@ public class Uas7ServiceImpl implements Uas7Service {
     }
 
     private Long resolveCurrentPatientId() {
-        Long currentUserId = SecurityUtils.getCurrentUserId();
+        UserPrincipal principal = SecurityUtils.getCurrentUser();
+        if (principal.getPersonId() != null) {
+            return principal.getPersonId();
+        }
+        Long currentUserId = principal.getUserId();
         UserAccount account = userAccountRepository.findById(currentUserId).orElse(null);
         if (account == null || account.getPerson() == null) {
             return currentUserId;

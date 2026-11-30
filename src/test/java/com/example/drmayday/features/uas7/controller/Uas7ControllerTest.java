@@ -5,6 +5,9 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.features.uas7.dto.CreateUas7CycleRequest;
 import com.example.drmayday.features.uas7.dto.CreateUas7ScoreRequest;
+import com.example.drmayday.features.uas7.dto.SlideSubmitUas7ScoreRequest;
+import com.example.drmayday.features.uas7.dto.SlideUas7EligibilityResponse;
+import com.example.drmayday.features.uas7.dto.SlideUas7HistoryEntryResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
@@ -20,13 +23,19 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -311,6 +320,310 @@ class Uas7ControllerTest {
                             .content("{\"trang_thai_chu_ky\":\"DANG_THEO_DOI\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("5007"));
+        }
+    }
+
+    @Nested
+    @DisplayName("SLIDE_UAS701_GET_ELIGIBILITY")
+    class SlideEligibilityTests {
+
+        @Test
+        @DisplayName("[Happy Path] Returns 200 with eligible=true and medical_record_id")
+        void checkSlideEligibility_eligible_returns200() throws Exception {
+            when(uas7Service.checkSlideEligibility(null)).thenReturn(SlideUas7EligibilityResponse.builder()
+                    .eligible(true)
+                    .medicalRecordId("2")
+                    .reason(null)
+                    .build());
+
+            mockMvc.perform(get("/api/v1/uas7/eligibility"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.eligible").value(true))
+                    .andExpect(jsonPath("$.data.medical_record_id").value("2"))
+                    .andExpect(jsonPath("$.data.reason").value(nullValue()));
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Returns 200 with eligible=false when patient has no active MAN record")
+        void checkSlideEligibility_ineligible_returns200() throws Exception {
+            when(uas7Service.checkSlideEligibility(null)).thenReturn(SlideUas7EligibilityResponse.builder()
+                    .eligible(false)
+                    .medicalRecordId(null)
+                    .reason("Bạn chưa có hồ sơ mề đay mạn tính đang hoạt động.")
+                    .build());
+
+            mockMvc.perform(get("/api/v1/uas7/eligibility"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.eligible").value(false))
+                    .andExpect(jsonPath("$.data.medical_record_id").value(nullValue()))
+                    .andExpect(jsonPath("$.data.reason").value("Bạn chưa có hồ sơ mề đay mạn tính đang hoạt động."));
+        }
+
+        @Test
+        @DisplayName("[Contract] Passes optional patient_id param and allows isAuthenticated")
+        void checkSlideEligibility_withPatientId_passesParamAndSecuresWithIsAuthenticated() throws Exception {
+            when(uas7Service.checkSlideEligibility("15")).thenReturn(SlideUas7EligibilityResponse.builder()
+                    .eligible(false)
+                    .medicalRecordId(null)
+                    .reason("Không tìm thấy hồ sơ mề đay mạn tính đang hoạt động.")
+                    .build());
+
+            mockMvc.perform(get("/api/v1/uas7/eligibility").param("patient_id", "15"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.eligible").value(false));
+
+            PreAuthorize preAuthorize = Uas7Controller.class
+                    .getMethod("checkSlideUas7Eligibility", String.class)
+                    .getAnnotation(PreAuthorize.class);
+            assertThat(preAuthorize).isNotNull();
+            assertThat(preAuthorize.value()).isEqualTo("isAuthenticated()");
+        }
+    }
+
+    @Nested
+    @DisplayName("SLIDE_UAS702_POST_SCORE")
+    class SlideSubmitScoreTests {
+
+        @Test
+        @DisplayName("[Happy Path] Submits Mobile payload, returns 201 (1001) and passes strict Jackson 3 FAIL_ON_UNKNOWN_PROPERTIES")
+        void submitSlideScore_mobilePayload_returns201AndPassesStrictJackson3() throws Exception {
+            OffsetDateTime createdAt = OffsetDateTime.parse("2026-12-01T04:00:00Z");
+            when(uas7Service.submitSlideScore(any(SlideSubmitUas7ScoreRequest.class))).thenReturn(
+                    SlideUas7HistoryEntryResponse.builder()
+                            .id("15")
+                            .medicalRecordId("2")
+                            .scoreDate(LocalDate.of(2026, 12, 1))
+                            .hss7(2)
+                            .iss7(1)
+                            .dailyTotal(3)
+                            .note("Ngứa nhẹ buổi tối")
+                            .createdAt(createdAt)
+                            .build());
+
+            JsonMapper strictMapper = JsonMapper.builder()
+                    .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .build();
+            MockMvc strictMockMvc = MockMvcBuilders.standaloneSetup(uas7Controller)
+                    .setControllerAdvice(new GlobalExceptionHandler())
+                    .setMessageConverters(new JacksonJsonHttpMessageConverter(strictMapper))
+                    .build();
+
+            strictMockMvc.perform(post("/api/v1/uas7/scores")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "medical_record_id": "2",
+                                      "score_date": "2026-12-01",
+                                      "hss7": 2,
+                                      "iss7": 1,
+                                      "note": "Ngứa nhẹ buổi tối"
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.data.id").value("15"))
+                    .andExpect(jsonPath("$.data.medical_record_id").value("2"))
+                    .andExpect(jsonPath("$.data.score_date").value("2026-12-01"))
+                    .andExpect(jsonPath("$.data.hss7").value(2))
+                    .andExpect(jsonPath("$.data.iss7").value(1))
+                    .andExpect(jsonPath("$.data.daily_total").value(3))
+                    .andExpect(jsonPath("$.data.note").value("Ngứa nhẹ buổi tối"))
+                    .andExpect(jsonPath("$.data.created_at").value("2026-12-01T04:00:00Z"));
+
+            // Mobile normalizedPayload also sends note: null
+            strictMockMvc.perform(post("/api/v1/uas7/scores")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "medical_record_id": "2",
+                                      "score_date": "2026-12-01",
+                                      "hss7": 2,
+                                      "iss7": 1,
+                                      "note": null
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"));
+
+            // Unknown property rejected under FAIL_ON_UNKNOWN_PROPERTIES
+            strictMockMvc.perform(post("/api/v1/uas7/scores")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "medical_record_id": "2",
+                                      "score_date": "2026-12-01",
+                                      "hss7": 2,
+                                      "iss7": 1,
+                                      "unexpected_field": true
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"));
+
+            PreAuthorize preAuthorize = Uas7Controller.class
+                    .getMethod("submitSlideUas7Score", SlideSubmitUas7ScoreRequest.class)
+                    .getAnnotation(PreAuthorize.class);
+            assertThat(preAuthorize).isNotNull();
+            assertThat(preAuthorize.value()).isEqualTo("hasAnyRole('PATIENT','BENH_NHAN')");
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Validation errors, duplicate 1010, forbidden 1009, not-found 9994")
+        void submitSlideScore_errorResponses_returnExpectedCodes() throws Exception {
+            mockMvc.perform(post("/api/v1/uas7/scores")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "medical_record_id": "",
+                                      "score_date": "2026-12-01",
+                                      "hss7": 2,
+                                      "iss7": 1
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2001"));
+
+            mockMvc.perform(post("/api/v1/uas7/scores")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "medical_record_id": "2",
+                                      "score_date": "2026-12-01",
+                                      "hss7": 4,
+                                      "iss7": 1
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"));
+
+            when(uas7Service.submitSlideScore(any(SlideSubmitUas7ScoreRequest.class)))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_CONFLICT));
+            mockMvc.perform(post("/api/v1/uas7/scores")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "medical_record_id": "2",
+                                      "score_date": "2026-12-01",
+                                      "hss7": 2,
+                                      "iss7": 1
+                                    }
+                                    """))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("1010"));
+
+            when(uas7Service.submitSlideScore(any(SlideSubmitUas7ScoreRequest.class)))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_FORBIDDEN));
+            mockMvc.perform(post("/api/v1/uas7/scores")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "medical_record_id": "2",
+                                      "score_date": "2026-12-01",
+                                      "hss7": 2,
+                                      "iss7": 1
+                                    }
+                                    """))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1009"));
+
+            when(uas7Service.submitSlideScore(any(SlideSubmitUas7ScoreRequest.class)))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_NOT_FOUND));
+            mockMvc.perform(post("/api/v1/uas7/scores")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "medical_record_id": "999",
+                                      "score_date": "2026-12-01",
+                                      "hss7": 2,
+                                      "iss7": 1
+                                    }
+                                    """))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("9994"));
+        }
+    }
+
+    @Nested
+    @DisplayName("SLIDE_UAS704_GET_HISTORY")
+    class SlideHistoryTests {
+
+        @Test
+        @DisplayName("[Happy Path] Returns ASC entries and omits medical_record_id/created_at when null for Zod")
+        void getSlideHistory_returnsEntriesAndOmitsNullMedicalRecordId() throws Exception {
+            LocalDate from = LocalDate.of(2026, 11, 25);
+            LocalDate to = LocalDate.of(2026, 12, 1);
+            OffsetDateTime createdAt = OffsetDateTime.parse("2026-12-01T04:00:00Z");
+
+            when(uas7Service.getSlideHistory("2", "10", from, to)).thenReturn(List.of(
+                    SlideUas7HistoryEntryResponse.builder()
+                            .id("14")
+                            .medicalRecordId(null)
+                            .scoreDate(LocalDate.of(2026, 11, 30))
+                            .hss7(1)
+                            .iss7(1)
+                            .dailyTotal(2)
+                            .note(null)
+                            .createdAt(null)
+                            .build(),
+                    SlideUas7HistoryEntryResponse.builder()
+                            .id("15")
+                            .medicalRecordId("2")
+                            .scoreDate(LocalDate.of(2026, 12, 1))
+                            .hss7(2)
+                            .iss7(1)
+                            .dailyTotal(3)
+                            .note("Ngứa nhẹ")
+                            .createdAt(createdAt)
+                            .build()
+            ));
+
+            mockMvc.perform(get("/api/v1/uas7/history")
+                            .param("medical_record_id", "2")
+                            .param("patient_id", "10")
+                            .param("from_date", "2026-11-25")
+                            .param("to_date", "2026-12-01"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.length()").value(2))
+                    .andExpect(jsonPath("$.data[0].id").value("14"))
+                    .andExpect(jsonPath("$.data[0].medical_record_id").doesNotExist())
+                    .andExpect(jsonPath("$.data[0].created_at").doesNotExist())
+                    .andExpect(jsonPath("$.data[0].note").value(nullValue()))
+                    .andExpect(jsonPath("$.data[1].id").value("15"))
+                    .andExpect(jsonPath("$.data[1].medical_record_id").value("2"))
+                    .andExpect(jsonPath("$.data[1].score_date").value("2026-12-01"))
+                    .andExpect(jsonPath("$.data[1].daily_total").value(3))
+                    .andExpect(jsonPath("$.data[1].note").value("Ngứa nhẹ"))
+                    .andExpect(jsonPath("$.data[1].created_at").value("2026-12-01T04:00:00Z"));
+
+            PreAuthorize preAuthorize = Uas7Controller.class
+                    .getMethod("getSlideUas7History", String.class, String.class, LocalDate.class, LocalDate.class)
+                    .getAnnotation(PreAuthorize.class);
+            assertThat(preAuthorize).isNotNull();
+            assertThat(preAuthorize.value()).isEqualTo("isAuthenticated()");
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Invalid date returns 2002; forbidden 1009; not found 9994")
+        void getSlideHistory_errorResponses_returnExpectedCodes() throws Exception {
+            mockMvc.perform(get("/api/v1/uas7/history")
+                            .param("from_date", "20-11-2026"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2002"));
+
+            when(uas7Service.getSlideHistory(null, "99", null, null))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_FORBIDDEN));
+            mockMvc.perform(get("/api/v1/uas7/history").param("patient_id", "99"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1009"));
+
+            when(uas7Service.getSlideHistory("999", null, null, null))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_NOT_FOUND));
+            mockMvc.perform(get("/api/v1/uas7/history").param("medical_record_id", "999"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("9994"));
         }
     }
 }

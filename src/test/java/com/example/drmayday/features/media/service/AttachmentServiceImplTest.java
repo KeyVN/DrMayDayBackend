@@ -8,6 +8,7 @@ import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.media.dto.AttachmentResponse;
+import com.example.drmayday.features.media.dto.ImageAttachmentResponse;
 import com.example.drmayday.features.media.service.impl.AttachmentServiceImpl;
 import com.example.drmayday.repository.AttachmentRepository;
 import com.example.drmayday.repository.LesionPhotoRepository;
@@ -23,7 +24,10 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -375,6 +379,267 @@ class AttachmentServiceImplTest {
             assertEquals(ErrorCode.ATTACHMENT_IN_USE, assertThrows(AppException.class, () ->
                     attachmentService.deleteAttachment("100")).getErrorCode());
             verify(storageService, never()).delete(any());
+        }
+    }
+
+    // ==========================================
+    // SLIDE 8: image-attachments compat
+    // ==========================================
+
+    @Nested
+    @DisplayName("SLIDE8_IMAGE_ATTACHMENT_UPLOAD")
+    class Api_IMAGE_ATTACHMENT_UPLOAD_Tests {
+
+        @Test
+        @DisplayName("[Happy Path] Uploads image without medical_record_id and maps ImageAttachmentResponse")
+        void createImageAttachment_withoutMedicalRecordId_returnsCreated() {
+            mockUserAccount(PATIENT_ID, PATIENT_ID);
+            byte[] content2Mb = new byte[2 * 1024 * 1024];
+            MockMultipartFile file = new MockMultipartFile("file", "lesion.jpg", "image/jpeg", content2Mb);
+
+            when(storageService.store(file)).thenReturn(new StorageService.StoredFile(
+                    "lesion.jpg", "attachments/uuid.jpg",
+                    "http://localhost:9000/drmayday/attachments/uuid.jpg",
+                    "jpg", "IMAGE", content2Mb.length
+            ));
+            when(storageService.resolvePublicUrl(105L, "http://localhost:9000/drmayday/attachments/uuid.jpg", "attachments/uuid.jpg"))
+                    .thenReturn("http://localhost:8080/api/v1/image-attachments/105/content");
+            when(attachmentRepository.saveAndFlush(any(Attachment.class))).thenAnswer(inv -> {
+                Attachment a = inv.getArgument(0);
+                assertNull(a.getMedicalRecordId());
+                assertEquals(PATIENT_ID, a.getAccountId());
+                assertEquals("lesion", a.getPurposeCategory());
+                assertEquals("Ảnh ban đầu", a.getFileDescription());
+                a.setAttachmentId(105L);
+                return a;
+            });
+
+            ImageAttachmentResponse response = attachmentService.createImageAttachment(
+                    file, null, "q-1", null, "lesion", "Ảnh ban đầu");
+
+            assertEquals("105", response.getId());
+            assertEquals("105", response.getAttachmentId());
+            assertEquals("http://localhost:8080/api/v1/image-attachments/105/content", response.getFileUrl());
+            assertEquals("IMAGE", response.getMediaType());
+            assertEquals("lesion", response.getCategory());
+            assertEquals("Ảnh ban đầu", response.getDescription());
+            assertEquals(content2Mb.length, response.getSizeBytes());
+            assertEquals("image/jpeg", response.getMimeType());
+            assertNotNull(response.getCreatedAt());
+            verifyNoInteractions(medicalRecordRepository);
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Uploads image with medical_record_id and accepts 10MB boundary and HEIC/WEBP")
+        void createImageAttachment_withRecordAnd10MbBoundary_returnsCreated() {
+            mockUserAccount(PATIENT_ID, PATIENT_ID);
+            byte[] exact10Mb = new byte[10 * 1024 * 1024];
+            MockMultipartFile webpFile = new MockMultipartFile("file", "boundary.webp", "image/webp", exact10Mb);
+            MedicalRecord record = MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build();
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record));
+
+            when(storageService.store(webpFile)).thenReturn(new StorageService.StoredFile(
+                    "boundary.webp", "attachments/b.webp", "http://localhost:8080/api/v1/image-attachments/106/content",
+                    "webp", "IMAGE", exact10Mb.length
+            ));
+            when(storageService.resolvePublicUrl(106L, "http://localhost:8080/api/v1/image-attachments/106/content", "attachments/b.webp"))
+                    .thenReturn("http://localhost:8080/api/v1/image-attachments/106/content");
+            when(attachmentRepository.saveAndFlush(any(Attachment.class))).thenAnswer(inv -> {
+                Attachment a = inv.getArgument(0);
+                assertEquals(RECORD_ID, a.getMedicalRecordId());
+                assertNull(a.getPurposeCategory());
+                a.setAttachmentId(106L);
+                return a;
+            });
+
+            ImageAttachmentResponse res = attachmentService.createImageAttachment(
+                    webpFile, "10", null, "image", "  ", null);
+            assertEquals("106", res.getId());
+            assertEquals("image", res.getMediaType());
+            assertEquals("image/webp", res.getMimeType());
+            assertNull(res.getCategory());
+
+            MockMultipartFile heicOctet = new MockMultipartFile("file", "ios_photo.heic", "application/octet-stream", new byte[]{1, 2});
+            when(storageService.store(heicOctet)).thenReturn(new StorageService.StoredFile(
+                    "ios_photo.heic", "attachments/h.heic", "/api/v1/image-attachments/107/content",
+                    "heic", "IMAGE", 2L
+            ));
+            when(attachmentRepository.saveAndFlush(any(Attachment.class))).thenAnswer(inv -> {
+                Attachment a = inv.getArgument(0);
+                a.setAttachmentId(107L);
+                return a;
+            });
+            ImageAttachmentResponse heicRes = attachmentService.createImageAttachment(
+                    heicOctet, "", null, null, null, null);
+            assertEquals("image/heic", heicRes.getMimeType());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Rejects missing file, >10MB file, invalid MIME, and invalid record")
+        void createImageAttachment_validationErrors_throwExpectedErrorCodes() {
+            MockMultipartFile emptyFile = new MockMultipartFile("file", "", "image/jpeg", new byte[0]);
+            assertEquals(ErrorCode.IMAGE_FILE_REQUIRED, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(emptyFile, null, null, null, null, null)).getErrorCode());
+
+            byte[] over10Mb = new byte[10 * 1024 * 1024 + 1];
+            MockMultipartFile oversized = new MockMultipartFile("file", "big.jpg", "image/jpeg", over10Mb);
+            assertEquals(ErrorCode.FILE_SIZE_EXCEEDS_LIMIT, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(oversized, null, null, null, null, null)).getErrorCode());
+
+            MockMultipartFile pdfFile = new MockMultipartFile("file", "lab.pdf", "application/pdf", new byte[]{1, 2});
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(pdfFile, null, null, null, null, null)).getErrorCode());
+
+            MockMultipartFile svgFile = new MockMultipartFile("file", "xss.svg", "image/svg+xml", new byte[]{1, 2});
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(svgFile, null, null, null, null, null)).getErrorCode());
+
+            MockMultipartFile spoofedPdf = new MockMultipartFile("file", "evil.pdf", "image/jpeg", new byte[]{1, 2});
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(spoofedPdf, null, null, null, null, null)).getErrorCode());
+
+            MockMultipartFile validFile = new MockMultipartFile("file", "ok.png", "image/png", new byte[]{1, 2});
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(validFile, "abc", null, null, null, null)).getErrorCode());
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(validFile, null, null, null, "x".repeat(101), null)).getErrorCode());
+
+            verifyNoInteractions(storageService);
+
+            when(medicalRecordRepository.findById(999L)).thenReturn(Optional.empty());
+            assertEquals(ErrorCode.MEDICAL_RECORD_NOT_FOUND, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(validFile, "999", null, null, null, null)).getErrorCode());
+
+            mockUserAccount(PATIENT_ID, PATIENT_ID);
+            MedicalRecord otherRecord = MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(OTHER_PATIENT_ID).build();
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(otherRecord));
+            assertEquals(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(validFile, "10", null, null, null, null)).getErrorCode());
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Cleans up physical file if DB save fails")
+        void createImageAttachment_dbFailure_cleansUpStoredFile() {
+            mockUserAccount(PATIENT_ID, PATIENT_ID);
+            MockMultipartFile file = new MockMultipartFile("file", "fail.jpg", "image/jpeg", new byte[]{1, 2});
+            when(storageService.store(file)).thenReturn(new StorageService.StoredFile(
+                    "fail.jpg", "attachments/orphan-img.jpg", "http://localhost:8080/api/v1/image-attachments/1/content",
+                    "jpg", "IMAGE", 2L
+            ));
+            when(attachmentRepository.saveAndFlush(any(Attachment.class)))
+                    .thenThrow(new DataIntegrityViolationException("simulated error"));
+
+            assertThrows(DataIntegrityViolationException.class, () ->
+                    attachmentService.createImageAttachment(file, null, null, null, null, null));
+            verify(storageService).delete("attachments/orphan-img.jpg");
+        }
+    }
+
+    @Nested
+    @DisplayName("SLIDE8_IMAGE_ATTACHMENT_GET_DELETE_CONTENT")
+    class Api_IMAGE_ATTACHMENT_GET_DELETE_CONTENT_Tests {
+
+        @Test
+        @DisplayName("[Happy Path] Gets attachment without medicalRecordId for owner and staff")
+        void getImageAttachment_nullMedicalRecordId_allowsOwnerAndDoctor() {
+            mockUserAccount(PATIENT_ID, PATIENT_ID);
+            Attachment attachment = Attachment.builder()
+                    .attachmentId(55L)
+                    .medicalRecordId(null)
+                    .accountId(PATIENT_ID)
+                    .storagePath("attachments/55.png")
+                    .url("http://localhost:9000/drmayday/attachments/55.png")
+                    .fileFormat("png")
+                    .mediaType("IMAGE")
+                    .sizeBytes(1024L)
+                    .createdAt(OffsetDateTime.now())
+                    .build();
+            when(attachmentRepository.findById(55L)).thenReturn(Optional.of(attachment));
+            when(storageService.resolvePublicUrl(55L, "http://localhost:9000/drmayday/attachments/55.png", "attachments/55.png"))
+                    .thenReturn("http://localhost:8080/api/v1/image-attachments/55/content");
+
+            ImageAttachmentResponse ownerRes = attachmentService.getImageAttachment("55");
+            assertEquals("55", ownerRes.getId());
+            assertEquals("http://localhost:8080/api/v1/image-attachments/55/content", ownerRes.getFileUrl());
+            assertEquals("image/png", ownerRes.getMimeType());
+
+            setSecurityUser(88L, "0900000088", "bac_si");
+            when(userAccountRepository.findById(88L)).thenReturn(Optional.empty());
+            ImageAttachmentResponse doctorRes = attachmentService.getImageAttachment("55");
+            assertEquals("55", doctorRes.getId());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Denies foreign patient access to unlinked attachment and returns 404 when missing")
+        void getImageAttachment_foreignOrMissing_throwsExpectedError() {
+            setSecurityUser(OTHER_PATIENT_ID, "0999999999", "benh_nhan");
+            mockUserAccount(OTHER_PATIENT_ID, OTHER_PATIENT_ID);
+            Attachment attachment = Attachment.builder()
+                    .attachmentId(55L)
+                    .medicalRecordId(null)
+                    .accountId(PATIENT_ID)
+                    .build();
+            when(attachmentRepository.findById(55L)).thenReturn(Optional.of(attachment));
+
+            assertEquals(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, assertThrows(AppException.class, () ->
+                    attachmentService.getImageAttachment("55")).getErrorCode());
+
+            when(attachmentRepository.findById(999L)).thenReturn(Optional.empty());
+            assertEquals(ErrorCode.ATTACHMENT_NOT_FOUND, assertThrows(AppException.class, () ->
+                    attachmentService.getImageAttachment("999")).getErrorCode());
+        }
+
+        @Test
+        @DisplayName("[Happy & Unhappy Path] Deletes unlinked attachment only for owner and blocks foreign user")
+        void deleteImageAttachment_nullMedicalRecordId_enforcesOwnership() {
+            mockUserAccount(PATIENT_ID, PATIENT_ID);
+            Attachment attachment = Attachment.builder()
+                    .attachmentId(77L)
+                    .medicalRecordId(null)
+                    .accountId(PATIENT_ID)
+                    .storagePath("attachments/77.jpg")
+                    .build();
+            when(attachmentRepository.findById(77L)).thenReturn(Optional.of(attachment));
+            when(lesionPhotoRepository.existsByAttachmentId(77L)).thenReturn(false);
+
+            attachmentService.deleteImageAttachment("77");
+            InOrder inOrder = inOrder(attachmentRepository, storageService);
+            inOrder.verify(attachmentRepository).delete(attachment);
+            inOrder.verify(attachmentRepository).flush();
+            inOrder.verify(storageService).delete("attachments/77.jpg");
+
+            setSecurityUser(OTHER_PATIENT_ID, "0999999999", "benh_nhan");
+            mockUserAccount(OTHER_PATIENT_ID, OTHER_PATIENT_ID);
+            assertEquals(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, assertThrows(AppException.class, () ->
+                    attachmentService.deleteImageAttachment("77")).getErrorCode());
+            verifyNoMoreInteractions(storageService);
+        }
+
+        @Test
+        @DisplayName("[Happy & Unhappy Path] Loads image content resource with MIME type and enforces ownership")
+        void loadImageAttachmentContent_enforcesAccessAndReturnsResource() {
+            mockUserAccount(PATIENT_ID, PATIENT_ID);
+            Attachment attachment = Attachment.builder()
+                    .attachmentId(88L)
+                    .medicalRecordId(null)
+                    .accountId(PATIENT_ID)
+                    .originalFileName("urticaria.jpg")
+                    .storagePath("attachments/88.jpg")
+                    .fileFormat("jpg")
+                    .build();
+            Resource bytesResource = new ByteArrayResource(new byte[]{1, 2, 3});
+            when(attachmentRepository.findById(88L)).thenReturn(Optional.of(attachment));
+            when(storageService.loadAsResource("attachments/88.jpg")).thenReturn(bytesResource);
+
+            AttachmentService.ImageContentResource content = attachmentService.loadImageAttachmentContent("88");
+            assertSame(bytesResource, content.resource());
+            assertEquals(MediaType.IMAGE_JPEG, content.contentType());
+            assertEquals("urticaria.jpg", content.fileName());
+
+            setSecurityUser(OTHER_PATIENT_ID, "0999999999", "benh_nhan");
+            mockUserAccount(OTHER_PATIENT_ID, OTHER_PATIENT_ID);
+            assertEquals(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, assertThrows(AppException.class, () ->
+                    attachmentService.loadImageAttachmentContent("88")).getErrorCode());
         }
     }
 

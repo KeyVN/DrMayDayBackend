@@ -7,25 +7,39 @@ import com.example.drmayday.entity.Attachment;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.media.dto.AttachmentResponse;
+import com.example.drmayday.features.media.dto.ImageAttachmentResponse;
 import com.example.drmayday.features.media.service.AttachmentService;
 import com.example.drmayday.features.media.service.StorageService;
 import com.example.drmayday.repository.AttachmentRepository;
 import com.example.drmayday.repository.LesionPhotoRepository;
 import com.example.drmayday.repository.MedicalRecordRepository;
 import com.example.drmayday.repository.UserAccountRepository;
+import org.springframework.core.io.Resource;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 @Service
 public class AttachmentServiceImpl implements AttachmentService {
 
     static final long MAX_FILE_SIZE_BYTES = 5L * 1024 * 1024;
+    static final long MAX_IMAGE_FILE_SIZE_BYTES = 10L * 1024 * 1024;
     private static final int MAX_PURPOSE_LENGTH = 100;
+    private static final int MAX_MEDIA_TYPE_LENGTH = 50;
+    private static final Set<String> ALLOWED_IMAGE_MIME_TYPES = Set.of(
+            "image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic", "image/heif"
+    );
+    private static final Set<String> ALLOWED_IMAGE_EXTENSIONS = Set.of(
+            "jpg", "jpeg", "png", "webp", "heic", "heif"
+    );
 
     private final AttachmentRepository attachmentRepository;
     private final MedicalRecordRepository medicalRecordRepository;
@@ -59,7 +73,7 @@ public class AttachmentServiceImpl implements AttachmentService {
         }
 
         Long recordId = parsePositiveId(recordIdStr, "record_id");
-        String purpose = normalizeOptionalPurpose(phanLoaiMucDich);
+        String purpose = normalizeOptionalString(phanLoaiMucDich, MAX_PURPOSE_LENGTH, "phan_loai_muc_dich");
 
         MedicalRecord record = medicalRecordRepository.findById(recordId)
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
@@ -68,32 +82,8 @@ public class AttachmentServiceImpl implements AttachmentService {
         UserAccount callerAccount = resolveCallerAccount();
         checkRecordAccess(record, callerAccount);
 
-        StorageService.StoredFile storedFile = storageService.store(file);
-        OffsetDateTime now = OffsetDateTime.now();
-
-        try {
-            Attachment attachment = Attachment.builder()
-                    .medicalRecordId(recordId)
-                    // Nullable FK ON DELETE SET NULL: only link an existing taikhoan row
-                    .accountId(callerAccount != null ? callerAccount.getAccountId() : null)
-                    .originalFileName(storedFile.sanitizedOriginalName())
-                    .storagePath(storedFile.storagePath())
-                    .url(storedFile.url())
-                    .fileFormat(storedFile.format())
-                    .mediaType(storedFile.mediaType())
-                    .sizeBytes(storedFile.size())
-                    .purposeCategory(purpose)
-                    .fileDescription(moTaTep)
-                    .createdAt(now)
-                    .updatedAt(now)
-                    .build();
-
-            Attachment saved = attachmentRepository.saveAndFlush(attachment);
-            return mapToResponse(saved);
-        } catch (RuntimeException ex) {
-            storageService.delete(storedFile.storagePath());
-            throw ex;
-        }
+        Attachment saved = persistAttachment(file, recordId, callerAccount, null, purpose, moTaTep);
+        return mapToResponse(saved);
     }
 
     @Override
@@ -117,18 +107,8 @@ public class AttachmentServiceImpl implements AttachmentService {
     @Override
     @Transactional
     public void deleteAttachment(String attachmentIdStr) {
-        Long attachmentId = parsePositiveId(attachmentIdStr, "attachment_id");
-
-        Attachment attachment = attachmentRepository.findById(attachmentId)
-                .orElseThrow(() -> new AppException(ErrorCode.ATTACHMENT_NOT_FOUND,
-                        "Không tìm thấy tệp đính kèm: " + attachmentId));
-
-        MedicalRecord record = medicalRecordRepository.findById(attachment.getMedicalRecordId())
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
-                        "Không tìm thấy hồ sơ bệnh án gắn với tệp"));
-
-        UserAccount callerAccount = resolveCallerAccount();
-        checkRecordAccess(record, callerAccount);
+        Attachment attachment = findAuthorizedAttachment(attachmentIdStr);
+        Long attachmentId = attachment.getAttachmentId();
 
         if (lesionPhotoRepository.existsByAttachmentId(attachmentId)) {
             throw new AppException(ErrorCode.ATTACHMENT_IN_USE,
@@ -147,6 +127,176 @@ public class AttachmentServiceImpl implements AttachmentService {
         storageService.delete(storagePath);
     }
 
+    @Override
+    @Transactional
+    public ImageAttachmentResponse createImageAttachment(MultipartFile file,
+                                                         String medicalRecordIdStr,
+                                                         String questionId,
+                                                         String mediaType,
+                                                         String category,
+                                                         String description) {
+        if (file == null || file.isEmpty()) {
+            throw new AppException(ErrorCode.IMAGE_FILE_REQUIRED, "Tệp hình ảnh là bắt buộc");
+        }
+        if (file.getSize() > MAX_IMAGE_FILE_SIZE_BYTES) {
+            throw new AppException(ErrorCode.FILE_SIZE_EXCEEDS_LIMIT, "Dung lượng tệp vượt quá giới hạn 10MB");
+        }
+        validateImageFormat(file);
+
+        Long medicalRecordId = (medicalRecordIdStr != null && !medicalRecordIdStr.isBlank())
+                ? parsePositiveId(medicalRecordIdStr, "medical_record_id")
+                : null;
+        String normalizedCategory = normalizeOptionalString(category, MAX_PURPOSE_LENGTH, "category");
+        String normalizedMediaType = normalizeOptionalString(mediaType, MAX_MEDIA_TYPE_LENGTH, "media_type");
+        String normalizedDescription = (description != null && !description.isBlank())
+                ? description.trim()
+                : null;
+
+        MedicalRecord record = null;
+        if (medicalRecordId != null) {
+            record = medicalRecordRepository.findById(medicalRecordId)
+                    .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
+                            "Không tìm thấy hồ sơ bệnh án: " + medicalRecordId));
+        }
+
+        UserAccount callerAccount = resolveCallerAccount();
+        if (record != null) {
+            checkRecordAccess(record, callerAccount);
+        }
+
+        Attachment saved = persistAttachment(
+                file, medicalRecordId, callerAccount, normalizedMediaType, normalizedCategory, normalizedDescription);
+        return mapToImageResponse(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ImageAttachmentResponse getImageAttachment(String attachmentIdStr) {
+        Attachment attachment = findAuthorizedAttachment(attachmentIdStr);
+        return mapToImageResponse(attachment);
+    }
+
+    @Override
+    @Transactional
+    public void deleteImageAttachment(String attachmentIdStr) {
+        deleteAttachment(attachmentIdStr);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ImageContentResource loadImageAttachmentContent(String attachmentIdStr) {
+        Attachment attachment = findAuthorizedAttachment(attachmentIdStr);
+        Resource resource = storageService.loadAsResource(attachment.getStoragePath());
+        MediaType contentType = parseMediaTypeSafely(resolveMimeType(attachment));
+        String rawName = attachment.getOriginalFileName();
+        String safeFileName = (rawName != null && !rawName.isBlank())
+                ? rawName.replaceAll("[\\r\\n\\x00]", "")
+                : ("attachment-" + attachment.getAttachmentId());
+        return new ImageContentResource(resource, contentType, safeFileName);
+    }
+
+    private Attachment persistAttachment(MultipartFile file,
+                                         Long medicalRecordId,
+                                         UserAccount callerAccount,
+                                         String mediaTypeOverride,
+                                         String purposeCategory,
+                                         String description) {
+        StorageService.StoredFile storedFile = storageService.store(file);
+        OffsetDateTime now = OffsetDateTime.now();
+        String resolvedMediaType = (mediaTypeOverride != null && !mediaTypeOverride.isBlank())
+                ? mediaTypeOverride
+                : storedFile.mediaType();
+
+        try {
+            Attachment attachment = Attachment.builder()
+                    .medicalRecordId(medicalRecordId)
+                    // Nullable FK ON DELETE SET NULL: only link an existing taikhoan row
+                    .accountId(callerAccount != null ? callerAccount.getAccountId() : null)
+                    .originalFileName(storedFile.sanitizedOriginalName())
+                    .storagePath(storedFile.storagePath())
+                    .url(storedFile.url())
+                    .fileFormat(storedFile.format())
+                    .mediaType(resolvedMediaType)
+                    .sizeBytes(storedFile.size())
+                    .purposeCategory(purposeCategory)
+                    .fileDescription(description)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build();
+
+            return attachmentRepository.saveAndFlush(attachment);
+        } catch (RuntimeException ex) {
+            storageService.delete(storedFile.storagePath());
+            throw ex;
+        }
+    }
+
+    private Attachment findAuthorizedAttachment(String attachmentIdStr) {
+        Long attachmentId = parsePositiveId(attachmentIdStr, "attachment_id");
+        Attachment attachment = attachmentRepository.findById(attachmentId)
+                .orElseThrow(() -> new AppException(ErrorCode.ATTACHMENT_NOT_FOUND,
+                        "Không tìm thấy tệp đính kèm: " + attachmentId));
+
+        MedicalRecord record = null;
+        if (attachment.getMedicalRecordId() != null) {
+            record = medicalRecordRepository.findById(attachment.getMedicalRecordId())
+                    .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
+                            "Không tìm thấy hồ sơ bệnh án gắn với tệp"));
+        }
+
+        UserAccount callerAccount = resolveCallerAccount();
+        if (record != null) {
+            checkRecordAccess(record, callerAccount);
+        } else {
+            checkUnlinkedAttachmentAccess(attachment, callerAccount);
+        }
+        return attachment;
+    }
+
+    private void validateImageFormat(MultipartFile file) {
+        String normalizedMime = normalizeMimeType(file.getContentType());
+        String extension = extractLowerExtension(file.getOriginalFilename());
+
+        if (normalizedMime != null && !"application/octet-stream".equals(normalizedMime)) {
+            if (!ALLOWED_IMAGE_MIME_TYPES.contains(normalizedMime)
+                    || (!extension.isEmpty() && !ALLOWED_IMAGE_EXTENSIONS.contains(extension))) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                        "Định dạng tệp không hợp lệ. Chỉ chấp nhận ảnh JPEG, PNG, WEBP hoặc HEIC");
+            }
+            return;
+        }
+
+        if (!ALLOWED_IMAGE_EXTENSIONS.contains(extension)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Định dạng tệp không hợp lệ. Chỉ chấp nhận ảnh JPEG, PNG, WEBP hoặc HEIC");
+        }
+    }
+
+    private String normalizeMimeType(String rawContentType) {
+        if (rawContentType == null || rawContentType.isBlank()) {
+            return null;
+        }
+        String lower = rawContentType.trim().toLowerCase(Locale.ROOT);
+        int paramIdx = lower.indexOf(';');
+        if (paramIdx >= 0) {
+            lower = lower.substring(0, paramIdx).trim();
+        }
+        return lower.isEmpty() ? null : lower;
+    }
+
+    private String extractLowerExtension(String originalFilename) {
+        if (originalFilename == null || originalFilename.isBlank()) {
+            return "";
+        }
+        String normalized = originalFilename.replace('\\', '/');
+        String baseName = normalized.substring(normalized.lastIndexOf('/') + 1).trim();
+        int dotIdx = baseName.lastIndexOf('.');
+        if (dotIdx < 0 || dotIdx >= baseName.length() - 1) {
+            return "";
+        }
+        return baseName.substring(dotIdx + 1).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
     private Long parsePositiveId(String rawId, String paramName) {
         if (rawId == null || rawId.isBlank()) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
@@ -163,17 +313,17 @@ public class AttachmentServiceImpl implements AttachmentService {
         }
     }
 
-    private String normalizeOptionalPurpose(String rawPurpose) {
-        if (rawPurpose == null) {
+    private String normalizeOptionalString(String value, int maxLength, String fieldName) {
+        if (value == null) {
             return null;
         }
-        String trimmed = rawPurpose.trim();
+        String trimmed = value.trim();
         if (trimmed.isEmpty()) {
             return null;
         }
-        if (trimmed.length() > MAX_PURPOSE_LENGTH) {
+        if (trimmed.length() > maxLength) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "phan_loai_muc_dich không được vượt quá " + MAX_PURPOSE_LENGTH + " ký tự");
+                    fieldName + " không được vượt quá " + maxLength + " ký tự");
         }
         return trimmed;
     }
@@ -183,19 +333,34 @@ public class AttachmentServiceImpl implements AttachmentService {
         return userAccountRepository.findById(currentUserId).orElse(null);
     }
 
-    private void checkRecordAccess(MedicalRecord record, UserAccount callerAccount) {
-        boolean isPrivileged = SecurityUtils.hasRole("DOCTOR") || SecurityUtils.hasRole("BAC_SI")
+    private boolean isPrivilegedCaller() {
+        return SecurityUtils.hasRole("DOCTOR") || SecurityUtils.hasRole("BAC_SI")
                 || SecurityUtils.hasRole("ADMIN") || SecurityUtils.hasRole("QUAN_TRI");
-        if (isPrivileged) {
+    }
+
+    private void checkRecordAccess(MedicalRecord record, UserAccount callerAccount) {
+        if (isPrivilegedCaller()) {
             return;
         }
 
-        Long currentUserId = SecurityUtils.getCurrentUserId();
         Long callerPatientId = (callerAccount != null && callerAccount.getPerson() != null)
                 ? callerAccount.getPerson().getPersonId()
-                : currentUserId;
+                : SecurityUtils.getCurrentPersonId();
 
         if (!record.getPatientId().equals(callerPatientId)) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                    "Không thể truy cập dữ liệu của người dùng khác");
+        }
+    }
+
+    private void checkUnlinkedAttachmentAccess(Attachment attachment, UserAccount callerAccount) {
+        if (isPrivilegedCaller()) {
+            return;
+        }
+        Long callerAccountId = callerAccount != null
+                ? callerAccount.getAccountId()
+                : SecurityUtils.getCurrentUserId();
+        if (attachment.getAccountId() == null || !attachment.getAccountId().equals(callerAccountId)) {
             throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
                     "Không thể truy cập dữ liệu của người dùng khác");
         }
@@ -204,7 +369,7 @@ public class AttachmentServiceImpl implements AttachmentService {
     private AttachmentResponse mapToResponse(Attachment entity) {
         return AttachmentResponse.builder()
                 .attachmentId(String.valueOf(entity.getAttachmentId()))
-                .recordId(String.valueOf(entity.getMedicalRecordId()))
+                .recordId(entity.getMedicalRecordId() != null ? String.valueOf(entity.getMedicalRecordId()) : null)
                 .originalFileName(entity.getOriginalFileName())
                 .url(entity.getUrl())
                 .fileFormat(entity.getFileFormat())
@@ -214,5 +379,53 @@ public class AttachmentServiceImpl implements AttachmentService {
                 .fileDescription(entity.getFileDescription())
                 .createdAt(entity.getCreatedAt())
                 .build();
+    }
+
+    private ImageAttachmentResponse mapToImageResponse(Attachment entity) {
+        String idStr = String.valueOf(entity.getAttachmentId());
+        String resolvedUrl = storageService.resolvePublicUrl(
+                entity.getAttachmentId(), entity.getUrl(), entity.getStoragePath());
+        String fileUrl = (resolvedUrl != null && !resolvedUrl.isBlank()) ? resolvedUrl : entity.getUrl();
+
+        return ImageAttachmentResponse.builder()
+                .id(idStr)
+                .attachmentId(idStr)
+                .fileUrl(fileUrl)
+                .mediaType(entity.getMediaType())
+                .category(entity.getPurposeCategory())
+                .description(entity.getFileDescription())
+                .sizeBytes(entity.getSizeBytes())
+                .mimeType(resolveMimeType(entity))
+                .createdAt(entity.getCreatedAt())
+                .build();
+    }
+
+    private String resolveMimeType(Attachment entity) {
+        String format = entity.getFileFormat();
+        if (format == null || format.isBlank()) {
+            return MediaType.APPLICATION_OCTET_STREAM_VALUE;
+        }
+        String normalized = format.trim().toLowerCase(Locale.ROOT);
+        if (normalized.contains("/")) {
+            return normalized;
+        }
+        return switch (normalized) {
+            case "jpg", "jpeg" -> MediaType.IMAGE_JPEG_VALUE;
+            case "png" -> MediaType.IMAGE_PNG_VALUE;
+            case "webp" -> "image/webp";
+            case "heic" -> "image/heic";
+            case "heif" -> "image/heif";
+            case "gif" -> MediaType.IMAGE_GIF_VALUE;
+            case "pdf" -> MediaType.APPLICATION_PDF_VALUE;
+            default -> MediaType.APPLICATION_OCTET_STREAM_VALUE;
+        };
+    }
+
+    private MediaType parseMediaTypeSafely(String mimeType) {
+        try {
+            return MediaType.parseMediaType(mimeType);
+        } catch (InvalidMediaTypeException ex) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
     }
 }

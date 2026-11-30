@@ -16,7 +16,7 @@ public class Attachment {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ma_tep_dinh_kem", nullable = false) private Long attachmentId;
-    @Column(name = "ma_ho_so", nullable = false) private Long medicalRecordId;
+    @Column(name = "ma_ho_so", nullable = true) private Long medicalRecordId;
     @Column(name = "ma_tai_khoan") private Long accountId;
     @Column(name = "ten_tep_goc", nullable = false, length = 255) private String originalFileName;
     @Column(name = "duong_dan_luu_tru", nullable = false, length = 500) private String storagePath;

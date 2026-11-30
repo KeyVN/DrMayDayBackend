@@ -1,6 +1,9 @@
 package com.example.drmayday.features.media.service;
 
 import com.example.drmayday.features.media.dto.AttachmentResponse;
+import com.example.drmayday.features.media.dto.ImageAttachmentResponse;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -12,4 +15,24 @@ public interface AttachmentService {
     List<AttachmentResponse> getAttachments(String recordId);
 
     void deleteAttachment(String attachmentId);
+
+    ImageAttachmentResponse createImageAttachment(
+            MultipartFile file,
+            String medicalRecordId,
+            String questionId,
+            String mediaType,
+            String category,
+            String description);
+
+    ImageAttachmentResponse getImageAttachment(String attachmentId);
+
+    void deleteImageAttachment(String attachmentId);
+
+    ImageContentResource loadImageAttachmentContent(String attachmentId);
+
+    record ImageContentResource(
+            Resource resource,
+            MediaType contentType,
+            String fileName
+    ) {}
 }

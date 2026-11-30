@@ -3,10 +3,15 @@ package com.example.drmayday.features.media.service.impl;
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.features.media.service.StorageService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.Resource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +22,11 @@ class LocalStorageServiceTest {
 
     @TempDir
     Path tempDir;
+
+    @AfterEach
+    void tearDownRequestContext() {
+        RequestContextHolder.resetRequestAttributes();
+    }
 
     @Test
     @DisplayName("Luu anh hop le, sinh URL va xoa thanh cong")
@@ -86,5 +96,49 @@ class LocalStorageServiceTest {
         assertDoesNotThrow(() -> service.delete(null));
         assertDoesNotThrow(() -> service.delete("   "));
         assertDoesNotThrow(() -> service.delete("attachments/does-not-exist.png"));
+    }
+
+    @Test
+    @DisplayName("Doc resource da luu hop le va chan path traversal/file khong ton tai")
+    void loadAsResource_readsStoredFileAndRejectsUnsafeOrMissingPaths() throws Exception {
+        LocalStorageService service = new LocalStorageService(tempDir.toString(), "http://localhost:9000/drmayday/attachments");
+        MockMultipartFile file = new MockMultipartFile("file", "lesion.webp", "image/webp", new byte[]{9, 8, 7});
+        StorageService.StoredFile stored = service.store(file);
+
+        Resource resource = service.loadAsResource(stored.storagePath());
+        assertTrue(resource.exists());
+        assertArrayEquals(new byte[]{9, 8, 7}, resource.getInputStream().readAllBytes());
+
+        assertEquals(ErrorCode.ATTACHMENT_NOT_FOUND, assertThrows(AppException.class,
+                () -> service.loadAsResource("attachments/missing.webp")).getErrorCode());
+        assertEquals(ErrorCode.ATTACHMENT_NOT_FOUND, assertThrows(AppException.class,
+                () -> service.loadAsResource("../../secret.txt")).getErrorCode());
+        assertEquals(ErrorCode.ATTACHMENT_NOT_FOUND, assertThrows(AppException.class,
+                () -> service.loadAsResource("   ")).getErrorCode());
+
+        service.delete(stored.storagePath());
+    }
+
+    @Test
+    @DisplayName("Chuan hoa file_url sang endpoint local khi dung prefix mac dinh hoac giu nguyen CDN custom")
+    void resolvePublicUrl_resolvesLocalPlaceholderAndPreservesCustomCdn() {
+        LocalStorageService localDefaultService = new LocalStorageService(
+                tempDir.toString(), "http://localhost:9000/drmayday/attachments");
+        assertEquals("/api/v1/image-attachments/12/content",
+                localDefaultService.resolvePublicUrl(12L, "http://localhost:9000/drmayday/attachments/abc.jpg", "attachments/abc.jpg"));
+
+        MockHttpServletRequest androidEmulatorRequest = new MockHttpServletRequest();
+        androidEmulatorRequest.setScheme("http");
+        androidEmulatorRequest.setServerName("10.0.2.2");
+        androidEmulatorRequest.setServerPort(8080);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(androidEmulatorRequest));
+
+        assertEquals("http://10.0.2.2:8080/api/v1/image-attachments/12/content",
+                localDefaultService.resolvePublicUrl(12L, "http://localhost:9000/drmayday/attachments/abc.jpg", "attachments/abc.jpg"));
+
+        LocalStorageService customCdnService = new LocalStorageService(
+                tempDir.toString(), "https://cdn.drmayday.vn/attachments");
+        assertEquals("https://cdn.drmayday.vn/attachments/abc.jpg",
+                customCdnService.resolvePublicUrl(12L, "https://cdn.drmayday.vn/attachments/abc.jpg", "attachments/abc.jpg"));
     }
 }

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -27,36 +28,32 @@ public class StimulationTestController {
 
     private final StimulationTestService stimulationTestService;
 
-    @PutMapping("/api/v1/medical-records/{ho_so_id}/exams/{phien_kham_id}/stimulation-test-session")
+    @PutMapping("/api/v1/stimulation-test-session")
     @PreAuthorize("hasAnyRole('ADMIN','BAC_SI','DOCTOR','DIEU_DUONG','NURSE')")
     public ResponseEntity<BaseResponse<StimulationTestSessionResponse>> upsertStimulationTestSession(
-            @PathVariable("ho_so_id") Long hoSoId,
-            @PathVariable("phien_kham_id") Long phienKhamId,
             @RequestBody(required = false) UpsertStimulationTestSessionRequest request) {
         return ResponseEntity.ok(BaseResponse.success(
                 "Saved successfully",
-                stimulationTestService.upsertSession(hoSoId, phienKhamId, request)));
+                stimulationTestService.upsertSession(request)));
     }
 
-    @GetMapping("/api/v1/medical-records/{ho_so_id}/exams/{phien_kham_id}/stimulation-test-session")
+    @GetMapping("/api/v1/stimulation-test-session")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaseResponse<StimulationTestSessionDetailResponse>> getStimulationTestSession(
-            @PathVariable("ho_so_id") Long hoSoId,
-            @PathVariable("phien_kham_id") Long phienKhamId) {
+            @RequestParam(name = "phien_kham_id", required = false) Long phienKhamId) {
         return ResponseEntity.ok(BaseResponse.ok(
-                stimulationTestService.getSessionDetail(hoSoId, phienKhamId)));
+                stimulationTestService.getSessionDetail(phienKhamId)));
     }
 
-    @PostMapping("/api/v1/medical-records/{ho_so_id}/exams/{phien_kham_id}/stimulation-test-session/results")
+    @PostMapping("/api/v1/stimulation-test-session/{id}/results")
     @PreAuthorize("hasAnyRole('ADMIN','BAC_SI','DOCTOR','DIEU_DUONG','NURSE')")
     public ResponseEntity<BaseResponse<List<StimulationTestResultResponse>>> createStimulationTestResults(
-            @PathVariable("ho_so_id") Long hoSoId,
-            @PathVariable("phien_kham_id") Long phienKhamId,
+            @PathVariable("id") Long sessionId,
             @RequestBody(required = false) List<StimulationTestResultInput> requests) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(BaseResponse.created(
                         "Created successfully",
-                        stimulationTestService.createResultsBulk(hoSoId, phienKhamId, requests)));
+                        stimulationTestService.createResultsBulk(sessionId, requests)));
     }
 
     @PutMapping("/api/v1/stimulation-test-results/{id}")

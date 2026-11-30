@@ -57,11 +57,15 @@ public class StimulationTestServiceImpl implements StimulationTestService {
 
     @Override
     @Transactional
-    public StimulationTestSessionResponse upsertSession(Long hoSoId, Long phienKhamId,
-                                                        UpsertStimulationTestSessionRequest request) {
-        validateChronicVisit(hoSoId, phienKhamId);
+    public StimulationTestSessionResponse upsertSession(UpsertStimulationTestSessionRequest request) {
+        if (request == null || request.getPhienKhamId() == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    "Thiếu tham số bắt buộc: phien_kham_id");
+        }
+        Long phienKhamId = request.getPhienKhamId();
+        validateChronicVisit(phienKhamId);
 
-        if (request == null || request.getNgungKhangHistamine() == null || request.getNgungCorticoid() == null) {
+        if (request.getNgungKhangHistamine() == null || request.getNgungCorticoid() == null) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
 
@@ -83,12 +87,16 @@ public class StimulationTestServiceImpl implements StimulationTestService {
 
     @Override
     @Transactional(readOnly = true)
-    public StimulationTestSessionDetailResponse getSessionDetail(Long hoSoId, Long phienKhamId) {
-        MedicalRecord record = validateChronicVisit(hoSoId, phienKhamId);
-        checkReadAccess(record);
+    public StimulationTestSessionDetailResponse getSessionDetail(Long phienKhamId) {
+        if (phienKhamId == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    "Thiếu tham số bắt buộc: phien_kham_id");
+        }
+        MedicalVisit visit = validateChronicVisit(phienKhamId);
+        checkReadAccess(visit);
 
         ProvocationTestSession session = sessionRepository.findByMedicalVisitId(phienKhamId)
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND,
                         "Phiên khám chưa khởi tạo phiên nghiệm pháp kích thích"));
 
         List<ProvocationTestResult> results = resultRepository
@@ -117,13 +125,11 @@ public class StimulationTestServiceImpl implements StimulationTestService {
 
     @Override
     @Transactional
-    public List<StimulationTestResultResponse> createResultsBulk(Long hoSoId, Long phienKhamId,
+    public List<StimulationTestResultResponse> createResultsBulk(Long sessionId,
                                                                  List<StimulationTestResultInput> requests) {
-        validateChronicVisit(hoSoId, phienKhamId);
-
-        ProvocationTestSession session = sessionRepository.findByMedicalVisitId(phienKhamId)
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
-                        "Phiên khám chưa khởi tạo phiên nghiệm pháp kích thích"));
+        ProvocationTestSession session = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND,
+                        "Không tìm thấy phiên nghiệm pháp kích thích"));
 
         if (requests == null || requests.isEmpty()) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
@@ -167,27 +173,19 @@ public class StimulationTestServiceImpl implements StimulationTestService {
         resultRepository.flush();
     }
 
-    private MedicalRecord validateChronicVisit(Long hoSoId, Long phienKhamId) {
-        MedicalRecord record = medicalRecordRepository.findById(hoSoId)
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+    private MedicalVisit validateChronicVisit(Long phienKhamId) {
         MedicalVisit visit = medicalVisitRepository.findById(phienKhamId)
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND));
 
-        if (!hoSoId.equals(visit.getMedicalRecordId())) {
-            throw new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
-                    "Phiên khám không thuộc hồ sơ bệnh án được chỉ định");
-        }
-
-        if (!RECORD_TYPE_CHRONIC.equalsIgnoreCase(record.getMedicalRecordType())
-                || !RECORD_TYPE_CHRONIC.equalsIgnoreCase(visit.getMedicalRecordType())
+        if (!RECORD_TYPE_CHRONIC.equalsIgnoreCase(visit.getMedicalRecordType())
                 || !chronicVisitRepository.existsById(phienKhamId)) {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH);
         }
 
-        return record;
+        return visit;
     }
 
-    private void checkReadAccess(MedicalRecord record) {
+    private void checkReadAccess(MedicalVisit visit) {
         if (SecurityUtils.hasRole("ADMIN")
                 || SecurityUtils.hasRole("BAC_SI")
                 || SecurityUtils.hasRole("DOCTOR")
@@ -195,6 +193,8 @@ public class StimulationTestServiceImpl implements StimulationTestService {
                 || SecurityUtils.hasRole("NURSE")) {
             return;
         }
+        MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
         Long currentUserId = SecurityUtils.getCurrentUserId();
         Long currentPersonId = userAccountRepository.findById(currentUserId)
                 .map(UserAccount::getPerson)

@@ -58,6 +58,7 @@ class StimulationTestServiceImplTest {
 
     private static final Long RECORD_ID = 2L;
     private static final Long VISIT_ID = 10L;
+    private static final Long SESSION_ID = 55L;
 
     @BeforeEach
     void setUpDoctor() {
@@ -72,8 +73,6 @@ class StimulationTestServiceImplTest {
     }
 
     private void stubChronicVisit() {
-        when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
-                MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(2L).medicalRecordType("MAN").build()));
         when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(
                 MedicalVisit.builder().medicalVisitId(VISIT_ID).medicalRecordId(RECORD_ID).medicalRecordType("MAN").build()));
         when(chronicVisitRepository.existsById(VISIT_ID)).thenReturn(true);
@@ -90,57 +89,78 @@ class StimulationTestServiceImplTest {
             when(sessionRepository.findByMedicalVisitId(VISIT_ID)).thenReturn(Optional.empty());
             when(sessionRepository.saveAndFlush(any(ProvocationTestSession.class))).thenAnswer(inv -> {
                 ProvocationTestSession s = inv.getArgument(0);
-                s.setProvocationTestSessionId(55L);
+                s.setProvocationTestSessionId(SESSION_ID);
                 return s;
             });
 
-            StimulationTestSessionResponse res = stimulationService.upsertSession(RECORD_ID, VISIT_ID,
+            StimulationTestSessionResponse res = stimulationService.upsertSession(
                     UpsertStimulationTestSessionRequest.builder()
+                            .phienKhamId(VISIT_ID)
                             .ngungKhangHistamine(true).thoiGianNgungHistamine(7)
                             .ngungCorticoid(false).thoiGianNgungCorticoid(null)
                             .build());
 
-            assertEquals(55L, res.getMaPhienNghiemPhap());
+            assertEquals(SESSION_ID, res.getMaPhienNghiemPhap());
             assertEquals(VISIT_ID, res.getMaPhienKham());
             assertEquals(7, res.getThoiGianNgungHistamine());
             assertFalse(res.getNgungCorticoid());
+            verifyNoInteractions(medicalRecordRepository);
         }
 
         @Test
-        @DisplayName("[Unhappy Path] CAP visit throws 4008; missing/inconsistent days throw 2001/2003")
+        @DisplayName("[Unhappy Path] Missing/unknown visit (2001/5008), CAP visit (4008), missing/inconsistent days (2001/2003)")
         void upsertSession_validation() {
-            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
-                    MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(2L).medicalRecordType("CAP").build()));
+            AppException exMissingVisit = assertThrows(AppException.class, () ->
+                    stimulationService.upsertSession(UpsertStimulationTestSessionRequest.builder()
+                            .ngungKhangHistamine(false).ngungCorticoid(false).build()));
+            assertEquals(ErrorCode.MISSING_REQUIRED_PARAMETER, exMissingVisit.getErrorCode());
+
+            when(medicalVisitRepository.findById(404L)).thenReturn(Optional.empty());
+            AppException exNotFound = assertThrows(AppException.class, () ->
+                    stimulationService.upsertSession(UpsertStimulationTestSessionRequest.builder()
+                            .phienKhamId(404L).ngungKhangHistamine(false).ngungCorticoid(false).build()));
+            assertEquals(ErrorCode.EXAM_NOT_FOUND, exNotFound.getErrorCode());
+
             when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(
                     MedicalVisit.builder().medicalVisitId(VISIT_ID).medicalRecordId(RECORD_ID).medicalRecordType("CAP").build()));
 
             AppException exType = assertThrows(AppException.class, () ->
-                    stimulationService.upsertSession(RECORD_ID, VISIT_ID, UpsertStimulationTestSessionRequest.builder()
-                            .ngungKhangHistamine(false).ngungCorticoid(false).build()));
+                    stimulationService.upsertSession(UpsertStimulationTestSessionRequest.builder()
+                            .phienKhamId(VISIT_ID).ngungKhangHistamine(false).ngungCorticoid(false).build()));
             assertEquals(ErrorCode.RECORD_TYPE_MISMATCH, exType.getErrorCode());
 
             stubChronicVisit();
             AppException exMissingDays = assertThrows(AppException.class, () ->
-                    stimulationService.upsertSession(RECORD_ID, VISIT_ID, UpsertStimulationTestSessionRequest.builder()
-                            .ngungKhangHistamine(true).thoiGianNgungHistamine(null).ngungCorticoid(false).build()));
+                    stimulationService.upsertSession(UpsertStimulationTestSessionRequest.builder()
+                            .phienKhamId(VISIT_ID).ngungKhangHistamine(true).thoiGianNgungHistamine(null).ngungCorticoid(false).build()));
             assertEquals(ErrorCode.MISSING_REQUIRED_PARAMETER, exMissingDays.getErrorCode());
 
             AppException exExtraDays = assertThrows(AppException.class, () ->
-                    stimulationService.upsertSession(RECORD_ID, VISIT_ID, UpsertStimulationTestSessionRequest.builder()
-                            .ngungKhangHistamine(false).thoiGianNgungHistamine(3).ngungCorticoid(false).build()));
+                    stimulationService.upsertSession(UpsertStimulationTestSessionRequest.builder()
+                            .phienKhamId(VISIT_ID).ngungKhangHistamine(false).thoiGianNgungHistamine(3).ngungCorticoid(false).build()));
             assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, exExtraDays.getErrorCode());
+            verifyNoInteractions(medicalRecordRepository);
         }
 
         @Test
-        @DisplayName("[Happy/Auth Path] getSessionDetail maps results + blocks foreign patient (3106)")
+        @DisplayName("[Happy/Auth Path] getSessionDetail maps results, checks missing param/session (2001/2006), blocks foreign patient (3106)")
         void getSessionDetail_successAndOwnership() {
+            AppException exMissingParam = assertThrows(AppException.class, () ->
+                    stimulationService.getSessionDetail(null));
+            assertEquals(ErrorCode.MISSING_REQUIRED_PARAMETER, exMissingParam.getErrorCode());
+
             stubChronicVisit();
+            when(sessionRepository.findByMedicalVisitId(VISIT_ID)).thenReturn(Optional.empty());
+            AppException exNoSession = assertThrows(AppException.class, () ->
+                    stimulationService.getSessionDetail(VISIT_ID));
+            assertEquals(ErrorCode.RESOURCE_NOT_FOUND, exNoSession.getErrorCode());
+
             when(sessionRepository.findByMedicalVisitId(VISIT_ID)).thenReturn(Optional.of(
-                    ProvocationTestSession.builder().provocationTestSessionId(55L).medicalVisitId(VISIT_ID)
+                    ProvocationTestSession.builder().provocationTestSessionId(SESSION_ID).medicalVisitId(VISIT_ID)
                             .stoppedAntihistamines(true).histamineDiscontinuationDays(BigDecimal.valueOf(5))
                             .stoppedCorticosteroids(false).build()));
-            when(resultRepository.findByProvocationTestSessionIdOrderByProvocationTestResultIdAsc(55L)).thenReturn(List.of(
-                    ProvocationTestResult.builder().provocationTestResultId(1L).provocationTestSessionId(55L)
+            when(resultRepository.findByProvocationTestSessionIdOrderByProvocationTestResultIdAsc(SESSION_ID)).thenReturn(List.of(
+                    ProvocationTestResult.builder().provocationTestResultId(1L).provocationTestSessionId(SESSION_ID)
                             .provocationTestTypeId(1L).otherCause(false).testResult("Duong tinh")
                             .numericThreshold(BigDecimal.valueOf(2)).measurementUnit("diem").build()
             ));
@@ -148,20 +168,23 @@ class StimulationTestServiceImplTest {
                     ProvocationTestType.builder().provocationTestId(1L).testName("Da vẽ nổi").otherCause(false).build()
             ));
 
-            StimulationTestSessionDetailResponse detail = stimulationService.getSessionDetail(RECORD_ID, VISIT_ID);
-            assertEquals(55L, detail.getMaPhienNghiemPhap());
+            StimulationTestSessionDetailResponse detail = stimulationService.getSessionDetail(VISIT_ID);
+            assertEquals(SESSION_ID, detail.getMaPhienNghiemPhap());
             assertEquals(1, detail.getResults().size());
             assertEquals("Da vẽ nổi", detail.getResults().get(0).getTenNghiemPhap());
+            verifyNoInteractions(medicalRecordRepository);
 
             // Foreign patient blocked with 3106
             UserPrincipal otherPatient = UserPrincipal.create(99L, "0999999999", "benh_nhan");
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(otherPatient, null, otherPatient.getAuthorities()));
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(2L).medicalRecordType("MAN").build()));
             when(userAccountRepository.findById(99L)).thenReturn(Optional.of(
                     UserAccount.builder().accountId(99L).person(Person.builder().personId(99L).build()).build()));
 
             AppException ex = assertThrows(AppException.class, () ->
-                    stimulationService.getSessionDetail(RECORD_ID, VISIT_ID));
+                    stimulationService.getSessionDetail(VISIT_ID));
             assertEquals(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, ex.getErrorCode());
         }
     }
@@ -173,9 +196,8 @@ class StimulationTestServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Bulk inserts normal + other-cause results in one transaction")
         void createResultsBulk_success() {
-            stubChronicVisit();
-            when(sessionRepository.findByMedicalVisitId(VISIT_ID)).thenReturn(Optional.of(
-                    ProvocationTestSession.builder().provocationTestSessionId(55L).medicalVisitId(VISIT_ID).build()));
+            when(sessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(
+                    ProvocationTestSession.builder().provocationTestSessionId(SESSION_ID).medicalVisitId(VISIT_ID).build()));
             when(testTypeRepository.findById(1L)).thenReturn(Optional.of(
                     ProvocationTestType.builder().provocationTestId(1L).testName("Da vẽ nổi").otherCause(false).build()));
             when(testTypeRepository.findById(9L)).thenReturn(Optional.of(
@@ -187,7 +209,7 @@ class StimulationTestServiceImplTest {
                 return list;
             });
 
-            List<StimulationTestResultResponse> res = stimulationService.createResultsBulk(RECORD_ID, VISIT_ID, List.of(
+            List<StimulationTestResultResponse> res = stimulationService.createResultsBulk(SESSION_ID, List.of(
                     StimulationTestResultInput.builder().maNghiemPhap(1L).laCanNguyenKhac(false)
                             .ketQua("Duong tinh").nguongGiaTriSo(BigDecimal.valueOf(2)).donViDo("diem")
                             .diemNguaNrs(5).diemDauNrs(1).diemBongRatNrs(2).build(),
@@ -199,37 +221,43 @@ class StimulationTestServiceImplTest {
             assertEquals(2, res.size());
             assertEquals(101L, res.get(0).getId());
             assertEquals("Test rung lắc", res.get(1).getCanNguyenKhacTen());
+            verifyNoInteractions(medicalRecordRepository, medicalVisitRepository);
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Rejects composite FK mismatch (2003), dual thresholds (2003), NRS > 10 (7007)")
+        @DisplayName("[Unhappy Path] Rejects absent session (2006), composite FK mismatch (2003), dual thresholds (2003), NRS > 10 (7007)")
         void createResultsBulk_validations() {
-            stubChronicVisit();
-            when(sessionRepository.findByMedicalVisitId(VISIT_ID)).thenReturn(Optional.of(
-                    ProvocationTestSession.builder().provocationTestSessionId(55L).medicalVisitId(VISIT_ID).build()));
+            when(sessionRepository.findById(999L)).thenReturn(Optional.empty());
+            AppException exMissingSession = assertThrows(AppException.class, () ->
+                    stimulationService.createResultsBulk(999L, List.of()));
+            assertEquals(ErrorCode.RESOURCE_NOT_FOUND, exMissingSession.getErrorCode());
+
+            when(sessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(
+                    ProvocationTestSession.builder().provocationTestSessionId(SESSION_ID).medicalVisitId(VISIT_ID).build()));
             when(testTypeRepository.findById(1L)).thenReturn(Optional.of(
                     ProvocationTestType.builder().provocationTestId(1L).testName("Da vẽ nổi").otherCause(false).build()));
 
             // Mismatched (ma_nghiem_phap=1, la_can_nguyen_khac=true)
             AppException exFk = assertThrows(AppException.class, () ->
-                    stimulationService.createResultsBulk(RECORD_ID, VISIT_ID, List.of(
+                    stimulationService.createResultsBulk(SESSION_ID, List.of(
                             StimulationTestResultInput.builder().maNghiemPhap(1L).laCanNguyenKhac(true)
                                     .canNguyenKhacTen("X").ketQua("Am tinh").build())));
             assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, exFk.getErrorCode());
 
             // Both numeric and text threshold
             AppException exDual = assertThrows(AppException.class, () ->
-                    stimulationService.createResultsBulk(RECORD_ID, VISIT_ID, List.of(
+                    stimulationService.createResultsBulk(SESSION_ID, List.of(
                             StimulationTestResultInput.builder().maNghiemPhap(1L).laCanNguyenKhac(false)
                                     .ketQua("Duong tinh").nguongGiaTriSo(BigDecimal.ONE).nguongGiaTriChu("2").donViDo("diem").build())));
             assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, exDual.getErrorCode());
 
             // NRS > 10
             AppException exNrs = assertThrows(AppException.class, () ->
-                    stimulationService.createResultsBulk(RECORD_ID, VISIT_ID, List.of(
+                    stimulationService.createResultsBulk(SESSION_ID, List.of(
                             StimulationTestResultInput.builder().maNghiemPhap(1L).laCanNguyenKhac(false)
                                     .ketQua("Duong tinh").diemNguaNrs(11).build())));
             assertEquals(ErrorCode.SYMPTOM_SCORE_OUT_OF_RANGE, exNrs.getErrorCode());
+            verifyNoInteractions(medicalRecordRepository, medicalVisitRepository);
         }
 
         @Test

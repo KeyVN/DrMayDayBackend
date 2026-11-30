@@ -454,11 +454,12 @@ Authorization: Bearer {{adminToken}}
 ### =====================================================================
 
 ### API 109: STIM_TEST_SESSION_UPSERT - Tạo/cập nhật ngừng thuốc trước test CIndU (200 OK - Mã 1000)
-PUT {{baseUrl}}/api/v1/medical-records/2/exams/1/stimulation-test-session
+PUT {{baseUrl}}/api/v1/stimulation-test-session
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
+  "phien_kham_id": 1,
   "ngung_khang_histamine": true,
   "thoi_gian_ngung_histamine": 7,
   "ngung_corticoid": false,
@@ -466,11 +467,11 @@ Content-Type: application/json
 }
 
 ### API 110: STIM_TEST_SESSION_GET - Lấy phiên test CIndU kèm danh sách kết quả (200 OK - Mã 1000)
-GET {{baseUrl}}/api/v1/medical-records/2/exams/1/stimulation-test-session
+GET {{baseUrl}}/api/v1/stimulation-test-session?phien_kham_id=1
 Authorization: Bearer {{adminToken}}
 
 ### API 111: STIM_TEST_RESULTS_BULK_CREATE - Nhập hàng loạt kết quả test CIndU (201 Created - Mã 1001)
-POST {{baseUrl}}/api/v1/medical-records/2/exams/1/stimulation-test-session/results
+POST {{baseUrl}}/api/v1/stimulation-test-session/1/results
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 

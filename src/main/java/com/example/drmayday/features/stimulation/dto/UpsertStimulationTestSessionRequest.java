@@ -13,6 +13,10 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class UpsertStimulationTestSessionRequest {
 
+    @JsonProperty("phien_kham_id")
+    @JsonAlias({"ma_phien_kham", "exam_id", "phienKhamId", "maPhienKham", "examId"})
+    private Long phienKhamId;
+
     @JsonProperty("ngung_khang_histamine")
     @JsonAlias({"ngungKhangHistamine", "stoppedAntihistamines"})
     private Boolean ngungKhangHistamine;

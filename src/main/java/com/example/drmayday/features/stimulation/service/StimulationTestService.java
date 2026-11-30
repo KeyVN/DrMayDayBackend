@@ -10,11 +10,11 @@ import java.util.List;
 
 public interface StimulationTestService {
 
-    StimulationTestSessionResponse upsertSession(Long hoSoId, Long phienKhamId, UpsertStimulationTestSessionRequest request);
+    StimulationTestSessionResponse upsertSession(UpsertStimulationTestSessionRequest request);
 
-    StimulationTestSessionDetailResponse getSessionDetail(Long hoSoId, Long phienKhamId);
+    StimulationTestSessionDetailResponse getSessionDetail(Long phienKhamId);
 
-    List<StimulationTestResultResponse> createResultsBulk(Long hoSoId, Long phienKhamId, List<StimulationTestResultInput> requests);
+    List<StimulationTestResultResponse> createResultsBulk(Long sessionId, List<StimulationTestResultInput> requests);
 
     StimulationTestResultResponse updateResult(Long id, StimulationTestResultInput request);
 

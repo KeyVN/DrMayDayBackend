@@ -24,6 +24,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -54,58 +55,86 @@ class StimulationTestControllerTest {
     }
 
     @Test
-    @DisplayName("API 109-110: PUT & GET stimulation-test-session")
+    @DisplayName("API 109-110: PUT & GET /api/v1/stimulation-test-session")
     void session_endpoints() throws Exception {
-        when(stimulationTestService.upsertSession(eq(2L), eq(10L), any(UpsertStimulationTestSessionRequest.class)))
+        when(stimulationTestService.upsertSession(argThat(req -> req != null && Long.valueOf(10L).equals(req.getPhienKhamId()))))
                 .thenReturn(StimulationTestSessionResponse.builder()
                         .maPhienNghiemPhap(55L).maPhienKham(10L)
                         .ngungKhangHistamine(true).thoiGianNgungHistamine(7).ngungCorticoid(false).build());
 
-        mockMvc.perform(put("/api/v1/medical-records/2/exams/10/stimulation-test-session")
+        mockMvc.perform(put("/api/v1/stimulation-test-session")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"ngung_khang_histamine\":true,\"thoi_gian_ngung_histamine\":7,\"ngung_corticoid\":false}"))
+                        .content("{\"phien_kham_id\":10,\"ngung_khang_histamine\":true,\"thoi_gian_ngung_histamine\":7,\"ngung_corticoid\":false}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.data.ma_phien_nghiem_phap").value(55));
+                .andExpect(jsonPath("$.data.ma_phien_nghiem_phap").value(55))
+                .andExpect(jsonPath("$.data.ma_phien_kham").value(10));
 
-        when(stimulationTestService.getSessionDetail(2L, 10L))
+        when(stimulationTestService.upsertSession(argThat(req -> req != null && req.getPhienKhamId() == null)))
+                .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: phien_kham_id"));
+
+        mockMvc.perform(put("/api/v1/stimulation-test-session")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ngung_khang_histamine\":true,\"thoi_gian_ngung_histamine\":7,\"ngung_corticoid\":false}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("2001"));
+
+        when(stimulationTestService.getSessionDetail(10L))
                 .thenReturn(StimulationTestSessionDetailResponse.builder()
                         .maPhienNghiemPhap(55L).maPhienKham(10L).results(List.of()).build());
 
-        mockMvc.perform(get("/api/v1/medical-records/2/exams/10/stimulation-test-session"))
+        mockMvc.perform(get("/api/v1/stimulation-test-session").param("phien_kham_id", "10"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("1000"))
                 .andExpect(jsonPath("$.data.results").isArray());
 
-        when(stimulationTestService.getSessionDetail(2L, 99L))
+        when(stimulationTestService.getSessionDetail(99L))
                 .thenThrow(new AppException(ErrorCode.RECORD_TYPE_MISMATCH));
-        mockMvc.perform(get("/api/v1/medical-records/2/exams/99/stimulation-test-session"))
+        mockMvc.perform(get("/api/v1/stimulation-test-session").param("phien_kham_id", "99"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("4008"));
+
+        mockMvc.perform(get("/api/v1/stimulation-test-session").param("phien_kham_id", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("2002"));
     }
 
     @Test
-    @DisplayName("API 111-113: POST bulk results, PUT & DELETE /api/v1/stimulation-test-results/{id}")
+    @DisplayName("API 111-113: POST /api/v1/stimulation-test-session/{id}/results, PUT & DELETE /api/v1/stimulation-test-results/{id}")
     void results_endpoints() throws Exception {
-        when(stimulationTestService.createResultsBulk(eq(2L), eq(10L), anyList()))
+        when(stimulationTestService.createResultsBulk(eq(55L), anyList()))
                 .thenReturn(List.of(StimulationTestResultResponse.builder()
                         .id(101L).maPhienNghiemPhap(55L).maNghiemPhap(1L)
                         .laCanNguyenKhac(false).ketQua("Duong tinh").build()));
 
-        mockMvc.perform(post("/api/v1/medical-records/2/exams/10/stimulation-test-session/results")
+        mockMvc.perform(post("/api/v1/stimulation-test-session/55/results")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"ma_nghiem_phap\":1,\"la_can_nguyen_khac\":false,\"ket_qua\":\"Duong tinh\"}]"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("1001"))
                 .andExpect(jsonPath("$.data.length()").value(1));
 
-        when(stimulationTestService.createResultsBulk(eq(2L), eq(10L), anyList()))
+        when(stimulationTestService.createResultsBulk(eq(55L), anyList()))
                 .thenThrow(new AppException(ErrorCode.SYMPTOM_SCORE_OUT_OF_RANGE));
-        mockMvc.perform(post("/api/v1/medical-records/2/exams/10/stimulation-test-session/results")
+        mockMvc.perform(post("/api/v1/stimulation-test-session/55/results")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"ma_nghiem_phap\":1,\"la_can_nguyen_khac\":false,\"ket_qua\":\"Duong tinh\",\"diem_ngua_nrs\":12}]"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("7007"));
+
+        mockMvc.perform(post("/api/v1/stimulation-test-session/abc/results")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[]"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("2002"));
+
+        when(stimulationTestService.createResultsBulk(eq(999L), anyList()))
+                .thenThrow(new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        mockMvc.perform(post("/api/v1/stimulation-test-session/999/results")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[{\"ma_nghiem_phap\":1,\"la_can_nguyen_khac\":false,\"ket_qua\":\"Duong tinh\"}]"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("2006"));
 
         when(stimulationTestService.updateResult(eq(101L), any(StimulationTestResultInput.class)))
                 .thenReturn(StimulationTestResultResponse.builder().id(101L).ketQua("Am tinh").build());

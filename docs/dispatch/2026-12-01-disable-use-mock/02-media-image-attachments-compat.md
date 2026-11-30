@@ -4,14 +4,14 @@ title: "Chuẩn hóa /api/v1/image-attachments, DTO file_url, trần 10MB và ch
 type: task-brief
 wave: 1
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/media-image-attachments-compat
 blocked_by: []
 blocks:
-  - "04-template-dynamic-form-and-ddl.md (planned)"
-  - "08-lesion-three-tier-tracking.md (planned)"
+  - ./04-template-dynamic-form-and-ddl.md
+  - ./08-lesion-three-tier-tracking.md
 files_owned:
   - sql/init.sql
   - src/main/java/com/example/drmayday/entity/Attachment.java
@@ -95,14 +95,14 @@ files_readonly:
 
 - **Nhận từ `blocked_by`:** Không có — sẵn sàng chạy ngay ở Wave 1.
 - **Bàn giao cho `blocks`:**
-  - `04-template-dynamic-form-and-ddl.md (planned)` — Cung cấp `Attachment` nullable `ma_ho_so` và `ImageAttachmentResponse` chuẩn để `POST /api/v1/answer-images` (`ansimg01`) nhúng trực tiếp object `attachment` vào phản hồi.
-  - `08-lesion-three-tier-tracking.md (planned)` — Cung cấp `attachment.id` và `attachment.file_url` cho `LesionPhoto` (`lphoto01/02`).
+  - [./04-template-dynamic-form-and-ddl.md](./04-template-dynamic-form-and-ddl.md) — Cung cấp `Attachment` nullable `ma_ho_so` và `ImageAttachmentResponse` chuẩn để `POST /api/v1/answer-images` (`ansimg01`) nhúng trực tiếp object `attachment` vào phản hồi.
+  - [./08-lesion-three-tier-tracking.md](./08-lesion-three-tier-tracking.md) — Cung cấp `attachment.id` và `attachment.file_url` cho `LesionPhoto` (`lphoto01/02`).
 - **Lưu ý chồng lấn (Overlap):** Task `02` là task duy nhất được phép sửa `sql/init.sql` trong Wave 1; không sửa `ErrorCode.java` (đang do [./01-auth-signup-and-slide-error-codes.md](./01-auth-signup-and-slide-error-codes.md) sở hữu) và không sửa `SecurityConfig.java`.
 
 ## 5. Phạm vi Loại trừ (Out of Scope)
 
-- Chưa xây bảng hay API `answer_images` (`ansimg01/03/04` — thuộc `04-template-dynamic-form-and-ddl.md (planned)` ở Wave 2).
-- Chưa xây API `lesion-photos` (`lphoto01..04` — thuộc `08-lesion-three-tier-tracking.md (planned)` ở Wave 4).
+- Chưa xây bảng hay API `answer_images` (`ansimg01/03/04` — thuộc [./04-template-dynamic-form-and-ddl.md](./04-template-dynamic-form-and-ddl.md) ở Wave 2).
+- Chưa xây API `lesion-photos` (`lphoto01..04` — thuộc [./08-lesion-three-tier-tracking.md](./08-lesion-three-tier-tracking.md) ở Wave 4).
 - Không sửa code `DrMayDayMobile`.
 - Không mở rộng refactor ngoài vùng `files_owned`.
 

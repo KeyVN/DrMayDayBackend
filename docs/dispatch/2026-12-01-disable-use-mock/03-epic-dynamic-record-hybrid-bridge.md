@@ -4,15 +4,15 @@ title: "Thiết kế kiến trúc ADR Hybrid Dynamic Form + Subtype/Visit Bridge
 type: task-brief
 wave: 1
 size: L
-status: pending
+status: done
 primary_skill: combo-epic
 supporting_skill: none
 suggested_branch: docs/epic-dynamic-record-bridge
 blocked_by: []
 blocks:
-  - "04-template-dynamic-form-and-ddl.md (planned)"
-  - "06-medical-record-and-doctor-case-bridge.md (planned)"
-  - "07-uas7-slide-routes-and-dto.md (planned)"
+  - ./04-template-dynamic-form-and-ddl.md
+  - ./06-medical-record-and-doctor-case-bridge.md
+  - ./07-uas7-slide-routes-and-dto.md
 files_owned:
   - GLOSSARY.md
   - docs/adr/0001-hybrid-dynamic-record-bridge.md
@@ -87,9 +87,9 @@ files_readonly:
 
 - **Nhận từ `blocked_by`:** Không có — sẵn sàng chạy ngay ở Wave 1.
 - **Bàn giao cho `blocks`:**
-  - `04-template-dynamic-form-and-ddl.md (planned)` — Nhận thiết kế bảng Dynamic Form 4 tầng, `answer_images`, dữ liệu seed mẫu phiếu khám và `CONSOLIDATED_MOBILE_COMPAT_DDL.sql`.
-  - `06-medical-record-and-doctor-case-bridge.md (planned)` — Nhận ADR giải quyết đụng độ route `/api/v1/medical-records*`, cơ chế tự sinh `benhanmaydaycap`/`benhanmaydayman` + `phienkham` và quy tắc `claim`/`close`.
-  - `07-uas7-slide-routes-and-dto.md (planned)` — Nhận quy ước xác định hồ sơ đang hoạt động (`eligible`) cho cả bệnh án tạo từ Dynamic Form.
+  - [./04-template-dynamic-form-and-ddl.md](./04-template-dynamic-form-and-ddl.md) — Nhận thiết kế bảng Dynamic Form 4 tầng, `answer_images`, dữ liệu seed mẫu phiếu khám và `CONSOLIDATED_MOBILE_COMPAT_DDL.sql`.
+  - [./06-medical-record-and-doctor-case-bridge.md](./06-medical-record-and-doctor-case-bridge.md) — Nhận ADR giải quyết đụng độ route `/api/v1/medical-records*`, cơ chế tự sinh `benhanmaydaycap`/`benhanmaydayman` + `phienkham` và quy tắc `claim`/`close`.
+  - [./07-uas7-slide-routes-and-dto.md](./07-uas7-slide-routes-and-dto.md) — Nhận quy ước xác định hồ sơ đang hoạt động (`eligible`) cho cả bệnh án tạo từ Dynamic Form.
 - **Lưu ý chồng lấn (Overlap):** Không chạm vào `sql/init.sql` trong Wave 1 vì [./02-media-image-attachments-compat.md](./02-media-image-attachments-compat.md) đang sở hữu `sql/init.sql` để mở nullable cho `tepdinhkem.ma_ho_so` (bản `CONSOLIDATED_MOBILE_COMPAT_DDL.sql` cần tính sẵn trạng thái `tepdinhkem.ma_ho_so` đã nullable sau Wave 1).
 
 ## 5. Phạm vi Loại trừ (Out of Scope)

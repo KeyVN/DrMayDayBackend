@@ -28,6 +28,8 @@ files_readonly:
   - src/main/java/com/example/drmayday/entity/Person.java
   - src/main/java/com/example/drmayday/entity/Patient.java
   - src/main/java/com/example/drmayday/repository/PersonRepository.java
+  - src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java
+  - src/main/java/com/example/drmayday/features/auth/service/impl/AuthServiceImpl.java
   - src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java
   - src/main/java/com/example/drmayday/features/profile/dto/PatientProfileResponse.java
 ---
@@ -36,7 +38,7 @@ files_readonly:
 
 > **Chỉ thị kích hoạt Agent (Bắt buộc):**
 > 1. Kích hoạt và chạy trọn vẹn `combo-feature`; dừng tại mọi Checkpoint của combo.
-> 2. **Nhánh & Worktree:** **Wave 2 dự kiến chạy song song với `04-template-dynamic-form-and-ddl.md` — trước khi sửa code, bắt buộc kích hoạt `using-git-worktrees` (ưu tiên native worktree tool nếu harness hỗ trợ) để làm việc trên nhánh `feat/doctor-patients-api` tách từ `main`** *(chỉ chạy sau khi [./01-auth-signup-and-slide-error-codes.md](./01-auth-signup-and-slide-error-codes.md) đã merge vào `main`)*.
+> 2. **Nhánh & Worktree:** **Wave 2 chạy song song với [./04-template-dynamic-form-and-ddl.md](./04-template-dynamic-form-and-ddl.md) — trước khi sửa code, bắt buộc kích hoạt `using-git-worktrees` (ưu tiên native worktree tool nếu harness hỗ trợ) để làm việc trên nhánh `feat/doctor-patients-api` tách từ `main`** *([./01-auth-signup-and-slide-error-codes.md](./01-auth-signup-and-slide-error-codes.md) ở Wave 1 đã merge trên `main`)*.
 > 3. **Ràng buộc phạm vi:** Chỉ tạo/sửa đúng các file nguồn và file test đã liệt kê trong `files_owned`. Nếu phát sinh cần sửa file ngoài danh sách, dừng báo người dùng kiểm tra overlap với các task cùng Wave.
 > 4. Khi hoàn tất, nhắc người dùng đánh dấu `[x]` cho mục `05` trong [00-INDEX.md](./00-INDEX.md) **trên `main` sau khi merge** và dọn worktree nếu đã mở (không sửa `00-INDEX.md` hay YAML `status` trong nhánh thực thi; YAML `status` sẽ được đồng bộ khi Resume Dispatch).
 
@@ -58,7 +60,10 @@ files_readonly:
   - `min_year > max_year` hoặc `page < 1` hoặc `limit < 1` / `limit > 100`: ném `ErrorCode.INVALID_PARAMETER_VALUE` (`"2003"`, HTTP `400`).
   - Sai định dạng số điện thoại 10 số `^0[0-9]{9}$` (trên `phone` hoặc `next_of_kin_phone` khi có nhập) hoặc `year_of_birth` nằm ở tương lai (`> LocalDate.now().getYear()`, vi phạm `ck_nguoi_ngay_sinh`): ném `ErrorCode.INVALID_PHONE_NUMBER_FORMAT` (`"2004"`) / `INVALID_PARAMETER_VALUE` (`"2003"`).
   - Trùng số điện thoại với bệnh nhân đã có hồ sơ hoặc trùng số thẻ BHYT (nếu kiểm tra chống tạo trùng bệnh nhân tại quầy): trả `ErrorCode.SLIDE_CONFLICT` (`"1010"`, HTTP `409`) nhận từ task `01`.
-  - Người gọi mang role `PATIENT`/`BENH_NHAN`: bị từ chối với HTTP `403` (`SLIDE_FORBIDDEN` `"1009"` hoặc phân quyền method security).
+  - Người gọi mang role `PATIENT`/`BENH_NHAN`: bị từ chối với HTTP `403`.
+  - **Điểm khóa Schema & Bẫy thực thi từ `DrMayDayMobile/src/features/doctor/api/doctorPatientRepository.ts` + đồng bộ Wave 1:**
+    - **Bẫy ép kiểu `zodStringNumber` cho `year_of_birth` và `phone`:** Bệnh nhân tự đăng ký qua `POST /api/v1/auth/signup` (từ task `01` đã merge trên `main`) được lưu `Person.birthDate = null` và `Person.gender = null`. Trong khi đó `doctorPatientDtoSchema` quy định `year_of_birth: zodStringNumber` (**từ chối `null`**) và `phone: z.string()` (**từ chối `null`**). Do đó khi xuất `DoctorPatientResponse`, nếu `birthDate == null` phải trả `year_of_birth = 0` (số hữu hạn để vượt qua `zodStringNumber`), nếu `phoneNumber == null` trả `""`, và nếu `gender == null` trả `"other"`.
+    - **Đồng bộ định danh `patient_id` (ADR-0001):** Trường `id` trên `DoctorPatientResponse` bắt buộc xuất `String.valueOf(patient.getPatientId())` (`= benhnhan.ma_benh_nhan = nguoi.ma_nguoi`) để khớp tuyệt đối hệ quy chiếu `patient_id` của toàn bộ API Slide. `AuthServiceImpl#signup` trên `main` đã hỗ trợ tự động gắn `UserAccount` mới vào `Person`/`Patient` có sẵn nếu bệnh nhân được Bác sĩ tạo tại quầy trước rồi mới tự đăng ký tài khoản sau.
 
 ## 3. Bản đồ Mã nguồn & Giao diện Kỹ thuật
 
@@ -79,18 +84,18 @@ files_readonly:
 - **State / Type / API / Event contract:**
   - `GET /api/v1/doctor/patients?page=1&limit=10&keyword=An&gender=male&min_year=1980&max_year=1995` → `200 OK` `{ "code": "1000", "data": { "items": [DoctorPatientResponse], "page": 1, "limit": 10, "total_records": 1, "total_pages": 1 } }`.
   - `POST /api/v1/doctor/patients` → `201 Created` `{ "code": "1001", "data": DoctorPatientResponse }`.
-- **Tài liệu nền cần tuân thủ:** `../DrMayDayMobile/src/contracts/medicalRecord.contract.ts` (`DoctorPatientSearchParams`, `DoctorPatientCreatePayload`), `../DrMayDayMobile/src/features/doctor/api/doctorPatientRepository.ts`, `../DrMayDayMobile/src/features/doctor/patients/utils/birthYearFilter.ts`, `sql/init.sql` (`nguoi`, `benhnhan`).
-- **Độ tươi ngữ cảnh**: Khảo sát ngày `2026-12-01`; đối chiếu `git diff` sau khi `blocked_by` ([./01-auth-signup-and-slide-error-codes.md](./01-auth-signup-and-slide-error-codes.md)) merge vào `main` trước khi sửa.
+- **Tài liệu nền cần tuân thủ:** `GLOSSARY.md`, `docs/adr/0001-hybrid-dynamic-record-bridge.md`, `../DrMayDayMobile/src/contracts/medicalRecord.contract.ts` (`DoctorPatientSearchParams`, `DoctorPatientCreatePayload`), `../DrMayDayMobile/src/features/doctor/api/doctorPatientRepository.ts`, `../DrMayDayMobile/src/features/doctor/patients/utils/birthYearFilter.ts`, `sql/init.sql` (`nguoi`, `benhnhan`).
+- **Độ tươi ngữ cảnh**: Đã đồng bộ Resume Dispatch ngày `2026-12-01` sau khi Wave 1 (`01`, `02`, `03`) merge vào `main`; đối chiếu `git diff` mới nhất trước khi sửa.
 
 ## 4. Phụ thuộc & Giao tiếp giữa các Task
 
-- **Nhận từ `blocked_by`:** [./01-auth-signup-and-slide-error-codes.md](./01-auth-signup-and-slide-error-codes.md) — Cung cấp các hằng mã lỗi chuẩn Slide (`SLIDE_CONFLICT` `"1010"`, `SLIDE_FORBIDDEN` `"1009"`) trong `ErrorCode.java` và quy ước phối hợp khi bệnh nhân đã được Bác sĩ tạo `Person`/`Patient` trước rồi mới tự `signup` sau.
-- **Bàn giao cho `blocks`:** Không có phụ thuộc code trực tiếp (lưu ý trên Mobile chỉ tắt cờ `USE_MOCK.doctor = false` sau khi cả task `05` này và `06-medical-record-and-doctor-case-bridge.md (planned)` ở Wave 3 cùng hoàn tất).
-- **Lưu ý chồng lấn (Overlap):** `files_owned` nằm gọn trong package mới `features/doctor/**` và chỉ thêm query hàm mới vào `PatientRepository.java`, không đụng `sql/init.sql` của `04-template-dynamic-form-and-ddl.md (planned)` ở cùng Wave 2.
+- **Nhận từ `blocked_by`:** [./01-auth-signup-and-slide-error-codes.md](./01-auth-signup-and-slide-error-codes.md) *(đã merge)* — Đã cung cấp hằng mã lỗi chuẩn Slide (`SLIDE_CONFLICT` `"1010"`, `SLIDE_FORBIDDEN` `"1009"`, `SLIDE_NOT_FOUND` `"9994"`) trong `ErrorCode.java` và luồng `AuthServiceImpl#signup` tự liên kết vào `Person`/`Patient` có sẵn khi chưa có `UserAccount`.
+- **Bàn giao cho `blocks`:** Không có phụ thuộc code trực tiếp (lưu ý trên Mobile chỉ tắt cờ `USE_MOCK.doctor = false` sau khi cả task `05` này và [./06-medical-record-and-doctor-case-bridge.md](./06-medical-record-and-doctor-case-bridge.md) ở Wave 3 cùng hoàn tất).
+- **Lưu ý chồng lấn (Overlap):** `files_owned` nằm gọn trong package mới `features/doctor/**` và chỉ thêm query hàm mới vào `PatientRepository.java`, không đụng `sql/init.sql` hay `DatabaseSeeder.java` của [./04-template-dynamic-form-and-ddl.md](./04-template-dynamic-form-and-ddl.md) ở cùng Wave 2.
 
 ## 5. Phạm vi Loại trừ (Out of Scope)
 
-- Không triển khai các API hàng đợi ca khám, `claim` hay `close` bệnh án của Bác sĩ (`medrec04..11` — thuộc `06-medical-record-and-doctor-case-bridge.md (planned)` ở Wave 3).
+- Không triển khai các API hàng đợi ca khám, `claim` hay `close` bệnh án của Bác sĩ (`medrec04..11` — thuộc [./06-medical-record-and-doctor-case-bridge.md](./06-medical-record-and-doctor-case-bridge.md) ở Wave 3).
 - Không sửa `sql/init.sql`, `Person.java` hay `Patient.java` (trường `work_place` không có cột riêng trong `benhnhan` nên trả `null` hoặc xử lý an toàn mà không đổi schema; `first_visit` tính động hoặc mặc định `true` nếu bệnh nhân chưa có hồ sơ khám).
 - Không chạm vào code `DrMayDayMobile`.
 - Không mở rộng refactor ngoài vùng `files_owned`.

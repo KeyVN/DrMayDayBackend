@@ -4,14 +4,14 @@ title: "Mở POST /api/v1/auth/signup và bổ sung hằng mã lỗi chuẩn Sli
 type: task-brief
 wave: 1
 size: S
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/auth-signup-slide-errors
 blocked_by: []
 blocks:
   - ./05-doctor-patients-search-and-create.md
-  - "06-medical-record-and-doctor-case-bridge.md (planned)"
+  - ./06-medical-record-and-doctor-case-bridge.md
 files_owned:
   - src/main/java/com/example/drmayday/common/exception/ErrorCode.java
   - src/main/java/com/example/drmayday/features/auth/controller/AuthController.java
@@ -86,7 +86,7 @@ files_readonly:
 - **Nhận từ `blocked_by`:** Không có — sẵn sàng chạy ngay ở Wave 1.
 - **Bàn giao cho `blocks`:**
   - [./05-doctor-patients-search-and-create.md](./05-doctor-patients-search-and-create.md) — Cung cấp các hằng mã lỗi chuẩn Slide trong `ErrorCode.java` (`SLIDE_CONFLICT`, `SLIDE_FORBIDDEN`, `SLIDE_NOT_FOUND`) và quy ước xử lý `Person`/`Patient` theo số điện thoại.
-  - `06-medical-record-and-doctor-case-bridge.md (planned)` — Tái sử dụng `SLIDE_FORBIDDEN("1009")` và `SLIDE_CONFLICT("1010")` cho kiểm tra `assigned_doctor_id` và trạng thái ca khám.
+  - [./06-medical-record-and-doctor-case-bridge.md](./06-medical-record-and-doctor-case-bridge.md) — Tái sử dụng `SLIDE_FORBIDDEN("1009")` và `SLIDE_CONFLICT("1010")` cho kiểm tra `assigned_doctor_id` và trạng thái ca khám.
 - **Lưu ý chồng lấn (Overlap):** `ErrorCode.java` do task `01` độc quyền sở hữu trong Wave 1 (`02` chỉ đọc). Tuyệt đối không sửa đổi mã số của các hằng `ErrorCode` cũ đang được kiểm thử ở `AdminControllerTest` hay `GlobalExceptionHandlerTest`.
 
 ## 5. Phạm vi Loại trừ (Out of Scope)

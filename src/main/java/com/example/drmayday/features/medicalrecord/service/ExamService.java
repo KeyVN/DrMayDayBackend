@@ -1,5 +1,6 @@
 package com.example.drmayday.features.medicalrecord.service;
 
+import com.example.drmayday.entity.MedicalVisit;
 import com.example.drmayday.features.medicalrecord.dto.CreateExamRequest;
 import com.example.drmayday.features.medicalrecord.dto.ExamDetailResponse;
 import com.example.drmayday.features.medicalrecord.dto.ExamResponse;
@@ -20,4 +21,7 @@ public interface ExamService {
     ExamDetailResponse getExamDetails(Long examId);
     /** MEDICAL_RECORDS_UPDATE_EXAM - Updates general exam fields such as fever, temperature, serum collection, follow-up date, visit summary, next-visit plan, and instructions. */
     ExamResponse updateExam(Long examId, UpdateExamRequest request);
+
+    /** Ensures an initial MedicalVisit and CAP/MAN subtype row exist for the medical record bridge. */
+    MedicalVisit ensurePrimaryVisitBridge(Long recordId, Long doctorPersonId);
 }

@@ -4,12 +4,12 @@ import com.example.drmayday.common.dto.BaseResponse;
 import com.example.drmayday.features.medicalrecord.dto.*;
 import com.example.drmayday.features.medicalrecord.service.MedicalRecordService;
 import jakarta.validation.Valid;
-import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -21,39 +21,97 @@ public class MedicalRecordController {
         this.service = service;
     }
 
-    /**
-     * MEDICAL_RECORDS_LIST_MEDICAL_RECORDS - Returns a paginated medical-record list with optional patient, record-type, and status filters.
-     *
-     * @param patientId Optional patient identifier
-     * @param loaiBenhAn Optional CAP or MAN record type
-     * @param trangThai Optional record status
-     * @param page Requested page number
-     * @param size Maximum number of records per page
-     * @return The filtered page of medical records
-     */
-    @GetMapping("/medical-records")
-    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
-    public ResponseEntity<BaseResponse<MedicalRecordPageResponse>> listMedicalRecords(
-            @RequestParam(name = "patient_id", required = false) String patientId,
-            @RequestParam(name = "record_type", required = false) String loaiBenhAn,
-            @RequestParam(name = "status", required = false) String trangThai,
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        Page<MedicalRecordResponse> result = service.listMedicalRecords(patientId, loaiBenhAn, trangThai, page, size);
-        return ResponseEntity.ok(BaseResponse.ok(MedicalRecordPageResponse.from(result)));
+    /** MEDREC01 - Lists active classification questions and options for template routing. */
+    @GetMapping("/medical-records/classify-questions")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<BaseResponse<List<ClassifyQuestionResponse>>> getClassifyQuestions() {
+        return ResponseEntity.ok(BaseResponse.ok(service.getClassifyQuestions()));
     }
 
-    /**
-     * MEDICAL_RECORDS_GET_MEDICAL_RECORD - Returns the medical-record fields, CAP or MAN subtype, diagnosis, personal history, allergy context, and the applicable previous-episodes or infection-status context.
-     *
-     * @param id Medical-record identifier
-     * @return The medical record with its subtype and associated clinical contexts
-     */
-    @GetMapping("/medical-records/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR','PATIENT')")
-    public ResponseEntity<BaseResponse<MedicalRecordDetailResponse>> getMedicalRecord(
+    /** MEDREC02 - Resolves the recommended FormTemplate based on classification answers. */
+    @PostMapping("/medical-records/classify")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<BaseResponse<ClassifyTemplateResponse>> classifyTemplate(
+            @Valid @RequestBody ClassifyTemplateRequest request) {
+        return ResponseEntity.ok(BaseResponse.ok(service.classifyTemplate(request)));
+    }
+
+    /** MEDREC03 - Creates a dynamic medical record, initializes CAP/MAN subtype bridge, and claims draft answer images. */
+    @PostMapping("/medical-records")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
+    public ResponseEntity<BaseResponse<SlideMedicalRecordDetailResponse>> createSlideMedicalRecord(
+            @Valid @RequestBody SlideCreateMedicalRecordRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(BaseResponse.created(service.createSlideMedicalRecord(request)));
+    }
+
+    /** MEDREC13 - Lists paginated medical record summaries for the authenticated patient. */
+    @GetMapping("/medical-records/my-records")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN')")
+    public ResponseEntity<BaseResponse<SlidePaginatedResponse<SlideMedicalRecordSummaryResponse>>> getMyRecords(
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "page", defaultValue = "1") int page,
+            @RequestParam(name = "limit", required = false) Integer limit,
+            @RequestParam(name = "size", required = false) Integer size) {
+        int resolvedLimit = limit != null ? limit : (size != null ? size : 20);
+        return ResponseEntity.ok(BaseResponse.ok(service.getMySlideMedicalRecords(status, page, resolvedLimit)));
+    }
+
+    /** MEDREC04 / MEDREC13 - Lists paginated medical record summaries for doctor queue and patient history lookup. */
+    @GetMapping("/medical-records")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR','BAC_SI')")
+    public ResponseEntity<BaseResponse<SlidePaginatedResponse<SlideMedicalRecordSummaryResponse>>> listMedicalRecords(
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "patient_id", required = false) String patientId,
+            @RequestParam(name = "assigned_doctor_id", required = false) String assignedDoctorId,
+            @RequestParam(name = "page", defaultValue = "1") int page,
+            @RequestParam(name = "limit", required = false) Integer limit,
+            @RequestParam(name = "size", required = false) Integer size) {
+        int resolvedLimit = limit != null ? limit : (size != null ? size : 10);
+        return ResponseEntity.ok(BaseResponse.ok(
+                service.listSlideMedicalRecords(status, patientId, assignedDoctorId, page, resolvedLimit)));
+    }
+
+    /** MEDREC06 - Returns summary metadata for a medical record. */
+    @GetMapping("/medical-records/{id}/summary")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
+    public ResponseEntity<BaseResponse<SlideMedicalRecordSummaryResponse>> getMedicalRecordSummary(
             @PathVariable String id) {
-        return ResponseEntity.ok(BaseResponse.ok(service.getMedicalRecord(id)));
+        return ResponseEntity.ok(BaseResponse.ok(service.getSlideMedicalRecordSummary(id)));
+    }
+
+    /** MEDREC05 / MEDREC08 - Returns full Slide medical record detail with embedded 4-tier template and answers. */
+    @GetMapping("/medical-records/{id}")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
+    public ResponseEntity<BaseResponse<SlideMedicalRecordDetailResponse>> getMedicalRecord(
+            @PathVariable String id) {
+        return ResponseEntity.ok(BaseResponse.ok(service.getSlideMedicalRecordDetail(id)));
+    }
+
+    /** MEDREC10 - Upserts dynamic form answers on an active medical record with role-section enforcement. */
+    @PutMapping("/medical-records/{id}/answers")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
+    public ResponseEntity<BaseResponse<SlideMedicalRecordDetailResponse>> upsertMedicalRecordAnswers(
+            @PathVariable String id,
+            @Valid @RequestBody SlideUpsertAnswersRequest request) {
+        return ResponseEntity.ok(BaseResponse.ok(service.upsertSlideAnswers(id, request)));
+    }
+
+    /** MEDREC07 - Atomically claims a pending medical record for the authenticated doctor and bridges initial MedicalVisit. */
+    @PostMapping("/medical-records/{id}/claim")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
+    public ResponseEntity<BaseResponse<SlideMedicalRecordSummaryResponse>> claimMedicalRecord(
+            @PathVariable String id) {
+        return ResponseEntity.ok(BaseResponse.ok(service.claimSlideMedicalRecord(id)));
+    }
+
+    /** MEDREC11 - Closes or cancels an in-progress medical record by the assigned doctor and syncs instructions. */
+    @PostMapping("/medical-records/{id}/close")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
+    public ResponseEntity<BaseResponse<SlideMedicalRecordDetailResponse>> closeMedicalRecord(
+            @PathVariable String id,
+            @Valid @RequestBody SlideCloseMedicalRecordRequest request) {
+        return ResponseEntity.ok(BaseResponse.ok(service.closeSlideMedicalRecord(id, request)));
     }
 
     /**

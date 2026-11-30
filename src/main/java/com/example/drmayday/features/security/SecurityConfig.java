@@ -93,8 +93,8 @@ public class SecurityConfig {
             response.setCharacterEncoding("UTF-8");
 
             BaseResponse<Void> baseResponse = BaseResponse.error(
-                    ErrorCode.ADMIN_ROLE_REQUIRED.getCode(),
-                    ErrorCode.ADMIN_ROLE_REQUIRED.getMessage()
+                    ErrorCode.SLIDE_FORBIDDEN.getCode(),
+                    ErrorCode.SLIDE_FORBIDDEN.getMessage()
             );
             response.getWriter().write(objectMapper.writeValueAsString(baseResponse));
         };

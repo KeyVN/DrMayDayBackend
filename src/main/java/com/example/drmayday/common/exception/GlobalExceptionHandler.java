@@ -69,8 +69,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<BaseResponse<Void>> handleAccessDeniedException(AccessDeniedException ex) {
         log.warn("Access denied due to insufficient permissions: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(BaseResponse.error(ErrorCode.ADMIN_ROLE_REQUIRED.getCode(),
-                        ErrorCode.ADMIN_ROLE_REQUIRED.getMessage()));
+                .body(BaseResponse.error(ErrorCode.SLIDE_FORBIDDEN.getCode(),
+                        ErrorCode.SLIDE_FORBIDDEN.getMessage()));
     }
 
     @ExceptionHandler(AuthenticationException.class)

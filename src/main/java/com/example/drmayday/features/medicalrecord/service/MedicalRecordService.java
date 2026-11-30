@@ -27,4 +27,25 @@ public interface MedicalRecordService {
 
     /** MEDICAL_RECORDS_UPSERT_SELF_HISTORY - Creates or updates a patient's record-level history, including atopic, thyroid, autoimmune, allergy, anaphylaxis, chronic infection, and other disease history. */
     SelfHistoryResponse upsertSelfHistory(UpsertSelfHistoryRequest req);
+
+    List<ClassifyQuestionResponse> getClassifyQuestions();
+
+    ClassifyTemplateResponse classifyTemplate(ClassifyTemplateRequest req);
+
+    SlideMedicalRecordDetailResponse createSlideMedicalRecord(SlideCreateMedicalRecordRequest req);
+
+    SlidePaginatedResponse<SlideMedicalRecordSummaryResponse> getMySlideMedicalRecords(String status, int page, int limit);
+
+    SlidePaginatedResponse<SlideMedicalRecordSummaryResponse> listSlideMedicalRecords(
+            String status, String patientId, String assignedDoctorId, int page, int limit);
+
+    SlideMedicalRecordSummaryResponse getSlideMedicalRecordSummary(String id);
+
+    SlideMedicalRecordDetailResponse getSlideMedicalRecordDetail(String id);
+
+    SlideMedicalRecordDetailResponse upsertSlideAnswers(String id, SlideUpsertAnswersRequest req);
+
+    SlideMedicalRecordSummaryResponse claimSlideMedicalRecord(String id);
+
+    SlideMedicalRecordDetailResponse closeSlideMedicalRecord(String id, SlideCloseMedicalRecordRequest req);
 }

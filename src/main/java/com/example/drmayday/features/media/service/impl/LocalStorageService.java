@@ -6,8 +6,13 @@ import com.example.drmayday.features.media.service.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,6 +27,7 @@ import java.util.UUID;
 public class LocalStorageService implements StorageService {
 
     private static final Logger log = LoggerFactory.getLogger(LocalStorageService.class);
+    private static final String DEFAULT_PLACEHOLDER_URL_PREFIX = "http://localhost:9000/drmayday/attachments";
     private static final int MAX_ORIGINAL_NAME_LENGTH = 255;
     private static final int MAX_FORMAT_LENGTH = 50;
 
@@ -32,7 +38,8 @@ public class LocalStorageService implements StorageService {
             @Value("${app.storage.upload-dir:${java.io.tmpdir}/drmayday-uploads/attachments}") String uploadDir,
             @Value("${app.storage.url-prefix:http://localhost:9000/drmayday/attachments}") String urlPrefix) {
         this.rootLocation = Paths.get(uploadDir).toAbsolutePath().normalize();
-        this.urlPrefix = urlPrefix.endsWith("/") ? urlPrefix.substring(0, urlPrefix.length() - 1) : urlPrefix;
+        String trimmed = urlPrefix == null ? "" : urlPrefix.trim();
+        this.urlPrefix = trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
         try {
             Files.createDirectories(this.rootLocation);
         } catch (IOException e) {
@@ -51,7 +58,9 @@ public class LocalStorageService implements StorageService {
 
         String storedFileName = UUID.randomUUID() + (extension.isEmpty() ? "" : "." + extension);
         String relativeStoragePath = "attachments/" + storedFileName;
-        String generatedUrl = urlPrefix + "/" + storedFileName;
+        String generatedUrl = urlPrefix.isEmpty()
+                ? "/api/v1/image-attachments/files/" + storedFileName
+                : urlPrefix + "/" + storedFileName;
 
         Path destinationFile = this.rootLocation.resolve(storedFileName).normalize();
         if (!destinationFile.startsWith(this.rootLocation)) {
@@ -77,22 +86,73 @@ public class LocalStorageService implements StorageService {
 
     @Override
     public void delete(String storagePath) {
-        if (storagePath == null || storagePath.isBlank()) {
+        Path target = resolveSafeStorageTarget(storagePath);
+        if (target == null) {
             return;
         }
         try {
-            Path fileNamePath = Paths.get(storagePath).getFileName();
-            if (fileNamePath == null) {
-                return;
-            }
-            Path target = this.rootLocation.resolve(fileNamePath.toString()).normalize();
-            if (!target.startsWith(this.rootLocation)) {
-                return;
-            }
             Files.deleteIfExists(target);
         } catch (Exception e) {
             log.warn("Failed to delete physical file {}: {}", storagePath, e.getMessage());
         }
+    }
+
+    @Override
+    public Resource loadAsResource(String storagePath) {
+        Path target = resolveSafeStorageTarget(storagePath);
+        if (target == null || !Files.exists(target) || !Files.isRegularFile(target) || !Files.isReadable(target)) {
+            throw new AppException(ErrorCode.ATTACHMENT_NOT_FOUND, "Không tìm thấy tệp đính kèm");
+        }
+        return new FileSystemResource(target);
+    }
+
+    @Override
+    public String resolvePublicUrl(Long attachmentId, String storedUrl, String storagePath) {
+        if (storedUrl != null && !storedUrl.isBlank()
+                && !storedUrl.startsWith("/")
+                && !isDefaultPlaceholderUrl(storedUrl)) {
+            return storedUrl;
+        }
+        if (attachmentId != null) {
+            return buildContentEndpointUrl(attachmentId);
+        }
+        return storedUrl;
+    }
+
+    private Path resolveSafeStorageTarget(String storagePath) {
+        if (storagePath == null || storagePath.isBlank()) {
+            return null;
+        }
+        String normalized = storagePath.replace('\\', '/').trim();
+        if (normalized.contains("..") || normalized.contains("\0")) {
+            return null;
+        }
+        if (normalized.startsWith("attachments/")) {
+            normalized = normalized.substring("attachments/".length());
+        }
+        if (normalized.isEmpty() || normalized.contains("/")) {
+            return null;
+        }
+        Path target = this.rootLocation.resolve(normalized).normalize();
+        if (!target.startsWith(this.rootLocation) || !this.rootLocation.equals(target.getParent())) {
+            return null;
+        }
+        return target;
+    }
+
+    private boolean isDefaultPlaceholderUrl(String url) {
+        return url.equals(DEFAULT_PLACEHOLDER_URL_PREFIX)
+                || url.startsWith(DEFAULT_PLACEHOLDER_URL_PREFIX + "/");
+    }
+
+    private String buildContentEndpointUrl(Long attachmentId) {
+        String contentPath = "/api/v1/image-attachments/" + attachmentId + "/content";
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes) {
+            return ServletUriComponentsBuilder.fromCurrentContextPath()
+                    .path(contentPath)
+                    .toUriString();
+        }
+        return contentPath;
     }
 
     private String sanitizeFilename(String rawName) {

@@ -1055,7 +1055,7 @@ CREATE TABLE public.donthuoc (
 
 CREATE TABLE public.tepdinhkem (
     ma_tep_dinh_kem    BIGINT GENERATED ALWAYS AS IDENTITY,
-    ma_ho_so           BIGINT NOT NULL,
+    ma_ho_so           BIGINT,
     ma_tai_khoan       BIGINT,
     ten_tep_goc        VARCHAR(255) NOT NULL,
     duong_dan_luu_tru  VARCHAR(500) NOT NULL,

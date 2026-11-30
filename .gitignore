@@ -66,9 +66,14 @@ Thumbs.db
 [Dd]esktop.ini
 
 # --- Project Specific Ignored Folders ---
-docs/
+docs/*
+!docs/adr/
+!docs/epic/
+!docs/dispatch/
 
 # --- Local AI Tooling ---
+.worktrees/
+worktrees/
 .claude/
 .agents/
 AGENTS.md

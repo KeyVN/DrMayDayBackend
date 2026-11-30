@@ -107,6 +107,12 @@ class LabResultServiceImplTest {
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
 
+    private void loginAsPatient(long userId, long personId, String role) {
+        UserPrincipal principal = UserPrincipal.create(userId, personId, "0912345678", role);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+    }
+
     private static void assertError(ErrorCode expected, Executable call) {
         AppException ex = assertThrows(AppException.class, call);
         assertEquals(expected, ex.getErrorCode());
@@ -357,6 +363,36 @@ class LabResultServiceImplTest {
         @DisplayName("[Exception Path] Patient reads another patients result")
         void getLabResults_patient_reads_another_patients_result() {
             loginAsPatient(99L);
+            when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
+                    .thenReturn(Optional.of(parent("CAP")));
+            when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit("CAP")));
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build()));
+
+            assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, () -> service.getLabResults(VISIT_ID));
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Patient with personId != userId reads own result via personId")
+        void getLabResults_patientWithDistinctPersonId_readsOwnResult() {
+            loginAsPatient(500L, PATIENT_ID, "PATIENT");
+            when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
+                    .thenReturn(Optional.of(parent("CAP")));
+            when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit("CAP")));
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build()));
+            when(acuteRepository.findById(RESULT_ID)).thenReturn(Optional.empty());
+
+            LabResultResponse res = service.getLabResults(VISIT_ID);
+
+            assertEquals("CAP", res.getLoai());
+            assertEquals(String.valueOf(RECORD_ID), res.getRecordId());
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Patient whose userId matches owner but personId differs is rejected with 3106")
+        void getLabResults_patientWithMatchingUserIdButDifferentPersonId_rejected3106() {
+            loginAsPatient(PATIENT_ID, 999L, "PATIENT");
             when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
                     .thenReturn(Optional.of(parent("CAP")));
             when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit("CAP")));

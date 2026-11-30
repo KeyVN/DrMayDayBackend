@@ -27,6 +27,7 @@ public class LesionPhoto {
     @Column(name = "so_luong_not_san") private Integer whealCount;
     @Column(name = "chi_so_auas_cuc_bo", precision = 5, scale = 2) private BigDecimal localAuasIndex;
     @Column(name = "url_anh", length = 500) private String imageUrl;
+    @Column(name = "url_anh_phan_tich", length = 500) private String annotatedUrl;
     @Column(name = "thoi_diem_tao", nullable = false) private OffsetDateTime createdAt;
     @Column(name = "thoi_diem_cap_nhat", nullable = false) private OffsetDateTime updatedAt;
 

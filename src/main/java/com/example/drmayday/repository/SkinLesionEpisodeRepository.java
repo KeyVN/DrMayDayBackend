@@ -1,6 +1,8 @@
 package com.example.drmayday.repository;
 
 import com.example.drmayday.entity.SkinLesionEpisode;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,4 +22,24 @@ public interface SkinLesionEpisodeRepository extends JpaRepository<SkinLesionEpi
 
     @Query("SELECT e FROM SkinLesionEpisode e ORDER BY e.onsetAt DESC NULLS LAST, e.skinLesionEpisodeId DESC")
     List<SkinLesionEpisode> findAllOrderByOnsetAtDesc();
+
+    @Query(value = """
+            SELECT e FROM SkinLesionEpisode e
+            WHERE e.medicalRecordId = :recordId OR e.chronicMedicalRecordId = :recordId
+            ORDER BY e.onsetAt DESC NULLS LAST, e.skinLesionEpisodeId DESC
+            """,
+            countQuery = """
+            SELECT COUNT(e) FROM SkinLesionEpisode e
+            WHERE e.medicalRecordId = :recordId OR e.chronicMedicalRecordId = :recordId
+            """)
+    Page<SkinLesionEpisode> findByRecordIdForSlide(@Param("recordId") Long recordId, Pageable pageable);
+
+    @Query(value = """
+            SELECT e FROM SkinLesionEpisode e
+            ORDER BY e.onsetAt DESC NULLS LAST, e.skinLesionEpisodeId DESC
+            """,
+            countQuery = """
+            SELECT COUNT(e) FROM SkinLesionEpisode e
+            """)
+    Page<SkinLesionEpisode> findAllForSlide(Pageable pageable);
 }

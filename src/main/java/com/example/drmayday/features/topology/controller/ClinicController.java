@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
+@RequestMapping("/api/v1")
 public class ClinicController {
 
     private final ClinicService clinicService;
@@ -23,7 +24,7 @@ public class ClinicController {
     }
 
     /** TOPOLOGY_CREATE_CLINIC - Creates a clinic under an existing branch. */
-    @PostMapping("/api/v1/branches/{branch_id}/clinics")
+    @PostMapping("/branches/{branch_id}/clinics")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<BaseResponse<ClinicResponse>> createClinic(
             @PathVariable("branch_id") Long branchId,
@@ -33,21 +34,21 @@ public class ClinicController {
     }
 
     /** TOPOLOGY_LIST_CLINICS - Lists clinics in a branch ordered by clinic ID. */
-    @GetMapping("/api/v1/branches/{branch_id}/clinics")
+    @GetMapping("/branches/{branch_id}/clinics")
     public ResponseEntity<BaseResponse<List<ClinicResponse>>> listClinics(
             @PathVariable("branch_id") Long branchId) {
         return ResponseEntity.ok(BaseResponse.success(clinicService.listClinics(branchId)));
     }
 
     /** TOPOLOGY_GET_CLINIC - Retrieves clinic details by ID. */
-    @GetMapping("/api/v1/clinics/{clinic_id}")
+    @GetMapping("/clinics/{clinic_id}")
     public ResponseEntity<BaseResponse<ClinicResponse>> getClinic(
             @PathVariable("clinic_id") Long clinicId) {
         return ResponseEntity.ok(BaseResponse.success(clinicService.getClinic(clinicId)));
     }
 
     /** TOPOLOGY_UPDATE_CLINIC - Updates a clinic's name. */
-    @PutMapping("/api/v1/clinics/{clinic_id}")
+    @PutMapping("/clinics/{clinic_id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<BaseResponse<ClinicResponse>> updateClinic(
             @PathVariable("clinic_id") Long clinicId,
@@ -56,7 +57,7 @@ public class ClinicController {
     }
 
     /** TOPOLOGY_DELETE_CLINIC - Deletes a clinic when no exam session references it. */
-    @DeleteMapping("/api/v1/clinics/{clinic_id}")
+    @DeleteMapping("/clinics/{clinic_id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<BaseResponse<Void>> deleteClinic(
             @PathVariable("clinic_id") Long clinicId) {

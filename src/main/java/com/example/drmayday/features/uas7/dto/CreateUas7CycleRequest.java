@@ -16,8 +16,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class CreateUas7CycleRequest {
 
-    @JsonProperty("ngay_bat_dau")
-    @JsonAlias({"startDate", "start_date"})
+    @JsonProperty("start_date")
+    @JsonAlias({"startDate", "ngay_bat_dau"})
     @NotNull(message = "2001")
     private LocalDate ngayBatDau;
 }

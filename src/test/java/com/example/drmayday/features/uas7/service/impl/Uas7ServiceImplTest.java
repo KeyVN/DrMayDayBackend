@@ -14,6 +14,7 @@ import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.Uas7ScoreResponse;
+import com.example.drmayday.features.uas7.dto.UpdateUas7DailyScoreRequest;
 import com.example.drmayday.features.uas7.dto.UpdateUas7CycleStatusRequest;
 import com.example.drmayday.repository.ChronicUrticariaRecordRepository;
 import com.example.drmayday.repository.DailyUasLogRepository;
@@ -129,7 +130,7 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_GET_USA7SCORES_ELIGIBILITY")
+    @DisplayName("UAS7_SCORE_GET_ELIGIBILITY")
     class CheckEligibilityTests {
 
         @Test
@@ -175,7 +176,7 @@ class Uas7ServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Eligible without cycle")
+        @DisplayName("[Alternate Path] No active cycle covers today — patient is not eligible")
         void checkEligibility_eligible_without_cycle() {
             LocalDate today = LocalDate.now();
             when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
@@ -187,7 +188,7 @@ class Uas7ServiceImplTest {
 
             Uas7EligibilityResponse response = service.checkEligibility();
 
-            assertThat(response.isEligible()).isTrue();
+            assertThat(response.isEligible()).isFalse();
             assertThat(response.getActiveCycleId()).isNull();
             assertThat(response.getCurrentDayInCycle()).isNull();
             assertThat(response.isScoredToday()).isFalse();
@@ -204,7 +205,7 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_CREATE_USA7SCORES")
+    @DisplayName("UAS7_SCORE_CREATE_DAILY_SCORE")
     class CreateScoreTests {
 
         @Test
@@ -353,7 +354,121 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_GET_USA7SCORES_PATIENT")
+    @DisplayName("UAS7_SCORE_UPDATE_DAILY_SCORE")
+    class UpdateDailyScoreTests {
+
+        @Test
+        @DisplayName("[Happy Path] Updating HSS preserves unspecified fields and recalculates the daily total")
+        void updateDailyScore_hssOnly_updatesScoreAndPreservesFields() {
+            DailyUasLog score = DailyUasLog.builder()
+                    .dailyUasLogId(101L)
+                    .trackingCycleId(CYCLE_ID)
+                    .chronicMedicalRecordId(RECORD_ID)
+                    .patientId(PATIENT_ID)
+                    .scoreDate(LocalDate.of(2026, 11, 20))
+                    .cycleDay((short) 4)
+                    .whealScoreHss((short) 1)
+                    .itchScoreIss((short) 2)
+                    .dailyUasScore((short) 3)
+                    .medicationAdherenceStatus("DUNG_DEU")
+                    .dayStatus("HOP_LE")
+                    .build();
+            when(dailyUasLogRepository.findById(101L)).thenReturn(Optional.of(score));
+            when(dailyUasLogRepository.saveAndFlush(any(DailyUasLog.class))).thenAnswer(invocation -> {
+                DailyUasLog saved = invocation.getArgument(0);
+                saved.setDailyUasScore((short) (saved.getWhealScoreHss() + saved.getItchScoreIss()));
+                return saved;
+            });
+
+            var response = service.updateDailyScore(101L,
+                    UpdateUas7DailyScoreRequest.builder().hssScore(3).build());
+
+            assertThat(response.getUas7ScoreId()).isEqualTo(101L);
+            assertThat(response.getDailyUasScore()).isEqualTo(5);
+            assertThat(response.getIssScore()).isEqualTo(2);
+            assertThat(response.getScoreDate()).isEqualTo(LocalDate.of(2026, 11, 20));
+            assertThat(response.getCycleDayNumber()).isEqualTo(4);
+            assertThat(response.getMedicationAdherenceStatus()).isEqualTo("DUNG_DEU");
+            assertThat(response.getDailyStatus()).isEqualTo("HOP_LE");
+            assertThat(response.getUpdatedAt()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Updating medication and daily status leaves score values unchanged")
+        void updateDailyScore_statusFields_updatesStatusesOnly() {
+            DailyUasLog score = DailyUasLog.builder()
+                    .dailyUasLogId(101L)
+                    .trackingCycleId(CYCLE_ID)
+                    .chronicMedicalRecordId(RECORD_ID)
+                    .patientId(PATIENT_ID)
+                    .scoreDate(LocalDate.of(2026, 11, 20))
+                    .cycleDay((short) 1)
+                    .whealScoreHss((short) 2)
+                    .itchScoreIss((short) 1)
+                    .dailyUasScore((short) 3)
+                    .build();
+            when(dailyUasLogRepository.findById(101L)).thenReturn(Optional.of(score));
+            when(dailyUasLogRepository.saveAndFlush(any(DailyUasLog.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+            var response = service.updateDailyScore(101L, UpdateUas7DailyScoreRequest.builder()
+                    .medicationAdherenceStatus("  DUNG_DEU ")
+                    .dailyStatus("KHONG_HOP_LE")
+                    .build());
+
+            assertThat(response.getHssScore()).isEqualTo(2);
+            assertThat(response.getIssScore()).isEqualTo(1);
+            assertThat(response.getMedicationAdherenceStatus()).isEqualTo("DUNG_DEU");
+            assertThat(response.getDailyStatus()).isEqualTo("KHONG_HOP_LE");
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Missing fields, invalid score, status, identifier, or owner are rejected")
+        void updateDailyScore_invalidInputOrOwner_throwsExpectedErrors() {
+            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    () -> service.updateDailyScore(101L, new UpdateUas7DailyScoreRequest()));
+
+            DailyUasLog score = DailyUasLog.builder()
+                    .dailyUasLogId(101L)
+                    .patientId(PATIENT_ID)
+                    .whealScoreHss((short) 2)
+                    .itchScoreIss((short) 2)
+                    .build();
+            when(dailyUasLogRepository.findById(101L)).thenReturn(Optional.of(score));
+            assertError(ErrorCode.UAS7_SCORE_OUT_OF_RANGE,
+                    () -> service.updateDailyScore(101L, UpdateUas7DailyScoreRequest.builder().issScore(4).build()));
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.updateDailyScore(101L, UpdateUas7DailyScoreRequest.builder()
+                            .dailyStatus("UNKNOWN").build()));
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.updateDailyScore(101L, UpdateUas7DailyScoreRequest.builder()
+                            .medicationAdherenceStatus(" ".repeat(51)).build()));
+
+            when(dailyUasLogRepository.findById(999L)).thenReturn(Optional.empty());
+            assertError(ErrorCode.RESOURCE_NOT_FOUND,
+                    () -> service.updateDailyScore(999L, UpdateUas7DailyScoreRequest.builder().hssScore(1).build()));
+
+            score.setPatientId(OTHER_PATIENT_ID);
+            assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                    () -> service.updateDailyScore(101L, UpdateUas7DailyScoreRequest.builder().hssScore(1).build()));
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Repository failure propagates without returning a successful response")
+        void updateDailyScore_repositoryFailure_propagatesException() {
+            DailyUasLog score = DailyUasLog.builder().dailyUasLogId(101L).patientId(PATIENT_ID).build();
+            when(dailyUasLogRepository.findById(101L)).thenReturn(Optional.of(score));
+            when(dailyUasLogRepository.saveAndFlush(any(DailyUasLog.class)))
+                    .thenThrow(new IllegalStateException("database unavailable"));
+
+            assertThatThrownBy(() -> service.updateDailyScore(101L,
+                            UpdateUas7DailyScoreRequest.builder().hssScore(1).build()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("database unavailable");
+        }
+    }
+
+    @Nested
+    @DisplayName("UAS7_SCORE_LIST_PATIENT_SCORES")
     class GetPatientScoresTests {
 
         @Test
@@ -425,7 +540,7 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_CREATE_USA7_CYCLE")
+    @DisplayName("UAS7_SCORE_CREATE_CYCLE")
     class CreateCycleTests {
 
         @Test
@@ -481,7 +596,7 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_GET_LIST_USA7_CYCLES")
+    @DisplayName("UAS7_SCORE_LIST_CYCLES")
     class GetPatientCyclesTests {
 
         @Test
@@ -529,7 +644,7 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_GET_USA7_CYCLE_DETAIL")
+    @DisplayName("UAS7_SCORE_GET_CYCLE")
     class GetCycleDetailTests {
 
         @Test
@@ -569,7 +684,7 @@ class Uas7ServiceImplTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_UPDATE_USA7_CYCLE_STATUS")
+    @DisplayName("UAS7_SCORE_UPDATE_CYCLE_STATUS")
     class UpdateCycleStatusTests {
 
         @Test

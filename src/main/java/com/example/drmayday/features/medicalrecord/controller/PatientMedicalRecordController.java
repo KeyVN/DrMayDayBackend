@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/patients")
+@RequestMapping("/api/v1/patients/{patient_id}/medical-records")
 public class PatientMedicalRecordController {
     private final MedicalRecordService medicalRecordService;
 
@@ -29,7 +29,7 @@ public class PatientMedicalRecordController {
      * @param request Medical-record details and classification data
      * @return The newly created medical record
      */
-    @PostMapping("/{patient_id}/medical-records")
+    @PostMapping
     @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<MedicalRecordResponse>> createMedicalRecord(
             @PathVariable("patient_id") Long patientId,
@@ -45,7 +45,7 @@ public class PatientMedicalRecordController {
      * @param patientId Patient identifier
      * @return The patient's exam-history entries
      */
-    @GetMapping("/{patient_id}/medical-records/history")
+    @GetMapping("/history")
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<List<ExamHistoryResponse>>> getPatientRecordHistory(
             @PathVariable("patient_id") String patientId) {

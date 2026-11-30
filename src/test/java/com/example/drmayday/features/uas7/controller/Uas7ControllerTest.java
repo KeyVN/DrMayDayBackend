@@ -7,8 +7,10 @@ import com.example.drmayday.features.uas7.dto.CreateUas7CycleRequest;
 import com.example.drmayday.features.uas7.dto.CreateUas7ScoreRequest;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
+import com.example.drmayday.features.uas7.dto.Uas7DailyScoreResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.Uas7ScoreResponse;
+import com.example.drmayday.features.uas7.dto.UpdateUas7DailyScoreRequest;
 import com.example.drmayday.features.uas7.dto.UpdateUas7CycleStatusRequest;
 import com.example.drmayday.features.uas7.service.Uas7Service;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,7 +57,7 @@ class Uas7ControllerTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_GET_USA7SCORES_ELIGIBILITY")
+    @DisplayName("UAS7_SCORE_GET_ELIGIBILITY")
     class EligibilityTests {
 
         @Test
@@ -93,7 +95,7 @@ class Uas7ControllerTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_CREATE_USA7SCORES")
+    @DisplayName("UAS7_SCORE_CREATE_DAILY_SCORE")
     class CreateScoreTests {
 
         @Test
@@ -115,12 +117,12 @@ class Uas7ControllerTest {
 
             mockMvc.perform(post("/api/v1/uas7-scores")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"record_id\":20,\"hss_score\":2,\"iss_score\":3,\"date\":\"2026-11-20\",\"trang_thai_dung_thuoc\":\"DUNG_DEU\"}"))
+                            .content("{\"record_id\":20,\"hss_score\":2,\"iss_score\":3,\"date\":\"2026-11-20\",\"medication_adherence_status\":\"DUNG_DEU\"}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
                     .andExpect(jsonPath("$.data.uas7_id").value("101"))
                     .andExpect(jsonPath("$.data.total_score").value(5))
-                    .andExpect(jsonPath("$.data.ngay_thu_may_trong_chu_ky").value(1));
+                    .andExpect(jsonPath("$.data.cycle_day_number").value(1));
         }
 
         @Test
@@ -151,7 +153,75 @@ class Uas7ControllerTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_GET_USA7SCORES_PATIENT")
+    @DisplayName("UAS7_SCORE_UPDATE_DAILY_SCORE")
+    class UpdateDailyScoreTests {
+
+        @Test
+        @DisplayName("[Happy Path] Valid partial update returns the refreshed daily score")
+        void updateDailyScore_validPartialUpdate_returnsUpdatedScore() throws Exception {
+            when(uas7Service.updateDailyScore(eq(101L), any(UpdateUas7DailyScoreRequest.class)))
+                    .thenReturn(Uas7DailyScoreResponse.builder()
+                            .uas7ScoreId(101L)
+                            .cycleId(30L)
+                            .chronicRecordId(20L)
+                            .patientId(2L)
+                            .scoreDate(LocalDate.of(2026, 11, 20))
+                            .cycleDayNumber(1)
+                            .hssScore(3)
+                            .issScore(3)
+                            .dailyUasScore(6)
+                            .dailyStatus("HOP_LE")
+                            .build());
+
+            mockMvc.perform(put("/api/v1/uas7-scores/101")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"hss_score\":3}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.uas7_score_id").value(101))
+                    .andExpect(jsonPath("$.data.daily_uas_score").value(6))
+                    .andExpect(jsonPath("$.data.patient_id").value(2));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Unknown score identifier returns not found")
+        void updateDailyScore_unknownScore_returnsNotFound() throws Exception {
+            when(uas7Service.updateDailyScore(eq(999L), any(UpdateUas7DailyScoreRequest.class)))
+                    .thenThrow(new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+
+            mockMvc.perform(put("/api/v1/uas7-scores/999")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"iss_score\":2}"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("2006"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Non-numeric score identifier returns parameter type error")
+        void updateDailyScore_nonNumericId_returnsTypeError() throws Exception {
+            mockMvc.perform(put("/api/v1/uas7-scores/not-a-number")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"iss_score\":2}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2002"));
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Service failure returns standard server error")
+        void updateDailyScore_serviceFailure_returnsServerError() throws Exception {
+            when(uas7Service.updateDailyScore(eq(101L), any(UpdateUas7DailyScoreRequest.class)))
+                    .thenThrow(new IllegalStateException("database unavailable"));
+
+            mockMvc.perform(put("/api/v1/uas7-scores/101")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"iss_score\":2}"))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.code").value("9999"));
+        }
+    }
+
+    @Nested
+    @DisplayName("UAS7_SCORE_LIST_PATIENT_SCORES")
     class GetPatientScoresTests {
 
         @Test
@@ -184,7 +254,7 @@ class Uas7ControllerTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_CREATE_USA7_CYCLE")
+    @DisplayName("UAS7_SCORE_CREATE_CYCLE")
     class CreateCycleTests {
 
         @Test
@@ -202,11 +272,11 @@ class Uas7ControllerTest {
 
             mockMvc.perform(post("/api/v1/patients/2/uas7-cycles")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"ngay_bat_dau\":\"2026-10-20\"}"))
+                            .content("{\"start_date\":\"2026-10-20\"}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
                     .andExpect(jsonPath("$.data.cycle_id").value("30"))
-                    .andExpect(jsonPath("$.data.ngay_ket_thuc").value("2026-10-26"));
+                    .andExpect(jsonPath("$.data.end_date").value("2026-10-26"));
         }
 
         @Test
@@ -217,14 +287,14 @@ class Uas7ControllerTest {
 
             mockMvc.perform(post("/api/v1/patients/2/uas7-cycles")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"ngay_bat_dau\":\"2026-10-20\"}"))
+                            .content("{\"start_date\":\"2026-10-20\"}"))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("5006"));
         }
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_GET_LIST_USA7_CYCLES")
+    @DisplayName("UAS7_SCORE_LIST_CYCLES")
     class GetPatientCyclesTests {
 
         @Test
@@ -239,13 +309,13 @@ class Uas7ControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.length()").value(2))
-                    .andExpect(jsonPath("$.data[0].so_ngay_hop_le").value(7))
-                    .andExpect(jsonPath("$.data[1].so_ngay_hop_le").value(3));
+                    .andExpect(jsonPath("$.data[0].eligible_day_count").value(7))
+                    .andExpect(jsonPath("$.data[1].eligible_day_count").value(3));
         }
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_GET_USA7_CYCLE_DETAIL")
+    @DisplayName("UAS7_SCORE_GET_CYCLE")
     class GetCycleDetailTests {
 
         @Test
@@ -261,7 +331,7 @@ class Uas7ControllerTest {
             mockMvc.perform(get("/api/v1/uas7-cycles/30"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.so_ngay_hop_le").value(4))
+                    .andExpect(jsonPath("$.data.eligible_day_count").value(4))
                     .andExpect(jsonPath("$.data.logs.length()").value(1));
         }
 
@@ -277,7 +347,7 @@ class Uas7ControllerTest {
     }
 
     @Nested
-    @DisplayName("USA7_SCORE_UPDATE_USA7_CYCLE_STATUS")
+    @DisplayName("UAS7_SCORE_UPDATE_CYCLE_STATUS")
     class UpdateCycleStatusTests {
 
         @Test
@@ -294,10 +364,10 @@ class Uas7ControllerTest {
 
             mockMvc.perform(put("/api/v1/uas7-cycles/30")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"trang_thai_chu_ky\":\"HOAN_THANH\"}"))
+                            .content("{\"cycle_status\":\"HOAN_THANH\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.trang_thai_chu_ky").value("HOAN_THANH"));
+                    .andExpect(jsonPath("$.data.cycle_status").value("HOAN_THANH"));
         }
 
         @Test
@@ -308,7 +378,7 @@ class Uas7ControllerTest {
 
             mockMvc.perform(put("/api/v1/uas7-cycles/30")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"trang_thai_chu_ky\":\"DANG_THEO_DOI\"}"))
+                            .content("{\"cycle_status\":\"DANG_THEO_DOI\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("5007"));
         }

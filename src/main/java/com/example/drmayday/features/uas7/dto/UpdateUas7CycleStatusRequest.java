@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class UpdateUas7CycleStatusRequest {
 
-    @JsonProperty("trang_thai_chu_ky")
+    @JsonProperty("cycle_status")
     @JsonAlias({"cycleStatus", "cycle_status"})
     @NotBlank(message = "2001")
     private String trangThaiChuKy;

@@ -8,6 +8,7 @@ import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
+import com.example.drmayday.features.auth.dto.SignupRequest;
 import com.example.drmayday.features.auth.service.AuthService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -64,6 +65,248 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @Nested
+    @DisplayName("AUTH_SIGNUP")
+    class SignupTests {
+
+        private static final String SIGNUP_PHONE = "0987654321";
+
+        @Test
+        @DisplayName("[Happy Path] Valid patient signup payload — returns 201 Created with token and user info")
+        void signup_validRequest_returnsCreatedTokenResponse() throws Exception {
+            SignupRequest expectedRequest = new SignupRequest(
+                    SIGNUP_PHONE, "optional@mail.com", "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT");
+            when(authService.signup(expectedRequest))
+                    .thenReturn(new LoginResponse(
+                            "signed-token",
+                            "Bearer",
+                            3600,
+                            new LoginResponse.UserInfo(
+                                    10L, 10L, SIGNUP_PHONE, "Nguyễn Văn B", SIGNUP_PHONE, 4L, "benh_nhan", true)
+                    ));
+
+            mockMvc.perform(post(BASE_URL + "/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"0987654321",
+                                      "email":"optional@mail.com",
+                                      "password":"Password@123",
+                                      "confirm_password":"Password@123",
+                                      "full_name":"Nguyễn Văn B",
+                                      "role":"PATIENT"
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.message").value("Tạo thành công"))
+                    .andExpect(jsonPath("$.data.access_token").value("signed-token"))
+                    .andExpect(jsonPath("$.data.token_type").value("Bearer"))
+                    .andExpect(jsonPath("$.data.expires_in").value(3600))
+                    .andExpect(jsonPath("$.data.user.user_id").value(10))
+                    .andExpect(jsonPath("$.data.user.person_id").value(10))
+                    .andExpect(jsonPath("$.data.user.username").value(SIGNUP_PHONE))
+                    .andExpect(jsonPath("$.data.user.full_name").value("Nguyễn Văn B"))
+                    .andExpect(jsonPath("$.data.user.phone_number").value(SIGNUP_PHONE))
+                    .andExpect(jsonPath("$.data.user.role_id").value(4))
+                    .andExpect(jsonPath("$.data.user.role_name").value("benh_nhan"))
+                    .andExpect(jsonPath("$.data.user.is_active").value(true));
+
+            verify(authService).signup(expectedRequest);
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Minimal payload without email, confirm_password, or role — returns 201 Created")
+        void signup_minimalPayload_returnsCreated() throws Exception {
+            SignupRequest expectedRequest = new SignupRequest(
+                    SIGNUP_PHONE, null, "Password@123", null, "Nguyễn Văn B", null);
+            when(authService.signup(expectedRequest))
+                    .thenReturn(new LoginResponse(
+                            "signed-token",
+                            "Bearer",
+                            3600,
+                            new LoginResponse.UserInfo(
+                                    10L, 10L, SIGNUP_PHONE, "Nguyễn Văn B", SIGNUP_PHONE, 4L, "benh_nhan", true)
+                    ));
+
+            mockMvc.perform(post(BASE_URL + "/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"0987654321",
+                                      "password":"Password@123",
+                                      "full_name":"Nguyễn Văn B"
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.data.access_token").value("signed-token"));
+
+            verify(authService).signup(expectedRequest);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Blank phone — returns 400 with code 2001 without service call")
+        void signup_blankPhone_returnsMissingParameterError() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"",
+                                      "password":"Password@123",
+                                      "full_name":"Nguyễn Văn B"
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2001"))
+                    .andExpect(jsonPath("$.message").value("Thiếu tham số bắt buộc"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+
+            verify(authService, never()).signup(any(SignupRequest.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Missing full_name — returns 400 with code 2001 without service call")
+        void signup_missingFullName_returnsMissingParameterError() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"0987654321",
+                                      "password":"Password@123"
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2001"))
+                    .andExpect(jsonPath("$.message").value("Thiếu tham số bắt buộc"));
+
+            verify(authService, never()).signup(any(SignupRequest.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Invalid phone format — returns 400 with code 2004 without service call")
+        void signup_invalidPhoneFormat_returnsPhoneFormatError() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"not-a-phone",
+                                      "password":"Password@123",
+                                      "full_name":"Nguyễn Văn B"
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2004"))
+                    .andExpect(jsonPath("$.message").value("Định dạng số điện thoại không hợp lệ"));
+
+            verify(authService, never()).signup(any(SignupRequest.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Full name over 150 chars — returns 400 with code 2003 without service call")
+        void signup_fullNameTooLong_returnsInvalidParameterValue() throws Exception {
+            String longName = "A".repeat(151);
+            mockMvc.perform(post(BASE_URL + "/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"0987654321",
+                                      "password":"Password@123",
+                                      "full_name":"%s"
+                                    }
+                                    """.formatted(longName)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"))
+                    .andExpect(jsonPath("$.message").value("Giá trị tham số không hợp lệ"));
+
+            verify(authService, never()).signup(any(SignupRequest.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Mismatched confirm_password — returns 400 with code 2003")
+        void signup_mismatchedConfirmPassword_returnsInvalidParameterValue() throws Exception {
+            when(authService.signup(any(SignupRequest.class)))
+                    .thenThrow(new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Mật khẩu và mật khẩu xác nhận không khớp"));
+
+            mockMvc.perform(post(BASE_URL + "/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"0987654321",
+                                      "password":"Password@123",
+                                      "confirm_password":"Different@123",
+                                      "full_name":"Nguyễn Văn B"
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Duplicate phone conflict — returns 409 with code 1010")
+        void signup_duplicatePhone_returnsSlideConflict() throws Exception {
+            when(authService.signup(any(SignupRequest.class)))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_CONFLICT, "Số điện thoại đã được đăng ký tài khoản"));
+
+            mockMvc.perform(post(BASE_URL + "/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"0987654321",
+                                      "password":"Password@123",
+                                      "confirm_password":"Password@123",
+                                      "full_name":"Nguyễn Văn B"
+                                    }
+                                    """))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("1010"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Disallowed role DOCTOR — returns 403 with code 1009")
+        void signup_disallowedRole_returnsSlideForbidden() throws Exception {
+            when(authService.signup(any(SignupRequest.class)))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_FORBIDDEN, "Chỉ cho phép đăng ký tài khoản bệnh nhân"));
+
+            mockMvc.perform(post(BASE_URL + "/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"0987654321",
+                                      "password":"Password@123",
+                                      "confirm_password":"Password@123",
+                                      "full_name":"BS Test",
+                                      "role":"DOCTOR"
+                                    }
+                                    """))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1009"));
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Service throws unexpected exception — returns 500 with code 9999")
+        void signup_serviceThrows_returnsStandardServerError() throws Exception {
+            when(authService.signup(any(SignupRequest.class)))
+                    .thenThrow(new IllegalStateException("service unavailable"));
+
+            mockMvc.perform(post(BASE_URL + "/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"0987654321",
+                                      "password":"Password@123",
+                                      "confirm_password":"Password@123",
+                                      "full_name":"Nguyễn Văn B"
+                                    }
+                                    """))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.code").value("9999"))
+                    .andExpect(jsonPath("$.message").value("Lỗi hệ thống nội bộ"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+    }
 
     @Nested
     @DisplayName("AUTH_LOGIN")

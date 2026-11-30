@@ -5,8 +5,14 @@ import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
+import com.example.drmayday.features.auth.dto.SignupRequest;
 
 public interface AuthService {
+    /**
+     * AUTH_SIGNUP - Registers a patient account in one transaction and issues a JWT access token.
+     */
+    LoginResponse signup(SignupRequest request);
+
     /**
      * AUTH_LOGIN - Accepts a username or phone number and password, verifies an active account, and issues a JWT access token.
      */

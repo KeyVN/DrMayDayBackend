@@ -3,6 +3,9 @@ package com.example.drmayday.features.auth.service.impl;
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.SecurityUtils;
+import com.example.drmayday.entity.Patient;
+import com.example.drmayday.entity.Person;
+import com.example.drmayday.entity.Role;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.auth.config.AuthenticationProperties;
 import com.example.drmayday.features.auth.dto.ChangePasswordRequest;
@@ -10,10 +13,15 @@ import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
+import com.example.drmayday.features.auth.dto.SignupRequest;
 import com.example.drmayday.features.auth.service.AuthService;
 import com.example.drmayday.features.auth.service.PasswordResetSmsSender;
 import com.example.drmayday.features.security.JwtTokenProvider;
+import com.example.drmayday.repository.PatientRepository;
+import com.example.drmayday.repository.PersonRepository;
+import com.example.drmayday.repository.RoleRepository;
 import com.example.drmayday.repository.UserAccountRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -24,8 +32,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
@@ -37,8 +48,13 @@ public class AuthServiceImpl implements AuthService {
     private static final int PASSWORD_RESET_MAX_REQUESTS = 5;
     private static final Duration PASSWORD_RESET_RATE_LIMIT_WINDOW = Duration.ofMinutes(15);
     private static final Pattern PHONE_NUMBER_PATTERN = Pattern.compile("^0[0-9]{9}$");
+    private static final String PATIENT_ROLE_NAME = "benh_nhan";
+    private static final Set<String> PATIENT_ROLE_ALIASES = Set.of("PATIENT", "BENH_NHAN", "BENHNHAN");
 
     private final UserAccountRepository userAccountRepository;
+    private final PersonRepository personRepository;
+    private final PatientRepository patientRepository;
+    private final RoleRepository roleRepository;
     private final StringRedisTemplate redisTemplate;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
@@ -46,17 +62,117 @@ public class AuthServiceImpl implements AuthService {
     private final long passwordResetTokenExpirationMinutes;
 
     public AuthServiceImpl(UserAccountRepository userAccountRepository,
+                           PersonRepository personRepository,
+                           PatientRepository patientRepository,
+                           RoleRepository roleRepository,
                            StringRedisTemplate redisTemplate,
                            PasswordEncoder passwordEncoder,
                            JwtTokenProvider jwtTokenProvider,
                            PasswordResetSmsSender passwordResetSmsSender,
                            AuthenticationProperties authenticationProperties) {
         this.userAccountRepository = userAccountRepository;
+        this.personRepository = personRepository;
+        this.patientRepository = patientRepository;
+        this.roleRepository = roleRepository;
         this.redisTemplate = redisTemplate;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.passwordResetSmsSender = passwordResetSmsSender;
         this.passwordResetTokenExpirationMinutes = authenticationProperties.passwordResetTokenExpirationMinutes();
+    }
+
+    /**
+     * AUTH_SIGNUP - Registers a patient account in one transaction and issues a JWT access token.
+     */
+    @Override
+    @Transactional
+    public LoginResponse signup(SignupRequest request) {
+        validatePatientSignupRole(request.role());
+        if (request.confirmPassword() != null && !request.password().equals(request.confirmPassword())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Mật khẩu và mật khẩu xác nhận không khớp");
+        }
+
+        String phone = request.phone().trim();
+        String fullName = request.fullName().trim();
+        if (userAccountRepository.existsByUsernameIgnoreCase(phone)
+                || userAccountRepository.findByPerson_PhoneNumber(phone).isPresent()) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT, "Số điện thoại đã được đăng ký tài khoản");
+        }
+
+        Optional<Person> existingPerson = personRepository.findByPhoneNumber(phone);
+        if (existingPerson.isPresent()
+                && userAccountRepository.existsByPerson_PersonId(existingPerson.get().getPersonId())) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT, "Số điện thoại đã được đăng ký tài khoản");
+        }
+
+        Role patientRole = roleRepository.findByName(PATIENT_ROLE_NAME)
+                .orElseThrow(() -> new AppException(ErrorCode.ROLE_NOT_FOUND));
+
+        OffsetDateTime now = OffsetDateTime.now();
+        Person person = existingPerson.orElseGet(() -> personRepository.saveAndFlush(Person.builder()
+                .fullName(fullName)
+                .phoneNumber(phone)
+                .createdAt(now)
+                .updatedAt(now)
+                .build()));
+
+        if (existingPerson.isEmpty() || !patientRepository.existsById(person.getPersonId())) {
+            patientRepository.saveAndFlush(Patient.builder()
+                    .person(person)
+                    .build());
+        }
+
+        UserAccount savedAccount = saveSignupAccount(UserAccount.builder()
+                .person(person)
+                .role(patientRole)
+                .username(phone)
+                .passwordHash(passwordEncoder.encode(request.password()))
+                .active(true)
+                .createdAt(now)
+                .updatedAt(now)
+                .build());
+
+        return buildLoginResponse(savedAccount);
+    }
+
+    private void validatePatientSignupRole(String role) {
+        if (role == null || role.isBlank()) {
+            return;
+        }
+        String normalizedRole = role.trim().toUpperCase(Locale.ROOT);
+        if (!PATIENT_ROLE_ALIASES.contains(normalizedRole)) {
+            throw new AppException(ErrorCode.SLIDE_FORBIDDEN, "Chỉ cho phép đăng ký tài khoản bệnh nhân");
+        }
+    }
+
+    private UserAccount saveSignupAccount(UserAccount account) {
+        try {
+            return userAccountRepository.saveAndFlush(account);
+        } catch (DataIntegrityViolationException exception) {
+            if (isAccountUniqueConstraintViolation(exception)) {
+                throw new AppException(ErrorCode.SLIDE_CONFLICT, "Số điện thoại đã được đăng ký tài khoản");
+            }
+            throw exception;
+        }
+    }
+
+    private boolean isAccountUniqueConstraintViolation(Throwable throwable) {
+        for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (message == null) {
+                continue;
+            }
+            String lower = message.toLowerCase(Locale.ROOT);
+            if (lower.contains("uq_tai_khoan_nguoi")
+                    || lower.contains("uq_tai_khoan_ten_dang_nhap")
+                    || lower.contains("duplicate key")
+                    || lower.contains("unique constraint")
+                    || lower.contains("violates unique")
+                    || (lower.contains("unique") && lower.contains("constraint"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -78,6 +194,10 @@ public class AuthServiceImpl implements AuthService {
             throw new AppException(ErrorCode.PASSWORD_INCORRECT);
         }
 
+        return buildLoginResponse(account);
+    }
+
+    private LoginResponse buildLoginResponse(UserAccount account) {
         String phoneNumber = account.getPerson().getPhoneNumber();
         String roleName = account.getRole().getName();
         String token = jwtTokenProvider.generateToken(

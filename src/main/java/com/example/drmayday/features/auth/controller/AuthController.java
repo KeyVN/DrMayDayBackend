@@ -6,10 +6,12 @@ import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
+import com.example.drmayday.features.auth.dto.SignupRequest;
 import com.example.drmayday.features.auth.service.AuthService;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,6 +35,18 @@ public class AuthController {
 
     public AuthController(AuthService authService) {
         this.authService = authService;
+    }
+
+    /**
+     * AUTH_SIGNUP - Registers a patient account in one transaction and issues a JWT access token.
+     *
+     * @param request Patient registration details
+     * @return The authentication token and created user information
+     */
+    @PostMapping("/signup")
+    public ResponseEntity<BaseResponse<LoginResponse>> signup(@Valid @RequestBody SignupRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(BaseResponse.created(authService.signup(request)));
     }
 
     /**

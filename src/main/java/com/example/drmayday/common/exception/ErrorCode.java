@@ -14,6 +14,12 @@ public enum ErrorCode {
     OK("1000", "Thành công", HttpStatus.OK),
     CREATED("1001", "Tạo thành công", HttpStatus.CREATED),
 
+    // 1xxx & 9994 - Slide APIs canonical error codes
+    SLIDE_ATTACHMENT_LIMIT("1008", "Vượt quá số lượng tệp đính kèm cho phép", HttpStatus.BAD_REQUEST),
+    SLIDE_FORBIDDEN("1009", "Không có quyền thực hiện thao tác này", HttpStatus.FORBIDDEN),
+    SLIDE_CONFLICT("1010", "Thao tác bị xung đột dữ liệu", HttpStatus.CONFLICT),
+    SLIDE_NOT_FOUND("9994", "Không tìm thấy tài nguyên", HttpStatus.NOT_FOUND),
+
     // 2xxx - Parameter errors (client errors)
     MISSING_REQUIRED_PARAMETER("2001", "Thiếu tham số bắt buộc", HttpStatus.BAD_REQUEST),
     INVALID_PARAMETER_TYPE("2002", "Kiểu tham số không hợp lệ", HttpStatus.BAD_REQUEST),

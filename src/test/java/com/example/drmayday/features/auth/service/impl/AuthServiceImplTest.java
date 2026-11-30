@@ -3,6 +3,7 @@ package com.example.drmayday.features.auth.service.impl;
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.UserPrincipal;
+import com.example.drmayday.entity.Patient;
 import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.Role;
 import com.example.drmayday.entity.UserAccount;
@@ -12,8 +13,12 @@ import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
+import com.example.drmayday.features.auth.dto.SignupRequest;
 import com.example.drmayday.features.auth.service.PasswordResetSmsSender;
 import com.example.drmayday.features.security.JwtTokenProvider;
+import com.example.drmayday.repository.PatientRepository;
+import com.example.drmayday.repository.PersonRepository;
+import com.example.drmayday.repository.RoleRepository;
 import com.example.drmayday.repository.UserAccountRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +31,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -63,6 +69,15 @@ class AuthServiceImplTest {
     private UserAccountRepository userAccountRepository;
 
     @Mock
+    private PersonRepository personRepository;
+
+    @Mock
+    private PatientRepository patientRepository;
+
+    @Mock
+    private RoleRepository roleRepository;
+
+    @Mock
     private StringRedisTemplate redisTemplate;
 
     @Mock
@@ -85,6 +100,9 @@ class AuthServiceImplTest {
     void setUp() {
         authService = new AuthServiceImpl(
                 userAccountRepository,
+                personRepository,
+                patientRepository,
+                roleRepository,
                 redisTemplate,
                 passwordEncoder,
                 jwtTokenProvider,
@@ -99,6 +117,349 @@ class AuthServiceImplTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Nested
+    @DisplayName("AUTH_SIGNUP")
+    class SignupTests {
+
+        @Test
+        @DisplayName("[Happy Path] New patient phone creates Person, Patient, UserAccount and returns JWT")
+        void signup_newPatientPhone_createsEntitiesAndReturnsJwt() {
+            Role patientRole = Role.builder()
+                    .roleId(4L)
+                    .name("benh_nhan")
+                    .displayName("Bệnh nhân")
+                    .build();
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
+            when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(invocation -> {
+                Person saved = invocation.getArgument(0);
+                saved.setPersonId(10L);
+                return saved;
+            });
+            when(patientRepository.saveAndFlush(any(Patient.class))).thenAnswer(invocation -> {
+                Patient saved = invocation.getArgument(0);
+                saved.setPatientId(saved.getPerson().getPersonId());
+                return saved;
+            });
+            when(passwordEncoder.encode("Password@123")).thenReturn("encoded:Password@123");
+            when(userAccountRepository.saveAndFlush(any(UserAccount.class))).thenAnswer(invocation -> {
+                UserAccount saved = invocation.getArgument(0);
+                saved.setAccountId(20L);
+                return saved;
+            });
+            when(jwtTokenProvider.generateToken(20L, 10L, PHONE, PHONE, "benh_nhan"))
+                    .thenReturn("signup-jwt-token");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+
+            LoginResponse response = authService.signup(new SignupRequest(
+                    " " + PHONE + " ",
+                    "optional@mail.com",
+                    "Password@123",
+                    "Password@123",
+                    " Nguyễn Văn B ",
+                    "PATIENT"
+            ));
+
+            assertEquals("signup-jwt-token", response.accessToken());
+            assertEquals("Bearer", response.tokenType());
+            assertEquals(3600L, response.expiresIn());
+            assertEquals(20L, response.user().userId());
+            assertEquals(10L, response.user().personId());
+            assertEquals(PHONE, response.user().username());
+            assertEquals("Nguyễn Văn B", response.user().fullName());
+            assertEquals(PHONE, response.user().phoneNumber());
+            assertEquals(4L, response.user().roleId());
+            assertEquals("benh_nhan", response.user().roleName());
+            assertEquals(true, response.user().active());
+
+            ArgumentCaptor<Person> personCaptor = ArgumentCaptor.forClass(Person.class);
+            verify(personRepository).saveAndFlush(personCaptor.capture());
+            assertEquals("Nguyễn Văn B", personCaptor.getValue().getFullName());
+            assertEquals(PHONE, personCaptor.getValue().getPhoneNumber());
+
+            ArgumentCaptor<Patient> patientCaptor = ArgumentCaptor.forClass(Patient.class);
+            verify(patientRepository).saveAndFlush(patientCaptor.capture());
+            assertEquals(10L, patientCaptor.getValue().getPerson().getPersonId());
+
+            ArgumentCaptor<UserAccount> accountCaptor = ArgumentCaptor.forClass(UserAccount.class);
+            verify(userAccountRepository).saveAndFlush(accountCaptor.capture());
+            assertEquals(PHONE, accountCaptor.getValue().getUsername());
+            assertEquals("encoded:Password@123", accountCaptor.getValue().getPasswordHash());
+            assertEquals("benh_nhan", accountCaptor.getValue().getRole().getName());
+            assertEquals(true, accountCaptor.getValue().getActive());
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Omitted role and confirm_password registers as patient")
+        void signup_omittedRoleAndConfirmPassword_registersAsPatient() {
+            Role patientRole = patientRole();
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
+            when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(invocation -> {
+                Person saved = invocation.getArgument(0);
+                saved.setPersonId(11L);
+                return saved;
+            });
+            when(patientRepository.saveAndFlush(any(Patient.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(passwordEncoder.encode("Password@123")).thenReturn("encoded:Password@123");
+            when(userAccountRepository.saveAndFlush(any(UserAccount.class))).thenAnswer(invocation -> {
+                UserAccount saved = invocation.getArgument(0);
+                saved.setAccountId(21L);
+                return saved;
+            });
+            when(jwtTokenProvider.generateToken(21L, 11L, PHONE, PHONE, "benh_nhan"))
+                    .thenReturn("signup-jwt-token");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+
+            LoginResponse response = authService.signup(new SignupRequest(
+                    PHONE, null, "Password@123", null, "Nguyễn Văn B", null));
+
+            assertEquals("signup-jwt-token", response.accessToken());
+            assertEquals("benh_nhan", response.user().roleName());
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Existing Person without account or Patient creates missing Patient and attaches account")
+        void signup_existingPersonWithoutAccountOrPatient_createsPatientAndAttachesAccount() {
+            Person existingPerson = Person.builder()
+                    .personId(15L)
+                    .fullName("Hồ Sơ Quầy")
+                    .phoneNumber(PHONE)
+                    .build();
+            Role patientRole = patientRole();
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.of(existingPerson));
+            when(userAccountRepository.existsByPerson_PersonId(15L)).thenReturn(false);
+            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
+            when(patientRepository.existsById(15L)).thenReturn(false);
+            when(patientRepository.saveAndFlush(any(Patient.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(passwordEncoder.encode("Password@123")).thenReturn("encoded:Password@123");
+            when(userAccountRepository.saveAndFlush(any(UserAccount.class))).thenAnswer(invocation -> {
+                UserAccount saved = invocation.getArgument(0);
+                saved.setAccountId(25L);
+                return saved;
+            });
+            when(jwtTokenProvider.generateToken(25L, 15L, PHONE, PHONE, "benh_nhan"))
+                    .thenReturn("existing-person-token");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+
+            LoginResponse response = authService.signup(new SignupRequest(
+                    PHONE, null, "Password@123", "Password@123", "Nguyễn Văn B", "BENH_NHAN"));
+
+            assertEquals("existing-person-token", response.accessToken());
+            assertEquals(15L, response.user().personId());
+            assertEquals("Hồ Sơ Quầy", response.user().fullName());
+            verify(personRepository, never()).saveAndFlush(any(Person.class));
+            verify(patientRepository).saveAndFlush(any(Patient.class));
+            verify(userAccountRepository).saveAndFlush(any(UserAccount.class));
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Existing Person and Patient without account attaches account without duplicate Patient")
+        void signup_existingPersonAndPatientWithoutAccount_attachesAccountOnly() {
+            Person existingPerson = Person.builder()
+                    .personId(16L)
+                    .fullName("Bệnh Nhân Cũ")
+                    .phoneNumber(PHONE)
+                    .build();
+            Role patientRole = patientRole();
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.of(existingPerson));
+            when(userAccountRepository.existsByPerson_PersonId(16L)).thenReturn(false);
+            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
+            when(patientRepository.existsById(16L)).thenReturn(true);
+            when(passwordEncoder.encode("Password@123")).thenReturn("encoded:Password@123");
+            when(userAccountRepository.saveAndFlush(any(UserAccount.class))).thenAnswer(invocation -> {
+                UserAccount saved = invocation.getArgument(0);
+                saved.setAccountId(26L);
+                return saved;
+            });
+            when(jwtTokenProvider.generateToken(26L, 16L, PHONE, PHONE, "benh_nhan"))
+                    .thenReturn("existing-patient-token");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+
+            LoginResponse response = authService.signup(new SignupRequest(
+                    PHONE, null, "Password@123", "Password@123", "Bệnh Nhân Cũ", "PATIENT"));
+
+            assertEquals("existing-patient-token", response.accessToken());
+            verify(personRepository, never()).saveAndFlush(any(Person.class));
+            verify(patientRepository, never()).saveAndFlush(any(Patient.class));
+            verify(userAccountRepository).saveAndFlush(any(UserAccount.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Existing username by phone throws SLIDE_CONFLICT")
+        void signup_existingUsernameByPhone_throwsSlideConflict() {
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(true);
+
+            assertAppException(
+                    ErrorCode.SLIDE_CONFLICT,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, null, "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"))
+            );
+
+            verify(personRepository, never()).saveAndFlush(any(Person.class));
+            verify(patientRepository, never()).saveAndFlush(any(Patient.class));
+            verify(userAccountRepository, never()).saveAndFlush(any(UserAccount.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Existing UserAccount linked to phone number throws SLIDE_CONFLICT")
+        void signup_existingAccountByPhoneNumber_throwsSlideConflict() {
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
+
+            assertAppException(
+                    ErrorCode.SLIDE_CONFLICT,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, null, "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"))
+            );
+
+            verify(personRepository, never()).saveAndFlush(any(Person.class));
+            verify(patientRepository, never()).saveAndFlush(any(Patient.class));
+            verify(userAccountRepository, never()).saveAndFlush(any(UserAccount.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Existing Person already has UserAccount throws SLIDE_CONFLICT")
+        void signup_existingPersonAlreadyHasAccount_throwsSlideConflict() {
+            Person existingPerson = Person.builder()
+                    .personId(17L)
+                    .fullName("Đã Có Tài Khoản")
+                    .phoneNumber(PHONE)
+                    .build();
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.of(existingPerson));
+            when(userAccountRepository.existsByPerson_PersonId(17L)).thenReturn(true);
+
+            assertAppException(
+                    ErrorCode.SLIDE_CONFLICT,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, null, "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"))
+            );
+
+            verify(patientRepository, never()).saveAndFlush(any(Patient.class));
+            verify(userAccountRepository, never()).saveAndFlush(any(UserAccount.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Mismatched confirm_password throws INVALID_PARAMETER_VALUE")
+        void signup_mismatchedConfirmPassword_throwsInvalidParameterValue() {
+            assertAppException(
+                    ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, null, "Password@123", "OtherPassword@123", "Nguyễn Văn B", "PATIENT"))
+            );
+
+            verify(userAccountRepository, never()).existsByUsernameIgnoreCase(anyString());
+            verify(personRepository, never()).saveAndFlush(any(Person.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Disallowed DOCTOR or ADMIN role throws SLIDE_FORBIDDEN")
+        void signup_disallowedRole_throwsSlideForbidden() {
+            assertAppException(
+                    ErrorCode.SLIDE_FORBIDDEN,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, null, "Password@123", "Password@123", "BS Test", "DOCTOR"))
+            );
+            assertAppException(
+                    ErrorCode.SLIDE_FORBIDDEN,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, null, "Password@123", "Password@123", "Admin Test", "ADMIN"))
+            );
+
+            verify(userAccountRepository, never()).existsByUsernameIgnoreCase(anyString());
+            verify(personRepository, never()).saveAndFlush(any(Person.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Missing patient role in database throws ROLE_NOT_FOUND")
+        void signup_missingPatientRole_throwsRoleNotFound() {
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.empty());
+
+            assertAppException(
+                    ErrorCode.ROLE_NOT_FOUND,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, null, "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"))
+            );
+
+            verify(personRepository, never()).saveAndFlush(any(Person.class));
+            verify(patientRepository, never()).saveAndFlush(any(Patient.class));
+            verify(userAccountRepository, never()).saveAndFlush(any(UserAccount.class));
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Concurrent duplicate account constraint violation maps to SLIDE_CONFLICT")
+        void signup_concurrentDuplicateConstraint_mapsToSlideConflict() {
+            Role patientRole = patientRole();
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
+            when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(invocation -> {
+                Person saved = invocation.getArgument(0);
+                saved.setPersonId(18L);
+                return saved;
+            });
+            when(patientRepository.saveAndFlush(any(Patient.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(passwordEncoder.encode("Password@123")).thenReturn("encoded:Password@123");
+            when(userAccountRepository.saveAndFlush(any(UserAccount.class)))
+                    .thenThrow(new DataIntegrityViolationException("duplicate key violates uq_tai_khoan_ten_dang_nhap"));
+
+            assertAppException(
+                    ErrorCode.SLIDE_CONFLICT,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, null, "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"))
+            );
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Non-unique DataIntegrityViolationException propagates")
+        void signup_nonUniqueDataIntegrityViolation_propagates() {
+            Role patientRole = patientRole();
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
+            when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(invocation -> {
+                Person saved = invocation.getArgument(0);
+                saved.setPersonId(19L);
+                return saved;
+            });
+            when(patientRepository.saveAndFlush(any(Patient.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(passwordEncoder.encode("Password@123")).thenReturn("encoded:Password@123");
+            DataIntegrityViolationException failure = new DataIntegrityViolationException("check constraint failed");
+            when(userAccountRepository.saveAndFlush(any(UserAccount.class))).thenThrow(failure);
+
+            DataIntegrityViolationException thrown = assertThrows(
+                    DataIntegrityViolationException.class,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, null, "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"))
+            );
+
+            assertEquals(failure, thrown);
+        }
+
+        private Role patientRole() {
+            return Role.builder()
+                    .roleId(4L)
+                    .name("benh_nhan")
+                    .displayName("Bệnh nhân")
+                    .build();
+        }
     }
 
     @Nested

@@ -35,4 +35,14 @@ public interface DailyUasLogRepository extends JpaRepository<DailyUasLog, Long> 
                                               @Param("fromDate") LocalDate fromDate,
                                               @Param("toDate") LocalDate toDate,
                                               @Param("cycleId") Long cycleId);
+
+    @Query("SELECT d FROM DailyUasLog d WHERE d.patientId = :patientId "
+            + "AND (:medicalRecordId IS NULL OR d.chronicMedicalRecordId = :medicalRecordId) "
+            + "AND (:fromDate IS NULL OR d.scoreDate >= :fromDate) "
+            + "AND (:toDate IS NULL OR d.scoreDate <= :toDate) "
+            + "ORDER BY d.scoreDate ASC, d.dailyUasLogId ASC")
+    List<DailyUasLog> findSlideHistoryFiltered(@Param("patientId") Long patientId,
+                                               @Param("medicalRecordId") Long medicalRecordId,
+                                               @Param("fromDate") LocalDate fromDate,
+                                               @Param("toDate") LocalDate toDate);
 }

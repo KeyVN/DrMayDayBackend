@@ -2,6 +2,9 @@ package com.example.drmayday.features.uas7.service;
 
 import com.example.drmayday.features.uas7.dto.CreateUas7CycleRequest;
 import com.example.drmayday.features.uas7.dto.CreateUas7ScoreRequest;
+import com.example.drmayday.features.uas7.dto.SlideSubmitUas7ScoreRequest;
+import com.example.drmayday.features.uas7.dto.SlideUas7EligibilityResponse;
+import com.example.drmayday.features.uas7.dto.SlideUas7HistoryEntryResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
@@ -26,4 +29,13 @@ public interface Uas7Service {
     Uas7CycleDetailResponse getCycleDetail(String cycleId);
 
     Uas7CycleResponse updateCycleStatus(String cycleId, UpdateUas7CycleStatusRequest request);
+
+    SlideUas7EligibilityResponse checkSlideEligibility(String patientId);
+
+    SlideUas7HistoryEntryResponse submitSlideScore(SlideSubmitUas7ScoreRequest request);
+
+    List<SlideUas7HistoryEntryResponse> getSlideHistory(String medicalRecordId,
+                                                        String patientId,
+                                                        LocalDate fromDate,
+                                                        LocalDate toDate);
 }

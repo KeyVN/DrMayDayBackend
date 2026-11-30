@@ -28,7 +28,20 @@ public class DailyUasLog {
     @Column(name = "diem_uas_ngay", insertable = false, updatable = false) private Short dailyUasScore;
     @Column(name = "trang_thai_dung_thuoc", length = 50) private String medicationAdherenceStatus;
     @Column(name = "trang_thai_ngay", length = 50) private String dayStatus;
+    @Column(name = "ghi_chu") private String note;
+    @Column(name = "thoi_diem_tao", nullable = false) private OffsetDateTime createdAt;
     @Column(name = "thoi_diem_cap_nhat", nullable = false) private OffsetDateTime updatedAt;
+
+    @PrePersist
+    void beforeInsert() {
+        OffsetDateTime now = OffsetDateTime.now();
+        if (createdAt == null) {
+            createdAt = now;
+        }
+        if (updatedAt == null) {
+            updatedAt = createdAt;
+        }
+    }
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "ma_chu_ky", referencedColumnName = "ma_chu_ky", insertable = false, updatable = false)

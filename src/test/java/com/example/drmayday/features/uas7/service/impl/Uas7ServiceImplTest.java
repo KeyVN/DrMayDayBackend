@@ -10,6 +10,9 @@ import com.example.drmayday.entity.Uas7TrackingCycle;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.uas7.dto.CreateUas7CycleRequest;
 import com.example.drmayday.features.uas7.dto.CreateUas7ScoreRequest;
+import com.example.drmayday.features.uas7.dto.SlideSubmitUas7ScoreRequest;
+import com.example.drmayday.features.uas7.dto.SlideUas7EligibilityResponse;
+import com.example.drmayday.features.uas7.dto.SlideUas7HistoryEntryResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
@@ -30,6 +33,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -641,6 +645,402 @@ class Uas7ServiceImplTest {
             assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
                     () -> service.updateCycleStatus(String.valueOf(CYCLE_ID),
                             UpdateUas7CycleStatusRequest.builder().trangThaiChuKy("HOAN_THANH").build()));
+        }
+    }
+
+    @Nested
+    @DisplayName("SLIDE_UAS701_ELIGIBILITY")
+    class SlideEligibilityTests {
+
+        @Test
+        @DisplayName("[Happy Path] Active chronic MAN record returns eligible true with medical_record_id")
+        void checkSlideEligibility_activeChronicRecord_returnsEligible() {
+            when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                    eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
+
+            SlideUas7EligibilityResponse response = service.checkSlideEligibility(null);
+
+            assertThat(response.isEligible()).isTrue();
+            assertThat(response.getMedicalRecordId()).isEqualTo(String.valueOf(RECORD_ID));
+            assertThat(response.getReason()).isNull();
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] No active chronic record returns eligible false with reason")
+        void checkSlideEligibility_noActiveRecord_returnsIneligibleWithReason() {
+            when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                    eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.empty());
+            when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                    eq(PATIENT_ID), eq("CAP"), any())).thenReturn(Optional.empty());
+
+            SlideUas7EligibilityResponse response = service.checkSlideEligibility(null);
+
+            assertThat(response.isEligible()).isFalse();
+            assertThat(response.getMedicalRecordId()).isNull();
+            assertThat(response.getReason()).isEqualTo("Bạn chưa có hồ sơ mề đay mạn tính đang hoạt động.");
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Active acute CAP record returns eligible false with CAP reason")
+        void checkSlideEligibility_onlyActiveAcuteRecord_returnsIneligible() {
+            when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                    eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.empty());
+            when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                    eq(PATIENT_ID), eq("CAP"), any())).thenReturn(Optional.of(
+                    MedicalRecord.builder()
+                            .medicalRecordId(91L)
+                            .patientId(PATIENT_ID)
+                            .medicalRecordType("CAP")
+                            .status("pending")
+                            .build()));
+
+            SlideUas7EligibilityResponse response = service.checkSlideEligibility(null);
+
+            assertThat(response.isEligible()).isFalse();
+            assertThat(response.getMedicalRecordId()).isNull();
+            assertThat(response.getReason()).isNotBlank();
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Doctor without patient_id returns eligible false gracefully")
+        void checkSlideEligibility_doctorWithoutPatientId_returnsIneligibleGracefully() {
+            authenticateAs(999L, "bac_si");
+
+            SlideUas7EligibilityResponse response = service.checkSlideEligibility(null);
+
+            assertThat(response.isEligible()).isFalse();
+            assertThat(response.getMedicalRecordId()).isNull();
+            assertThat(response.getReason()).isNotBlank();
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Doctor with account-id patient_id fallback resolves personId and checks eligibility")
+        void checkSlideEligibility_doctorWithAccountIdFallback_resolvesAndChecks() {
+            authenticateAs(999L, "DOCTOR");
+            when(patientRepository.existsById(ACCOUNT_ID)).thenReturn(false);
+            when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
+            when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                    eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "pending")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
+
+            SlideUas7EligibilityResponse response = service.checkSlideEligibility(String.valueOf(ACCOUNT_ID));
+
+            assertThat(response.isEligible()).isTrue();
+            assertThat(response.getMedicalRecordId()).isEqualTo(String.valueOf(RECORD_ID));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Patient querying another patient_id throws 1009")
+        void checkSlideEligibility_patientQueryingOtherPatient_throws1009() {
+            when(patientRepository.existsById(OTHER_PATIENT_ID)).thenReturn(true);
+
+            assertError(ErrorCode.SLIDE_FORBIDDEN,
+                    () -> service.checkSlideEligibility(String.valueOf(OTHER_PATIENT_ID)));
+        }
+    }
+
+    @Nested
+    @DisplayName("SLIDE_UAS702_SUBMIT_SCORE")
+    class SlideSubmitScoreTests {
+
+        @Test
+        @DisplayName("[Happy Path] Submits score with note and attaches active cycle without auto-creating")
+        void submitSlideScore_withActiveCycleAndNote_persistsAndMapsAllFields() {
+            LocalDate cycleStart = LocalDate.now().minusDays(2);
+            LocalDate scoreDate = LocalDate.now();
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
+            when(dailyUasLogRepository.existsByPatientIdAndScoreDate(PATIENT_ID, scoreDate)).thenReturn(false);
+            when(cycleRepository.findFirstByPatientIdAndCycleStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDesc(
+                    PATIENT_ID, "DANG_THEO_DOI", scoreDate, scoreDate)).thenReturn(Optional.of(activeCycle(cycleStart)));
+            when(dailyUasLogRepository.saveAndFlush(any(DailyUasLog.class))).thenAnswer(inv -> {
+                DailyUasLog log = inv.getArgument(0);
+                log.setDailyUasLogId(15L);
+                log.setDailyUasScore((short) 3);
+                return log;
+            });
+
+            SlideUas7HistoryEntryResponse response = service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                    .medicalRecordId(String.valueOf(RECORD_ID))
+                    .scoreDate(scoreDate)
+                    .hss7(2)
+                    .iss7(1)
+                    .note("  Ngứa nhẹ buổi tối  ")
+                    .build());
+
+            org.mockito.ArgumentCaptor<DailyUasLog> captor = org.mockito.ArgumentCaptor.forClass(DailyUasLog.class);
+            verify(dailyUasLogRepository).saveAndFlush(captor.capture());
+            DailyUasLog persisted = captor.getValue();
+            assertThat(persisted.getTrackingCycleId()).isEqualTo(CYCLE_ID);
+            assertThat(persisted.getCycleDay()).isEqualTo((short) 3);
+            assertThat(persisted.getChronicMedicalRecordId()).isEqualTo(RECORD_ID);
+            assertThat(persisted.getNote()).isEqualTo("Ngứa nhẹ buổi tối");
+            assertThat(persisted.getCreatedAt()).isNotNull();
+            assertThat(persisted.getUpdatedAt()).isNotNull();
+
+            assertThat(response.getId()).isEqualTo("15");
+            assertThat(response.getMedicalRecordId()).isEqualTo(String.valueOf(RECORD_ID));
+            assertThat(response.getScoreDate()).isEqualTo(scoreDate);
+            assertThat(response.getHss7()).isEqualTo(2);
+            assertThat(response.getIss7()).isEqualTo(1);
+            assertThat(response.getDailyTotal()).isEqualTo(3);
+            assertThat(response.getNote()).isEqualTo("Ngứa nhẹ buổi tối");
+            assertThat(response.getCreatedAt()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Submits score without active cycle (soft null) and computes daily_total fallback")
+        void submitSlideScore_withoutActiveCycleAndNullGeneratedScore_attachesNullCycleAndComputesFallback() {
+            LocalDate pastDate = LocalDate.now().minusDays(3);
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "draft")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
+            when(dailyUasLogRepository.existsByPatientIdAndScoreDate(PATIENT_ID, pastDate)).thenReturn(false);
+            when(cycleRepository.findFirstByPatientIdAndCycleStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDesc(
+                    PATIENT_ID, "DANG_THEO_DOI", pastDate, pastDate)).thenReturn(Optional.empty());
+            when(dailyUasLogRepository.saveAndFlush(any(DailyUasLog.class))).thenAnswer(inv -> {
+                DailyUasLog log = inv.getArgument(0);
+                log.setDailyUasLogId(16L);
+                // Keep dailyUasScore null to simulate Mockito / pre-generated state
+                return log;
+            });
+
+            SlideUas7HistoryEntryResponse response = service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                    .medicalRecordId(String.valueOf(RECORD_ID))
+                    .scoreDate(pastDate)
+                    .hss7(3)
+                    .iss7(2)
+                    .note("   ")
+                    .build());
+
+            org.mockito.ArgumentCaptor<DailyUasLog> captor = org.mockito.ArgumentCaptor.forClass(DailyUasLog.class);
+            verify(dailyUasLogRepository).saveAndFlush(captor.capture());
+            assertThat(captor.getValue().getTrackingCycleId()).isNull();
+            assertThat(captor.getValue().getCycleDay()).isNull();
+            assertThat(captor.getValue().getNote()).isNull();
+            verify(cycleRepository, never()).saveAndFlush(any());
+
+            assertThat(response.getDailyTotal()).isEqualTo(5);
+            assertThat(response.getNote()).isNull();
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Future score_date or out-of-range hss7/iss7 throws 2003; missing required throws 2001")
+        void submitSlideScore_validationErrors_throwExpectedCodes() {
+            LocalDate today = LocalDate.now();
+            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.submitSlideScore(null));
+            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    () -> service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                            .medicalRecordId(" ").scoreDate(today).hss7(1).iss7(1).build()));
+            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    () -> service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                            .medicalRecordId("20").scoreDate(null).hss7(1).iss7(1).build()));
+            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    () -> service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                            .medicalRecordId("20").scoreDate(today).hss7(null).iss7(1).build()));
+
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                            .medicalRecordId("20").scoreDate(today.plusDays(1)).hss7(1).iss7(1).build()));
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                            .medicalRecordId("20").scoreDate(today).hss7(-1).iss7(1).build()));
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                            .medicalRecordId("20").scoreDate(today).hss7(1).iss7(4).build()));
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                            .medicalRecordId("abc").scoreDate(today).hss7(1).iss7(1).build()));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Record missing or CAP throws 9994; foreign patient throws 1009; closed throws 1010")
+        void submitSlideScore_recordErrors_throwCanonicalSlideCodes() {
+            LocalDate today = LocalDate.now();
+            SlideSubmitUas7ScoreRequest req = SlideSubmitUas7ScoreRequest.builder()
+                    .medicalRecordId(String.valueOf(RECORD_ID))
+                    .scoreDate(today)
+                    .hss7(1)
+                    .iss7(2)
+                    .build();
+
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.empty());
+            assertError(ErrorCode.SLIDE_NOT_FOUND, () -> service.submitSlideScore(req));
+
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(OTHER_PATIENT_ID, "in_progress")));
+            assertError(ErrorCode.SLIDE_FORBIDDEN, () -> service.submitSlideScore(req));
+
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
+                    MedicalRecord.builder()
+                            .medicalRecordId(RECORD_ID)
+                            .patientId(PATIENT_ID)
+                            .medicalRecordType("CAP")
+                            .status("in_progress")
+                            .build()));
+            assertError(ErrorCode.SLIDE_NOT_FOUND, () -> service.submitSlideScore(req));
+
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(false);
+            assertError(ErrorCode.SLIDE_NOT_FOUND, () -> service.submitSlideScore(req));
+
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "completed")));
+            assertError(ErrorCode.SLIDE_CONFLICT, () -> service.submitSlideScore(req));
+
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "cancelled")));
+            assertError(ErrorCode.SLIDE_CONFLICT, () -> service.submitSlideScore(req));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Duplicate score_date or constraint violation throws 1010 SLIDE_CONFLICT")
+        void submitSlideScore_duplicateSameDay_throws1010() {
+            LocalDate today = LocalDate.now();
+            SlideSubmitUas7ScoreRequest req = SlideSubmitUas7ScoreRequest.builder()
+                    .medicalRecordId(String.valueOf(RECORD_ID))
+                    .scoreDate(today)
+                    .hss7(2)
+                    .iss7(2)
+                    .build();
+
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
+            when(dailyUasLogRepository.existsByPatientIdAndScoreDate(PATIENT_ID, today)).thenReturn(true);
+            assertError(ErrorCode.SLIDE_CONFLICT, () -> service.submitSlideScore(req));
+
+            when(dailyUasLogRepository.existsByPatientIdAndScoreDate(PATIENT_ID, today)).thenReturn(false);
+            when(cycleRepository.findFirstByPatientIdAndCycleStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDesc(
+                    PATIENT_ID, "DANG_THEO_DOI", today, today)).thenReturn(Optional.empty());
+            when(dailyUasLogRepository.saveAndFlush(any(DailyUasLog.class)))
+                    .thenThrow(new DataIntegrityViolationException(
+                            "ERROR: duplicate key value violates unique constraint \"uq_nhatkyuas_benhnhan_ngay\""));
+
+            assertError(ErrorCode.SLIDE_CONFLICT, () -> service.submitSlideScore(req));
+        }
+    }
+
+    @Nested
+    @DisplayName("SLIDE_UAS704_GET_HISTORY")
+    class SlideHistoryTests {
+
+        @Test
+        @DisplayName("[Happy Path] Patient fetches own history ASC including legacy null recordId and fallbacks")
+        void getSlideHistory_patientOwnHistory_returnsAscWithFallbacks() {
+            OffsetDateTime fallbackUpdated = OffsetDateTime.parse("2026-11-28T10:00:00Z");
+            OffsetDateTime created = OffsetDateTime.parse("2026-11-29T10:00:00Z");
+            when(dailyUasLogRepository.findSlideHistoryFiltered(PATIENT_ID, null, null, null)).thenReturn(List.of(
+                    DailyUasLog.builder()
+                            .dailyUasLogId(1L)
+                            .chronicMedicalRecordId(null)
+                            .patientId(PATIENT_ID)
+                            .scoreDate(LocalDate.of(2026, 11, 28))
+                            .whealScoreHss((short) 2)
+                            .itchScoreIss((short) 1)
+                            .dailyUasScore(null)
+                            .note(null)
+                            .createdAt(null)
+                            .updatedAt(fallbackUpdated)
+                            .build(),
+                    DailyUasLog.builder()
+                            .dailyUasLogId(2L)
+                            .chronicMedicalRecordId(RECORD_ID)
+                            .patientId(PATIENT_ID)
+                            .scoreDate(LocalDate.of(2026, 11, 29))
+                            .whealScoreHss((short) 1)
+                            .itchScoreIss((short) 2)
+                            .dailyUasScore((short) 3)
+                            .note("Ổn hơn")
+                            .createdAt(created)
+                            .updatedAt(created)
+                            .build()
+            ));
+
+            List<SlideUas7HistoryEntryResponse> entries = service.getSlideHistory(null, null, null, null);
+
+            assertThat(entries).hasSize(2);
+            assertThat(entries.get(0).getId()).isEqualTo("1");
+            assertThat(entries.get(0).getMedicalRecordId()).isNull();
+            assertThat(entries.get(0).getDailyTotal()).isEqualTo(3);
+            assertThat(entries.get(0).getCreatedAt()).isEqualTo(fallbackUpdated);
+            assertThat(entries.get(1).getId()).isEqualTo("2");
+            assertThat(entries.get(1).getMedicalRecordId()).isEqualTo(String.valueOf(RECORD_ID));
+            assertThat(entries.get(1).getNote()).isEqualTo("Ổn hơn");
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Patient filters own medical_record_id and date range")
+        void getSlideHistory_patientWithRecordAndDateRange_filtersCorrectly() {
+            LocalDate from = LocalDate.of(2026, 11, 20);
+            LocalDate to = LocalDate.of(2026, 11, 30);
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(dailyUasLogRepository.findSlideHistoryFiltered(PATIENT_ID, RECORD_ID, from, to)).thenReturn(List.of());
+
+            List<SlideUas7HistoryEntryResponse> entries =
+                    service.getSlideHistory(String.valueOf(RECORD_ID), null, from, to);
+
+            assertThat(entries).isEmpty();
+            verify(dailyUasLogRepository).findSlideHistoryFiltered(PATIENT_ID, RECORD_ID, from, to);
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Doctor fetches history by direct patient_id, account_id fallback, or medical_record_id")
+        void getSlideHistory_doctorQueriesPatientOrRecord_succeeds() {
+            authenticateAs(999L, "bac_si");
+
+            // 1) Direct ma_benh_nhan
+            when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
+            when(dailyUasLogRepository.findSlideHistoryFiltered(PATIENT_ID, null, null, null)).thenReturn(List.of());
+            assertThat(service.getSlideHistory(null, String.valueOf(PATIENT_ID), null, null)).isEmpty();
+
+            // 2) Fallback taikhoan.ma_tai_khoan -> ma_nguoi
+            when(patientRepository.existsById(ACCOUNT_ID)).thenReturn(false);
+            assertThat(service.getSlideHistory(null, String.valueOf(ACCOUNT_ID), null, null)).isEmpty();
+            verify(dailyUasLogRepository, org.mockito.Mockito.times(2))
+                    .findSlideHistoryFiltered(PATIENT_ID, null, null, null);
+
+            // 3) By medical_record_id
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(dailyUasLogRepository.findSlideHistoryFiltered(PATIENT_ID, RECORD_ID, null, null)).thenReturn(List.of());
+            assertThat(service.getSlideHistory(String.valueOf(RECORD_ID), null, null, null)).isEmpty();
+
+            // 4) Mismatched medical_record_id and patient_id returns empty without throwing
+            when(patientRepository.existsById(OTHER_PATIENT_ID)).thenReturn(true);
+            assertThat(service.getSlideHistory(String.valueOf(RECORD_ID), String.valueOf(OTHER_PATIENT_ID), null, null))
+                    .isEmpty();
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Patient accessing foreign patient_id or medical_record_id throws 1009")
+        void getSlideHistory_patientAccessingForeignData_throws1009() {
+            when(patientRepository.existsById(OTHER_PATIENT_ID)).thenReturn(true);
+            assertError(ErrorCode.SLIDE_FORBIDDEN,
+                    () -> service.getSlideHistory(null, String.valueOf(OTHER_PATIENT_ID), null, null));
+
+            // Even if foreign patientId is unstubbed/absent, patient must still receive 1009 (no ID enumeration)
+            assertError(ErrorCode.SLIDE_FORBIDDEN,
+                    () -> service.getSlideHistory(null, "8888", null, null));
+
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(OTHER_PATIENT_ID, "in_progress")));
+            assertError(ErrorCode.SLIDE_FORBIDDEN,
+                    () -> service.getSlideHistory(String.valueOf(RECORD_ID), null, null, null));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Missing resource throws 9994; invalid params throw 2003; doctor without filter throws 2001")
+        void getSlideHistory_validationAndNotFound_throwsExpectedCodes() {
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.getSlideHistory(null, null, LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 1)));
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.getSlideHistory("not-a-number", null, null, null));
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.getSlideHistory(null, "not-a-number", null, null));
+
+            when(medicalRecordRepository.findById(999L)).thenReturn(Optional.empty());
+            assertError(ErrorCode.SLIDE_NOT_FOUND, () -> service.getSlideHistory("999", null, null, null));
+
+            authenticateAs(999L, "DOCTOR");
+            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.getSlideHistory(null, null, null, null));
+            when(patientRepository.existsById(9999L)).thenReturn(false);
+            assertError(ErrorCode.SLIDE_NOT_FOUND, () -> service.getSlideHistory(null, "9999", null, null));
         }
     }
 }

@@ -6,6 +6,8 @@ import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.features.prescription.dto.CreatePrescriptionRequest;
 import com.example.drmayday.features.prescription.dto.PrescriptionItemResponse;
 import com.example.drmayday.features.prescription.dto.PrescriptionResponse;
+import com.example.drmayday.features.prescription.dto.SlidePrescriptionItemResponse;
+import com.example.drmayday.features.prescription.dto.SlidePrescriptionRecordResponse;
 import com.example.drmayday.features.prescription.dto.StopInstructionResponse;
 import com.example.drmayday.features.prescription.dto.StopMedicationResponse;
 import com.example.drmayday.features.prescription.dto.UpdatePrescriptionRequest;
@@ -21,13 +23,20 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -319,6 +328,209 @@ class PrescriptionControllerTest {
             mockMvc.perform(get(STOP).param("don_thuoc_id", "999"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("8003"));
+        }
+    }
+
+    // ── SLIDE_RX01_AND_GET_BY_MEDICAL_RECORD ──
+
+    @Nested
+    @DisplayName("SLIDE_PRESCRIPTION_COMPAT")
+    class SlidePrescriptionCompat {
+
+        private MockMvc strictMockMvc() {
+            JsonMapper strictMapper = JsonMapper.builder()
+                    .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .build();
+            return MockMvcBuilders.standaloneSetup(controller)
+                    .setControllerAdvice(new GlobalExceptionHandler())
+                    .setMessageConverters(new JacksonJsonHttpMessageConverter(strictMapper))
+                    .build();
+        }
+
+        private SlidePrescriptionRecordResponse sampleSlideResponse() {
+            return SlidePrescriptionRecordResponse.builder()
+                    .id("10")
+                    .medicalRecordId("2")
+                    .note("Uống thuốc đúng giờ, tái khám sau 7 ngày")
+                    .createdAt(OffsetDateTime.parse("2026-12-01T04:30:00Z"))
+                    .items(List.of(
+                            SlidePrescriptionItemResponse.builder()
+                                    .id("1")
+                                    .medicineName("Bilastine 20mg")
+                                    .dosage("1 viên")
+                                    .frequency("1 lần/ngày")
+                                    .duration("14 ngày")
+                                    .instruction("Uống trước ăn 1 giờ")
+                                    .build(),
+                            SlidePrescriptionItemResponse.builder()
+                                    .id("2")
+                                    .medicineName("Cetirizine 10mg")
+                                    .dosage("1 viên")
+                                    .frequency("1 lần/tối")
+                                    .duration("7 ngày")
+                                    .instruction(null)
+                                    .build()))
+                    .build();
+        }
+
+        @Test
+        @DisplayName("[Happy Path] POST /api/v1/prescriptions routes Slide payload to createSlidePrescription under strict Jackson 3")
+        void createSlidePrescription_mobilePayload_returns201AndPassesStrictJackson3() throws Exception {
+            when(prescriptionService.createSlidePrescription(any(CreatePrescriptionRequest.class)))
+                    .thenReturn(sampleSlideResponse());
+
+            MockMvc strict = strictMockMvc();
+            strict.perform(post(BASE)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "medical_record_id": "2",
+                                      "note": "Uống thuốc đúng giờ, tái khám sau 7 ngày",
+                                      "items": [
+                                        {
+                                          "medicine_name": "Bilastine 20mg",
+                                          "dosage": "1 viên",
+                                          "frequency": "1 lần/ngày",
+                                          "duration": "14 ngày",
+                                          "instruction": "Uống trước ăn 1 giờ"
+                                        },
+                                        {
+                                          "medicine_name": "Cetirizine 10mg",
+                                          "dosage": "1 viên",
+                                          "frequency": "1 lần/tối",
+                                          "duration": "7 ngày",
+                                          "instruction": null
+                                        }
+                                      ]
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.message").value("Kê đơn thuốc thành công"))
+                    .andExpect(jsonPath("$.data.id").value("10"))
+                    .andExpect(jsonPath("$.data.medical_record_id").value("2"))
+                    .andExpect(jsonPath("$.data.note").value("Uống thuốc đúng giờ, tái khám sau 7 ngày"))
+                    .andExpect(jsonPath("$.data.created_at").value("2026-12-01T04:30:00Z"))
+                    .andExpect(jsonPath("$.data.items.length()").value(2))
+                    .andExpect(jsonPath("$.data.items[0].id").value("1"))
+                    .andExpect(jsonPath("$.data.items[0].medicine_name").value("Bilastine 20mg"))
+                    .andExpect(jsonPath("$.data.items[0].dosage").value("1 viên"))
+                    .andExpect(jsonPath("$.data.items[0].frequency").value("1 lần/ngày"))
+                    .andExpect(jsonPath("$.data.items[0].duration").value("14 ngày"))
+                    .andExpect(jsonPath("$.data.items[0].instruction").value("Uống trước ăn 1 giờ"))
+                    .andExpect(jsonPath("$.data.items[1].instruction").value(nullValue()));
+
+            ArgumentCaptor<CreatePrescriptionRequest> captor = ArgumentCaptor.forClass(CreatePrescriptionRequest.class);
+            verify(prescriptionService).createSlidePrescription(captor.capture());
+            verify(prescriptionService, never()).createPrescription(any());
+            assertEquals("2", captor.getValue().getMedicalRecordId());
+            assertEquals("Bilastine 20mg", captor.getValue().getItems().get(0).getMedicineName());
+
+            // Unknown properties must still be rejected by strict Jackson 3
+            strict.perform(post(BASE)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"medical_record_id\":\"2\",\"unexpected_field\":true,\"items\":[]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"));
+
+            // Legacy payload must still route to legacy createPrescription under strict Jackson 3
+            when(prescriptionService.createPrescription(any(CreatePrescriptionRequest.class)))
+                    .thenReturn(sampleResponse());
+            strict.perform(post(BASE)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "record_id": 1,
+                                      "phien_kham_id": 10,
+                                      "ngay_ke_don": "2026-11-24",
+                                      "trang_thai_don": "DANG_DIEU_TRI",
+                                      "ghi_chu_dieu_tri": "Ghi chú",
+                                      "items": [
+                                        {
+                                          "ma_thuoc": "T01",
+                                          "lieu_dung": "1 viên",
+                                          "thoi_gian_dung": "7 ngày",
+                                          "ma_ke_hoach_dieu_tri": "KH01"
+                                        }
+                                      ]
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.data.prescription_id").value("100"));
+            verify(prescriptionService).createPrescription(any(CreatePrescriptionRequest.class));
+
+            PreAuthorize preAuthorize = PrescriptionController.class
+                    .getMethod("createPrescription", CreatePrescriptionRequest.class)
+                    .getAnnotation(PreAuthorize.class);
+            assertNotNull(preAuthorize);
+            assertEquals("hasAnyRole('ADMIN','BAC_SI','DOCTOR')", preAuthorize.value());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] POST Slide errors map to 9994, 1009, 1010, and 8001")
+        void createSlidePrescription_errorResponses_mapExpectedCodes() throws Exception {
+            when(prescriptionService.createSlidePrescription(any()))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_NOT_FOUND))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_FORBIDDEN))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_CONFLICT))
+                    .thenThrow(new AppException(ErrorCode.PRESCRIPTION_ITEMS_EMPTY));
+
+            String payload = "{\"medical_record_id\":\"2\",\"items\":[]}";
+
+            mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("9994"));
+
+            mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1009"));
+
+            mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("1010"));
+
+            mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("8001"));
+        }
+
+        @Test
+        @DisplayName("[Happy Path] GET /api/v1/prescriptions/medical-record/{id} returns SlidePrescriptionRecordResponse[]")
+        void getSlidePrescriptionsByMedicalRecord_returnsSlideArray() throws Exception {
+            when(prescriptionService.getSlidePrescriptionsByMedicalRecord("2"))
+                    .thenReturn(List.of(sampleSlideResponse()));
+
+            mockMvc.perform(get(BASE + "/medical-record/2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value("10"))
+                    .andExpect(jsonPath("$.data[0].medical_record_id").value("2"))
+                    .andExpect(jsonPath("$.data[0].created_at").value("2026-12-01T04:30:00Z"))
+                    .andExpect(jsonPath("$.data[0].items[0].medicine_name").value("Bilastine 20mg"));
+
+            PreAuthorize preAuthorize = PrescriptionController.class
+                    .getMethod("getPrescriptionsByMedicalRecord", String.class)
+                    .getAnnotation(PreAuthorize.class);
+            assertNotNull(preAuthorize);
+            assertEquals("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')", preAuthorize.value());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] GET /api/v1/prescriptions/medical-record/{id} returns 1009 and 9994")
+        void getSlidePrescriptionsByMedicalRecord_errorResponses_mapExpectedCodes() throws Exception {
+            when(prescriptionService.getSlidePrescriptionsByMedicalRecord("2"))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_FORBIDDEN));
+            mockMvc.perform(get(BASE + "/medical-record/2"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1009"));
+
+            when(prescriptionService.getSlidePrescriptionsByMedicalRecord("999"))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_NOT_FOUND));
+            mockMvc.perform(get(BASE + "/medical-record/999"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("9994"));
         }
     }
 }

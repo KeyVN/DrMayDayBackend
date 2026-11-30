@@ -19,7 +19,9 @@ public class PrescriptionItem {
     @Column(name = "ma_thuoc", length = 50) private String medicationId;
     @Column(name = "ten_thuoc_bo_sung", length = 255) private String additionalMedicationName;
     @Column(name = "lieu_dung", nullable = false, length = 100) private String dosage;
+    @Column(name = "tan_suat_dung", length = 100) private String frequency;
     @Column(name = "thoi_gian_dung", nullable = false, length = 100) private String usageDuration;
+    @Column(name = "huong_dan_su_dung") private String instruction;
     @Column(name = "ma_ke_hoach_dieu_tri", length = 50) private String treatmentPlanId;
     // Filled by the column default.
     @Column(name = "thoi_diem_tao", nullable = false, insertable = false, updatable = false) private OffsetDateTime createdAt;

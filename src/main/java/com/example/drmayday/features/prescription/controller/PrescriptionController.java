@@ -3,6 +3,7 @@ package com.example.drmayday.features.prescription.controller;
 import com.example.drmayday.common.dto.BaseResponse;
 import com.example.drmayday.features.prescription.dto.CreatePrescriptionRequest;
 import com.example.drmayday.features.prescription.dto.PrescriptionResponse;
+import com.example.drmayday.features.prescription.dto.SlidePrescriptionRecordResponse;
 import com.example.drmayday.features.prescription.dto.StopMedicationResponse;
 import com.example.drmayday.features.prescription.dto.UpdatePrescriptionRequest;
 import com.example.drmayday.features.prescription.dto.UpsertStopMedicationRequest;
@@ -37,9 +38,14 @@ public class PrescriptionController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
-    public ResponseEntity<BaseResponse<PrescriptionResponse>> createPrescription(
+    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI','DOCTOR')")
+    public ResponseEntity<BaseResponse<?>> createPrescription(
             @Valid @RequestBody CreatePrescriptionRequest req) {
+        if (req != null && req.getMedicalRecordId() != null) {
+            SlidePrescriptionRecordResponse data = prescriptionService.createSlidePrescription(req);
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(BaseResponse.created("Kê đơn thuốc thành công", data));
+        }
         PrescriptionResponse data = prescriptionService.createPrescription(req);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(BaseResponse.created("Kê đơn thuốc thành công", data));
@@ -53,6 +59,14 @@ public class PrescriptionController {
             @RequestParam(name = "phien_kham_id", required = false) Long examId,
             @RequestParam(name = "record_id", required = false) Long recordId) {
         return ResponseEntity.ok(BaseResponse.ok(prescriptionService.getPrescriptions(examId, recordId)));
+    }
+
+    @GetMapping("/medical-record/{medical_record_id}")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
+    public ResponseEntity<BaseResponse<List<SlidePrescriptionRecordResponse>>> getPrescriptionsByMedicalRecord(
+            @PathVariable("medical_record_id") String medicalRecordId) {
+        return ResponseEntity.ok(BaseResponse.ok(
+                prescriptionService.getSlidePrescriptionsByMedicalRecord(medicalRecordId)));
     }
 
     @PutMapping("/{id}")

@@ -19,6 +19,9 @@ public class CreatePrescriptionRequest {
     @JsonProperty("record_id")
     private Long recordId;
 
+    @JsonProperty("medical_record_id")
+    private String medicalRecordId;
+
     @JsonProperty("phien_kham_id")
     private Long phienKhamId;
 
@@ -32,6 +35,9 @@ public class CreatePrescriptionRequest {
 
     @JsonProperty("ghi_chu_dieu_tri")
     private String ghiChuDieuTri;
+
+    @JsonProperty("note")
+    private String note;
 
     @JsonProperty("items")
     private List<PrescriptionItemRequest> items;

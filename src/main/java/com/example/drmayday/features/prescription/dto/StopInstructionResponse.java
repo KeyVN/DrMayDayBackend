@@ -15,22 +15,22 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class StopInstructionResponse {
 
-    @JsonProperty("chi_dan_id")
+    @JsonProperty("stop_instruction_id")
     private String chiDanId;
 
-    @JsonProperty("thuoc_can_ngung")
+    @JsonProperty("medication_to_stop")
     private String thuocCanNgung;
 
-    @JsonProperty("ngung_tu_ngay")
+    @JsonProperty("stop_from_date")
     private LocalDate ngungTuNgay;
 
-    @JsonProperty("thoi_gian_ngung_ngay")
+    @JsonProperty("duration_off_days")
     private Integer thoiGianNgungNgay;
 
-    @JsonProperty("muc_dich")
+    @JsonProperty("purpose")
     private String mucDich;
 
-    @JsonProperty("muc_dich_khac_ghi_ro")
+    @JsonProperty("other_purpose_details")
     private String mucDichKhacGhiRo;
 
     public static StopInstructionResponse from(MedicationDiscontinuation row) {

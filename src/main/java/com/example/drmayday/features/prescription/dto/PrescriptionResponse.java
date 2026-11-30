@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 @Data
@@ -23,20 +24,26 @@ public class PrescriptionResponse {
     @JsonProperty("record_id")
     private String recordId;
 
-    @JsonProperty("phien_kham_id")
-    private String phienKhamId;
-
-    @JsonProperty("ngay_ke_don")
+    @JsonProperty("prescribed_date")
     private LocalDate ngayKeDon;
 
-    @JsonProperty("trang_thai_don")
+    @JsonProperty("prescription_status")
     private String trangThaiDon;
 
-    @JsonProperty("ghi_chu_dieu_tri")
+    @JsonProperty("treatment_notes")
     private String ghiChuDieuTri;
 
-    @JsonProperty("ngung_thuoc_lan_sau")
+    @JsonProperty("stop_medication_next_time")
     private Boolean ngungThuocLanSau;
+
+    @JsonProperty("medications_to_stop_before_follow_up")
+    private String thuocCanNgungTruocTaiKham;
+
+    @JsonProperty("created_at")
+    private OffsetDateTime createdAt;
+
+    @JsonProperty("updated_at")
+    private OffsetDateTime updatedAt;
 
     @JsonProperty("items")
     private List<PrescriptionItemResponse> items;
@@ -45,11 +52,13 @@ public class PrescriptionResponse {
         return PrescriptionResponse.builder()
                 .prescriptionId(String.valueOf(prescription.getPrescriptionId()))
                 .recordId(String.valueOf(prescription.getMedicalRecordId()))
-                .phienKhamId(String.valueOf(prescription.getMedicalVisitId()))
                 .ngayKeDon(prescription.getPrescriptionDate())
                 .trangThaiDon(prescription.getPrescriptionStatus())
                 .ghiChuDieuTri(prescription.getTreatmentNotes())
                 .ngungThuocLanSau(Boolean.TRUE.equals(prescription.getStopMedicationAtNextVisit()))
+                .thuocCanNgungTruocTaiKham(prescription.getMedicationsToStopBeforeFollowUp())
+                .createdAt(prescription.getCreatedAt())
+                .updatedAt(prescription.getUpdatedAt())
                 .items(items.stream().map(PrescriptionItemResponse::from).toList())
                 .build();
     }

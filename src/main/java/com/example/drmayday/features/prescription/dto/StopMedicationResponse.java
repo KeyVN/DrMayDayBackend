@@ -16,10 +16,10 @@ import java.util.List;
 @AllArgsConstructor
 public class StopMedicationResponse {
 
-    @JsonProperty("don_thuoc_id")
+    @JsonProperty("prescription_id")
     private String donThuocId;
 
-    @JsonProperty("ngung_thuoc_lan_sau")
+    @JsonProperty("stop_medication_next_time")
     private Boolean ngungThuocLanSau;
 
     @JsonProperty("instructions")

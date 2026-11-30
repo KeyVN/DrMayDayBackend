@@ -43,7 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PrescriptionControllerTest {
 
     private static final String BASE = "/api/v1/prescriptions";
-    private static final String STOP = BASE + "/stop-instructions";
+    private static final String STOP = "/api/v1/stop-instructions";
 
     private MockMvc mockMvc;
 
@@ -62,7 +62,7 @@ class PrescriptionControllerTest {
 
     private static PrescriptionResponse sampleResponse() {
         return PrescriptionResponse.builder()
-                .prescriptionId("100").recordId("1").phienKhamId("10")
+                .prescriptionId("100").recordId("1")
                 .ngayKeDon(LocalDate.of(2026, 11, 24)).trangThaiDon("DANG_DIEU_TRI").ngungThuocLanSau(false)
                 .items(List.of(
                         PrescriptionItemResponse.builder().chiTietId("1").maThuoc("T01").lieuDung("1 viên").thoiGianDung("7 ngày").build(),
@@ -90,16 +90,16 @@ class PrescriptionControllerTest {
             when(prescriptionService.createPrescription(any(CreatePrescriptionRequest.class))).thenReturn(sampleResponse());
 
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("""
-                            {"record_id": "1", "phien_kham_id": 10, "ngay_ke_don": "2026-11-24",
-                             "items": [{"ma_thuoc": "T01", "lieu_dung": "1 viên", "thoi_gian_dung": "7 ngày"},
-                                       {"ten_thuoc_bo_sung": "Thuốc nam", "lieu_dung": "2 viên", "thoi_gian_dung": "5 ngày"}]}
+                            {"record_id": 1, "prescribed_date": "2026-11-24",
+                             "items": [{"medicine_id": "T01", "dosage": "1 viên", "duration": "7 ngày"},
+                                       {"custom_medicine_name": "Thuốc nam", "dosage": "2 viên", "duration": "5 ngày"}]}
                             """))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
                     .andExpect(jsonPath("$.data.prescription_id").value("100"))
-                    .andExpect(jsonPath("$.data.ngay_ke_don").value("2026-11-24"))
+                    .andExpect(jsonPath("$.data.prescribed_date").value("2026-11-24"))
                     .andExpect(jsonPath("$.data.items.length()").value(2))
-                    .andExpect(jsonPath("$.data.items[1].ten_thuoc_bo_sung").value("Thuốc nam"));
+                    .andExpect(jsonPath("$.data.items[1].custom_medicine_name").value("Thuốc nam"));
 
             ArgumentCaptor<CreatePrescriptionRequest> captor = ArgumentCaptor.forClass(CreatePrescriptionRequest.class);
             verify(prescriptionService).createPrescription(captor.capture());
@@ -114,7 +114,7 @@ class PrescriptionControllerTest {
             when(prescriptionService.createPrescription(any())).thenThrow(new AppException(ErrorCode.PRESCRIPTION_ITEMS_EMPTY));
 
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"record_id\": 1, \"phien_kham_id\": 10, \"items\": []}"))
+                            .content("{\"record_id\": 1, \"items\": []}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("8001"));
         }
@@ -123,21 +123,22 @@ class PrescriptionControllerTest {
         @DisplayName("[Unhappy Path] Malformed date")
         void createPrescription_malformed_date() throws Exception {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"record_id\": 1, \"phien_kham_id\": 10, \"ngay_ke_don\": \"24/11/2026\"}"))
+                            .content("{\"record_id\": 1, \"prescribed_date\": \"24/11/2026\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2002"));
             verify(prescriptionService, never()).createPrescription(any());
         }
 
         @Test
-        @DisplayName("[Exception Path] Visit not in record")
-        void createPrescription_visit_not_in_record() throws Exception {
-            when(prescriptionService.createPrescription(any())).thenThrow(new AppException(ErrorCode.EXAM_NOT_FOUND));
+        @DisplayName("[Exception Path] Medical record not found")
+        void createPrescription_record_not_found() throws Exception {
+            when(prescriptionService.createPrescription(any()))
+                    .thenThrow(new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
 
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"record_id\": 1, \"phien_kham_id\": 99, \"items\": []}"))
+                            .content("{\"record_id\": 999, \"items\": []}"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("5008"));
+                    .andExpect(jsonPath("$.code").value("4001"));
         }
     }
 
@@ -148,21 +149,23 @@ class PrescriptionControllerTest {
     class GetPrescriptions {
 
         @Test
-        @DisplayName("[Happy Path] Filters by visit")
-        void getPrescriptions_filters_by_visit() throws Exception {
-            when(prescriptionService.getPrescriptions(10L, null)).thenReturn(List.of(sampleResponse()));
+        @DisplayName("[Happy Path] Filters by record")
+        void getPrescriptions_filters_by_record() throws Exception {
+            when(prescriptionService.getPrescriptions(eq(1L), eq(null), eq(null), eq(null), eq(null), eq(null)))
+                    .thenReturn(List.of(sampleResponse()));
 
-            mockMvc.perform(get(BASE).param("phien_kham_id", "10"))
+            mockMvc.perform(get(BASE).param("record_id", "1"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data[0].prescription_id").value("100"))
-                    .andExpect(jsonPath("$.data[0].ngung_thuoc_lan_sau").value(false));
+                    .andExpect(jsonPath("$.data[0].stop_medication_next_time").value(false));
         }
 
         @Test
-        @DisplayName("[Happy Path] Filters by record")
-        void getPrescriptions_filters_by_record() throws Exception {
-            when(prescriptionService.getPrescriptions(null, 1L)).thenReturn(List.of());
+        @DisplayName("[Happy Path] Filters by record with no results")
+        void getPrescriptions_filters_by_record_no_results() throws Exception {
+            when(prescriptionService.getPrescriptions(eq(1L), eq(null), eq(null), eq(null), eq(null), eq(null)))
+                    .thenReturn(List.of());
 
             mockMvc.perform(get(BASE).param("record_id", "1"))
                     .andExpect(status().isOk())
@@ -172,7 +175,7 @@ class PrescriptionControllerTest {
         @Test
         @DisplayName("[Unhappy Path] Missing filters")
         void getPrescriptions_missing_filters() throws Exception {
-            when(prescriptionService.getPrescriptions(null, null))
+            when(prescriptionService.getPrescriptions(eq(null), eq(null), eq(null), eq(null), eq(null), eq(null)))
                     .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Cần truyền ít nhất một trong hai tham số"));
 
             mockMvc.perform(get(BASE))
@@ -183,7 +186,7 @@ class PrescriptionControllerTest {
         @Test
         @DisplayName("[Unhappy Path] Non numeric filter")
         void getPrescriptions_non_numeric_filter() throws Exception {
-            mockMvc.perform(get(BASE).param("phien_kham_id", "abc"))
+            mockMvc.perform(get(BASE).param("record_id", "abc"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2002"));
         }
@@ -203,10 +206,10 @@ class PrescriptionControllerTest {
             when(prescriptionService.updatePrescription(eq(100L), any(UpdatePrescriptionRequest.class))).thenReturn(updated);
 
             mockMvc.perform(put(BASE + "/100").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"trang_thai_don\": \"HOAN_THANH\"}"))
+                            .content("{\"prescription_status\": \"HOAN_THANH\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.trang_thai_don").value("HOAN_THANH"));
+                    .andExpect(jsonPath("$.data.prescription_status").value("HOAN_THANH"));
         }
 
         @Test
@@ -215,7 +218,8 @@ class PrescriptionControllerTest {
             when(prescriptionService.updatePrescription(eq(999L), any()))
                     .thenThrow(new AppException(ErrorCode.PRESCRIPTION_NOT_FOUND));
 
-            mockMvc.perform(put(BASE + "/999").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            mockMvc.perform(put(BASE + "/999").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"prescription_status\":\"HUY\"}"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("8003"));
         }
@@ -227,7 +231,7 @@ class PrescriptionControllerTest {
                     .thenThrow(new AppException(ErrorCode.PRESCRIPTION_ITEM_MEDICATION_CONFLICT));
 
             mockMvc.perform(put(BASE + "/100").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"items\": [{\"ma_thuoc\": \"T01\", \"ten_thuoc_bo_sung\": \"B\"}]}"))
+                            .content("{\"items\": [{\"medicine_id\": \"T01\", \"custom_medicine_name\": \"B\"}]}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("8004"));
         }
@@ -245,14 +249,14 @@ class PrescriptionControllerTest {
             when(prescriptionService.upsertStopMedication(any(UpsertStopMedicationRequest.class))).thenReturn(sampleStopResponse());
 
             mockMvc.perform(put(STOP).contentType(MediaType.APPLICATION_JSON).content("""
-                            {"don_thuoc_id": 100,
-                             "instructions": [{"thuoc_can_ngung": "Cetirizin", "muc_dich": "Test kich thich"}]}
+                            {"prescription_id": 100,
+                             "instructions": [{"medication_to_stop": "Cetirizin", "purpose": "Test kich thich"}]}
                             """))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.don_thuoc_id").value("100"))
-                    .andExpect(jsonPath("$.data.ngung_thuoc_lan_sau").value(true))
-                    .andExpect(jsonPath("$.data.instructions[0].chi_dan_id").value("1"));
+                    .andExpect(jsonPath("$.data.prescription_id").value("100"))
+                    .andExpect(jsonPath("$.data.stop_medication_next_time").value(true))
+                    .andExpect(jsonPath("$.data.instructions[0].stop_instruction_id").value("1"));
 
             verify(prescriptionService, never()).updatePrescription(any(), any());
         }
@@ -264,7 +268,7 @@ class PrescriptionControllerTest {
                     .thenThrow(new AppException(ErrorCode.STOP_PURPOSE_OTHER_DESCRIPTION_REQUIRED));
 
             mockMvc.perform(put(STOP).contentType(MediaType.APPLICATION_JSON).content(
-                            "{\"don_thuoc_id\": 100, \"instructions\": [{\"thuoc_can_ngung\": \"A\", \"muc_dich\": \"Khac\"}]}"))
+                            "{\"prescription_id\": 100, \"instructions\": [{\"medication_to_stop\": \"A\", \"purpose\": \"Khac\"}]}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("8201"));
         }
@@ -276,7 +280,7 @@ class PrescriptionControllerTest {
                     .thenThrow(new AppException(ErrorCode.PRESCRIPTION_NOT_FOUND));
 
             mockMvc.perform(put(STOP).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"don_thuoc_id\": 999, \"instructions\": []}"))
+                            .content("{\"prescription_id\": 999, \"instructions\": []}"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("8003"));
         }
@@ -293,7 +297,7 @@ class PrescriptionControllerTest {
         void getStopMedication_returns_instructions() throws Exception {
             when(prescriptionService.getStopMedication(100L)).thenReturn(sampleStopResponse());
 
-            mockMvc.perform(get(STOP).param("don_thuoc_id", "100"))
+            mockMvc.perform(get(STOP).param("prescription_id", "100"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.instructions.length()").value(1));
@@ -303,12 +307,12 @@ class PrescriptionControllerTest {
         @DisplayName("[Unhappy Path] Missing prescription id")
         void getStopMedication_missing_prescription_id() throws Exception {
             when(prescriptionService.getStopMedication(null))
-                    .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: don_thuoc_id"));
+                    .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: prescription_id"));
 
             mockMvc.perform(get(STOP))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2001"))
-                    .andExpect(jsonPath("$.message").value("Thiếu tham số bắt buộc: don_thuoc_id"));
+                    .andExpect(jsonPath("$.message").value("Thiếu tham số bắt buộc: prescription_id"));
         }
 
         @Test
@@ -316,7 +320,7 @@ class PrescriptionControllerTest {
         void getStopMedication_prescription_not_found() throws Exception {
             when(prescriptionService.getStopMedication(999L)).thenThrow(new AppException(ErrorCode.PRESCRIPTION_NOT_FOUND));
 
-            mockMvc.perform(get(STOP).param("don_thuoc_id", "999"))
+            mockMvc.perform(get(STOP).param("prescription_id", "999"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("8003"));
         }

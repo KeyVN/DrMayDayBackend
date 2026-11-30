@@ -19,11 +19,26 @@ public class PrescriptionItemRequest {
     @JsonProperty("ten_thuoc_bo_sung")
     private String tenThuocBoSung;
 
+    @JsonProperty("medicine_name")
+    private String medicineName;
+
     @JsonProperty("lieu_dung")
     private String lieuDung;
 
+    @JsonProperty("dosage")
+    private String dosage;
+
+    @JsonProperty("frequency")
+    private String frequency;
+
     @JsonProperty("thoi_gian_dung")
     private String thoiGianDung;
+
+    @JsonProperty("duration")
+    private String duration;
+
+    @JsonProperty("instruction")
+    private String instruction;
 
     @JsonProperty("ma_ke_hoach_dieu_tri")
     private String maKeHoachDieuTri;

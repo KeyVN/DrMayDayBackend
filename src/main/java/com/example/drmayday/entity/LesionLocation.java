@@ -20,9 +20,10 @@ public class LesionLocation {
     @Column(name = "thoi_diem_xuat_hien") private OffsetDateTime onsetAt;
     @Column(name = "ten_thuoc_lien_quan", length = 255) private String relatedMedicationName;
     @Column(name = "thoi_gian_dung_thuoc_truoc_khi_xuat_hien", length = 100) private String medicationUseDurationBeforeOnset;
-    @Column(name = "hoan_canh_xuat_hien", length = 255) private String onsetContext;
+    @Column(name = "hoan_canh_xuat_hien") private String onsetContext;
     @Column(name = "hoan_canh_xuat_hien_khac") private String otherOnsetContext;
     @Column(name = "don_vi_thoi_gian", length = 50) private String durationUnit;
+    @Column(name = "mo_ta") private String description;
     @Column(name = "thoi_diem_tao", nullable = false) private OffsetDateTime createdAt;
     @Column(name = "thoi_diem_cap_nhat", nullable = false) private OffsetDateTime updatedAt;
 

@@ -11,13 +11,13 @@ import lombok.Data;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class ExamHistoryResponse {
     @JsonProperty("record_id") private Long recordId;
-    @JsonProperty("loai_benh_an") private String loaiBenhAn;
+    @JsonProperty("record_type") private String loaiBenhAn;
     @JsonProperty("exam_id") private Long examId;
-    @JsonProperty("lan_kham_thu") private Integer lanKhamThu;
-    @JsonProperty("ngay_kham") private String ngayKham;
-    @JsonProperty("ma_bac_si") private Long maBacSi;
-    @JsonProperty("loai_phien_kham") private String loaiPhienKham;
-    @JsonProperty("ngay_hen_tai_kham") private String ngayHenTaiKham;
+    @JsonProperty("visit_number") private Integer lanKhamThu;
+    @JsonProperty("exam_date") private String ngayKham;
+    @JsonProperty("doctor_id") private Long maBacSi;
+    @JsonProperty("exam_session_type") private String loaiPhienKham;
+    @JsonProperty("follow_up_date") private String ngayHenTaiKham;
 
     public static ExamHistoryResponse from(MedicalVisit v) {
         return ExamHistoryResponse.builder()

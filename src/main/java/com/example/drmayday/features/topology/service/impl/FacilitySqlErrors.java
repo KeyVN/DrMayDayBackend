@@ -6,7 +6,7 @@ import java.sql.SQLException;
 
 /**
  * Identifies database errors by SQLState. Constraint names are not used because PostgreSQL generates
- * the names for phongkham constraints.
+ * the names for facility constraints.
  */
 final class FacilitySqlErrors {
 

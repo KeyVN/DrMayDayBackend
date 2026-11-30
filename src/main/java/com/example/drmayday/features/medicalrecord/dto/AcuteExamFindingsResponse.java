@@ -1,6 +1,7 @@
 package com.example.drmayday.features.medicalrecord.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 
@@ -12,45 +13,54 @@ import lombok.*;
 public class AcuteExamFindingsResponse {
 
     @JsonProperty("exam_id")
-    private String examId;
+    private Long examId;
 
-    @JsonProperty("loai_benh_an")
+    @JsonProperty("record_type")
     @Builder.Default
     private String loaiBenhAn = "CAP";
 
-    @JsonProperty("co_san_phu")
+    @JsonProperty("has_wheals")
     private Boolean coSanPhu;
 
-    @JsonProperty("co_anh_san_phu")
+    @JsonProperty("has_wheal_photos")
     private Boolean coAnhSanPhu;
 
-    @JsonProperty("trieu_chung_da_niem_mac")
+    @JsonIgnore
     private Boolean trieuChungDaNiemMac;
 
-    @JsonProperty("trieu_chung_da_ghi_ro")
+    @JsonProperty("skin_symptoms")
     private String trieuChungDaGhiRo;
 
-    @JsonProperty("trieu_chung_ho_hap")
+    @JsonIgnore
     private Boolean trieuChungHoHap;
 
-    @JsonProperty("trieu_chung_ho_hap_ghi_ro")
+    @JsonProperty("respiratory_symptoms")
     private String trieuChungHoHapGhiRo;
 
-    @JsonProperty("trieu_chung_tuan_hoan")
+    @JsonIgnore
     private Boolean trieuChungTuanHoan;
 
-    @JsonProperty("trieu_chung_tuan_hoan_ghi_ro")
+    @JsonProperty("cardiovascular_symptoms")
     private String trieuChungTuanHoanGhiRo;
 
-    @JsonProperty("trieu_chung_tieu_hoa")
+    @JsonIgnore
     private Boolean trieuChungTieuHoa;
 
-    @JsonProperty("trieu_chung_tieu_hoa_ghi_ro")
+    @JsonProperty("gastrointestinal_symptoms")
     private String trieuChungTieuHoaGhiRo;
 
-    @JsonProperty("so_lan_non")
+    @JsonProperty("vomiting_count")
     private Integer soLanNon;
 
-    @JsonProperty("trieu_chung_khac")
+    @JsonIgnore
     private String trieuChungKhac;
+
+    @JsonProperty("respiratory_symptoms_vs_usual")
+    private String respiratorySymptomsVsUsual;
+
+    @JsonProperty("cardiovascular_symptoms_vs_usual")
+    private String cardiovascularSymptomsVsUsual;
+
+    @JsonProperty("gastrointestinal_symptoms_vs_usual")
+    private String gastrointestinalSymptomsVsUsual;
 }

@@ -55,12 +55,12 @@ class Uas7ControllerTest {
     }
 
     @Nested
-    @DisplayName("API 58: GET /api/v1/uas7-scores/eligibility")
+    @DisplayName("USA7_SCORE_GET_USA7SCORES_ELIGIBILITY")
     class EligibilityTests {
 
         @Test
         @DisplayName("[Happy Path] Returns eligibility including explicit null fields")
-        void checkEligibility_success() throws Exception {
+        void checkEligibility_activeRecord_returnsEligibility() throws Exception {
             when(uas7Service.checkEligibility()).thenReturn(Uas7EligibilityResponse.builder()
                     .eligible(true)
                     .activeRecordId("20")
@@ -82,8 +82,8 @@ class Uas7ControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] No active MAN record — returns 400 (5004)")
-        void checkEligibility_noRecord() throws Exception {
+        @DisplayName("[Unhappy Path] Check eligibility no record")
+        void checkEligibility_no_record() throws Exception {
             when(uas7Service.checkEligibility()).thenThrow(new AppException(ErrorCode.UAS7_NO_ACTIVE_RECORD));
 
             mockMvc.perform(get("/api/v1/uas7-scores/eligibility"))
@@ -93,12 +93,12 @@ class Uas7ControllerTest {
     }
 
     @Nested
-    @DisplayName("API 59: POST /api/v1/uas7-scores")
+    @DisplayName("USA7_SCORE_CREATE_USA7SCORES")
     class CreateScoreTests {
 
         @Test
         @DisplayName("[Happy Path] Creates score and returns 201 (1001)")
-        void createScore_success() throws Exception {
+        void createScore_validRequest_returnsCreatedScore() throws Exception {
             when(uas7Service.createScore(any(CreateUas7ScoreRequest.class))).thenReturn(Uas7ScoreResponse.builder()
                     .uas7Id("101")
                     .recordId("20")
@@ -124,8 +124,8 @@ class Uas7ControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Score out of range — returns 400 (5003)")
-        void createScore_outOfRange() throws Exception {
+        @DisplayName("[Unhappy Path] Create score out of range")
+        void createScore_out_of_range() throws Exception {
             when(uas7Service.createScore(any(CreateUas7ScoreRequest.class)))
                     .thenThrow(new AppException(ErrorCode.UAS7_SCORE_OUT_OF_RANGE));
 
@@ -137,8 +137,8 @@ class Uas7ControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Duplicate score today — returns 409 (5002)")
-        void createScore_duplicate() throws Exception {
+        @DisplayName("[Unhappy Path] Create score duplicate")
+        void createScore_duplicateSameDay_returnsConflict() throws Exception {
             when(uas7Service.createScore(any(CreateUas7ScoreRequest.class)))
                     .thenThrow(new AppException(ErrorCode.UAS7_RECORD_ALREADY_EXISTS_TODAY));
 
@@ -151,12 +151,12 @@ class Uas7ControllerTest {
     }
 
     @Nested
-    @DisplayName("API 60: GET /api/v1/uas7-scores/patient/{patient_id}")
+    @DisplayName("USA7_SCORE_GET_USA7SCORES_PATIENT")
     class GetPatientScoresTests {
 
         @Test
         @DisplayName("[Happy Path] Returns filtered scores")
-        void getScores_success() throws Exception {
+        void getPatientScores_get_scores_success() throws Exception {
             LocalDate from = LocalDate.of(2026, 11, 1);
             LocalDate to = LocalDate.of(2026, 11, 30);
             when(uas7Service.getPatientScores("2", from, to, "30")).thenReturn(List.of(
@@ -174,8 +174,8 @@ class Uas7ControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Invalid date format in query — returns 400 (2002)")
-        void getScores_invalidDate() throws Exception {
+        @DisplayName("[Unhappy Path] Get scores invalid date")
+        void getPatientScores_get_scores_invalid_date() throws Exception {
             mockMvc.perform(get("/api/v1/uas7-scores/patient/2")
                             .param("from_date", "20-11-2026"))
                     .andExpect(status().isBadRequest())
@@ -184,12 +184,12 @@ class Uas7ControllerTest {
     }
 
     @Nested
-    @DisplayName("API 61-64: UAS7 Cycles")
-    class CycleTests {
+    @DisplayName("USA7_SCORE_CREATE_USA7_CYCLE")
+    class CreateCycleTests {
 
         @Test
-        @DisplayName("API 61: POST /api/v1/patients/{patient_id}/uas7-cycles - Returns 201 (1001)")
-        void createCycle_success() throws Exception {
+        @DisplayName("[Happy Path] Valid cycle request returns the created cycle")
+        void createCycle_valid_request_returns_created_cycle() throws Exception {
             when(uas7Service.createCycle(eq("2"), any(CreateUas7CycleRequest.class)))
                     .thenReturn(Uas7CycleResponse.builder()
                             .cycleId("30")
@@ -210,8 +210,8 @@ class Uas7ControllerTest {
         }
 
         @Test
-        @DisplayName("API 61: POST /api/v1/patients/{patient_id}/uas7-cycles - Overlapping cycle returns 409 (5006)")
-        void createCycle_overlap() throws Exception {
+        @DisplayName("[Unhappy Path] Overlapping active cycle returns conflict")
+        void createCycle_overlapping_cycle_returns_conflict() throws Exception {
             when(uas7Service.createCycle(eq("2"), any(CreateUas7CycleRequest.class)))
                     .thenThrow(new AppException(ErrorCode.UAS7_OVERLAPPING_CYCLE));
 
@@ -221,10 +221,15 @@ class Uas7ControllerTest {
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("5006"));
         }
+    }
+
+    @Nested
+    @DisplayName("USA7_SCORE_GET_LIST_USA7_CYCLES")
+    class GetPatientCyclesTests {
 
         @Test
-        @DisplayName("API 62: GET /api/v1/patients/{patient_id}/uas7-cycles - Returns 200 (1000)")
-        void getPatientCycles_success() throws Exception {
+        @DisplayName("[Happy Path] Existing cycles are returned with their valid-day counts")
+        void getPatientCycles_existing_cycles_returns_cycle_list() throws Exception {
             when(uas7Service.getPatientCycles("2")).thenReturn(List.of(
                     Uas7CycleResponse.builder().cycleId("30").patientId("2").soNgayHopLe(7).trangThaiChuKy("HOAN_THANH").build(),
                     Uas7CycleResponse.builder().cycleId("31").patientId("2").soNgayHopLe(3).trangThaiChuKy("DANG_THEO_DOI").build()
@@ -237,10 +242,15 @@ class Uas7ControllerTest {
                     .andExpect(jsonPath("$.data[0].so_ngay_hop_le").value(7))
                     .andExpect(jsonPath("$.data[1].so_ngay_hop_le").value(3));
         }
+    }
+
+    @Nested
+    @DisplayName("USA7_SCORE_GET_USA7_CYCLE_DETAIL")
+    class GetCycleDetailTests {
 
         @Test
-        @DisplayName("API 63: GET /api/v1/uas7-cycles/{id} - Returns 200 (1000)")
-        void getCycleDetail_success() throws Exception {
+        @DisplayName("[Happy Path] Existing cycle returns details and score logs")
+        void getCycleDetail_existing_cycle_returns_details() throws Exception {
             when(uas7Service.getCycleDetail("30")).thenReturn(Uas7CycleDetailResponse.builder()
                     .cycleId("30")
                     .patientId("2")
@@ -256,18 +266,23 @@ class Uas7ControllerTest {
         }
 
         @Test
-        @DisplayName("API 63: GET /api/v1/uas7-cycles/{id} - Not found returns 404 (5005)")
-        void getCycleDetail_notFound() throws Exception {
+        @DisplayName("[Unhappy Path] Missing cycle returns not-found response")
+        void getCycleDetail_missing_cycle_returns_not_found() throws Exception {
             when(uas7Service.getCycleDetail("999")).thenThrow(new AppException(ErrorCode.UAS7_CYCLE_NOT_FOUND));
 
             mockMvc.perform(get("/api/v1/uas7-cycles/999"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("5005"));
         }
+    }
+
+    @Nested
+    @DisplayName("USA7_SCORE_UPDATE_USA7_CYCLE_STATUS")
+    class UpdateCycleStatusTests {
 
         @Test
-        @DisplayName("API 64: PUT /api/v1/uas7-cycles/{id} - Updates status returns 200 (1000)")
-        void updateCycleStatus_success() throws Exception {
+        @DisplayName("[Happy Path] Valid status transition returns the updated cycle")
+        void updateCycleStatus_valid_transition_returns_updated_cycle() throws Exception {
             when(uas7Service.updateCycleStatus(eq("30"), any(UpdateUas7CycleStatusRequest.class)))
                     .thenReturn(Uas7CycleResponse.builder()
                             .cycleId("30")
@@ -286,8 +301,8 @@ class Uas7ControllerTest {
         }
 
         @Test
-        @DisplayName("API 64: PUT /api/v1/uas7-cycles/{id} - Invalid transition returns 400 (5007)")
-        void updateCycleStatus_invalidTransition() throws Exception {
+        @DisplayName("[Unhappy Path] Invalid status transition returns bad request")
+        void updateCycleStatus_invalid_transition_returns_bad_request() throws Exception {
             when(uas7Service.updateCycleStatus(eq("30"), any(UpdateUas7CycleStatusRequest.class)))
                     .thenThrow(new AppException(ErrorCode.UAS7_INVALID_CYCLE_STATUS_TRANSITION));
 

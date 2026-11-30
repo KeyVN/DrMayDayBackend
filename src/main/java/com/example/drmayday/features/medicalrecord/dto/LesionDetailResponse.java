@@ -14,46 +14,58 @@ import java.math.BigDecimal;
 public class LesionDetailResponse {
 
     @JsonProperty("lesion_detail_id")
-    private String lesionDetailId;
+    private Long lesionDetailId;
 
     @JsonProperty("exam_id")
-    private String examId;
+    private Long examId;
 
-    @JsonProperty("loai_benh_an")
+    @JsonProperty("record_type")
     private String loaiBenhAn;
 
     // CAP fields
-    @JsonProperty("vi_tri_ton_thuong")
+    @JsonProperty("location")
     private String viTriTonThuong;
 
-    @JsonProperty("loai_ton_thuong")
+    @JsonProperty("lesion_type")
     private String loaiTonThuong;
 
-    @JsonProperty("kich_thuoc_mm")
+    @JsonProperty("maximum_size_mm")
     private BigDecimal kichThuocMm;
 
-    @JsonProperty("mau_sac")
+    @JsonProperty("other_lesion_type")
     private String mauSac;
 
-    @JsonProperty("thoi_gian_ton_tai_gio")
+    @JsonProperty("average_duration")
     private BigDecimal thoiGianTonTaiGio;
 
-    @JsonProperty("mo_ta_chi_tiet")
+    @JsonProperty("special_location_details")
     private String moTaChiTiet;
 
     // MAN fields
-    @JsonProperty("ma_dac_diem_san_phu")
-    private String maDacDiemSanPhu;
+    @JsonProperty("wheal_characteristic_id")
+    private Long maDacDiemSanPhu;
 
-    @JsonProperty("ten_dac_diem")
+    @JsonProperty("wheal_characteristic_name")
     private String tenDacDiem;
 
-    @JsonProperty("gia_tri_ghi_nhan")
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String giaTriGhiNhan;
 
-    @JsonProperty("vi_tri_ghi_nhan")
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String viTriGhiNhan;
 
-    @JsonProperty("ghi_chu")
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String ghiChu;
+
+    @JsonProperty("minimum_size_mm") private BigDecimal minimumSizeMm;
+    @JsonProperty("uniform_size_mm") private BigDecimal uniformSizeMm;
+    @JsonProperty("size_type") private String sizeType;
+    @JsonProperty("progression") private String progression;
+    @JsonProperty("wheal_count") private Integer whealCount;
+    @JsonProperty("associated_angioedema") private Boolean associatedAngioedema;
+    @JsonProperty("size") private BigDecimal size;
+    @JsonProperty("duration") private BigDecimal duration;
+    @JsonProperty("measured_at") private java.time.OffsetDateTime measuredAt;
+    @JsonProperty("medication_status") private String medicationStatus;
+    @JsonProperty("quantity") private Integer quantity;
 }

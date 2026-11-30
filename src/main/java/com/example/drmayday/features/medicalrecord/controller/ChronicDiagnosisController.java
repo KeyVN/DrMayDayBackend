@@ -22,8 +22,14 @@ public class ChronicDiagnosisController {
         this.service = service;
     }
 
+    /**
+     * MEDICAL_RECORDS_UPSERT_CHRONIC_DIAGNOSIS - Creates or updates MAN-level clinical information, including CSU/CIndU diagnosis, subtype, inducible type, and disease course; applies only to MAN records.
+     *
+     * @param req MAN diagnosis and related clinical information
+     * @return The saved chronic diagnosis
+     */
     @PutMapping
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
     public ResponseEntity<BaseResponse<ChronicDiagnosisResponse>> upsertChronicDiagnosis(
             @Valid @RequestBody UpsertChronicDiagnosisRequest req) {
         return ResponseEntity.ok(BaseResponse.ok(service.upsertChronicDiagnosis(req)));

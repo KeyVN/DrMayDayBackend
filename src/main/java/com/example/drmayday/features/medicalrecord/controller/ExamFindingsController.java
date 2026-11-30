@@ -10,10 +10,12 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@RequestMapping("/api/v1")
 public class ExamFindingsController {
 
     private final ExamFindingsService examFindingsService;
@@ -22,7 +24,13 @@ public class ExamFindingsController {
         this.examFindingsService = examFindingsService;
     }
 
-    @PutMapping("/api/v1/acute-exam-findings")
+    /**
+     * MEDICAL_RECORDS_UPSERT_ACUTE_EXAM_FINDINGS - Creates or updates CAP exam findings covering skin and mucosal, respiratory, circulatory, and digestive symptoms, wheals, and vomiting frequency.
+     *
+     * @param req CAP clinical findings for the exam
+     * @return The saved acute exam findings
+     */
+    @PutMapping("/acute-exam-findings")
     @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<AcuteExamFindingsResponse>> upsertAcuteExamFindings(
             @Valid @RequestBody UpsertAcuteExamFindingsRequest req) {
@@ -30,7 +38,13 @@ public class ExamFindingsController {
         return ResponseEntity.ok(BaseResponse.success("Cập nhật triệu chứng phiên khám cấp thành công", data));
     }
 
-    @PutMapping("/api/v1/chronic-exam-findings")
+    /**
+     * MEDICAL_RECORDS_UPSERT_CHRONIC_EXAM_FINDINGS - Creates or updates MAN exam findings covering wheal characteristics, angioedema sites, the physician-entered AAS7 score, and the follow-up diagnosis.
+     *
+     * @param req MAN clinical findings for the exam
+     * @return The saved chronic exam findings
+     */
+    @PutMapping("/chronic-exam-findings")
     @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<ChronicExamFindingsResponse>> upsertChronicExamFindings(
             @Valid @RequestBody UpsertChronicExamFindingsRequest req) {

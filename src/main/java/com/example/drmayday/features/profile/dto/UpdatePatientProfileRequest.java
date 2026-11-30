@@ -27,17 +27,18 @@ public class UpdatePatientProfileRequest {
 
     @JsonProperty("health_insurance_number")
     @Size(max = 30, message = "2003")
+    @Pattern(regexp = ".*\\S.*", message = "2003")
     private String healthInsuranceNumber;
 
     @JsonProperty("health_insurance_valid_until")
     private LocalDate healthInsuranceValidUntil;
 
-    @JsonProperty("emergency_contact_name_address")
-    private String emergencyContactNameAddress;
+    @JsonProperty("emergency_contact_name_and_address")
+    private String emergencyContactNameAndAddress;
 
-    @JsonProperty("emergency_contact_phone")
+    @JsonProperty("emergency_contact_phone_number")
     @Pattern(regexp = "^[0-9]{10}$", message = "2004")
-    private String emergencyContactPhone;
+    private String emergencyContactPhoneNumber;
 
     public Long getPersonId() {
         return personId;
@@ -87,25 +88,20 @@ public class UpdatePatientProfileRequest {
         this.healthInsuranceValidUntil = healthInsuranceValidUntil;
     }
 
-    public String getEmergencyContactNameAddress() {
-        return emergencyContactNameAddress;
+    public String getEmergencyContactNameAndAddress() {
+        return emergencyContactNameAndAddress;
     }
 
-    public void setEmergencyContactNameAddress(String emergencyContactNameAddress) {
-        this.emergencyContactNameAddress = emergencyContactNameAddress;
+    public void setEmergencyContactNameAndAddress(String emergencyContactNameAndAddress) {
+        this.emergencyContactNameAndAddress = emergencyContactNameAndAddress;
     }
 
-    public String getEmergencyContactPhone() {
-        return emergencyContactPhone;
+    public String getEmergencyContactPhoneNumber() {
+        return emergencyContactPhoneNumber;
     }
 
-    public void setEmergencyContactPhone(String emergencyContactPhone) {
-        this.emergencyContactPhone = emergencyContactPhone;
+    public void setEmergencyContactPhoneNumber(String emergencyContactPhoneNumber) {
+        this.emergencyContactPhoneNumber = emergencyContactPhoneNumber;
     }
 
-    public boolean hasUpdates() {
-        return hisCode != null || occupation != null || ethnicity != null || healthInsuranceNumber != null
-                || healthInsuranceValidUntil != null || emergencyContactNameAddress != null
-                || emergencyContactPhone != null;
-    }
 }

@@ -23,15 +23,11 @@ public enum ErrorCode {
     RESOURCE_NOT_FOUND("2006", "Không tìm thấy tài nguyên", HttpStatus.NOT_FOUND),
 
     // 21xx - Facility business errors (branches and clinics)
-    BRANCH_NOT_FOUND("2101", "Không tìm thấy chi nhánh", HttpStatus.NOT_FOUND),
-    BRANCH_HAS_DEPENDENCIES("2102", "Chi nhánh vẫn còn phòng khám hoặc nhân viên", HttpStatus.BAD_REQUEST),
-    ROOM_NOT_FOUND("2103", "Không tìm thấy phòng khám", HttpStatus.NOT_FOUND),
-    ROOM_NAME_ALREADY_EXISTS("2104", "Tên phòng khám đã tồn tại trong chi nhánh này", HttpStatus.CONFLICT),
-    ROOM_HAS_EXAM_SESSIONS("2105", "Phòng khám đang có phiên khám", HttpStatus.BAD_REQUEST),
-    BRANCH_INACTIVE("2106", "Chi nhánh không hoạt động", HttpStatus.BAD_REQUEST),
-    LAST_BRANCH_CANNOT_BE_DELETED("2107", "Không thể xóa chi nhánh cuối cùng", HttpStatus.BAD_REQUEST),
+    BRANCH_HAS_DEPENDENCIES("2102", "Chi nhánh vẫn còn phòng khám hoặc nhân viên", HttpStatus.CONFLICT),
+    CLINIC_NAME_ALREADY_EXISTS("2104", "Tên phòng khám đã tồn tại trong chi nhánh này", HttpStatus.CONFLICT),
+    CLINIC_HAS_EXAM_SESSIONS("2105", "Phòng khám đang có phiên khám", HttpStatus.CONFLICT),
 
-    // 3xxx - Authentication and authorization errors (Auth & RBAC)
+    // 3xxx - Account, profile, topology resource, and authorization errors
     TOKEN_INVALID("3001", "Token không hợp lệ", HttpStatus.UNAUTHORIZED),
     TOKEN_EXPIRED("3002", "Token đã hết hạn", HttpStatus.UNAUTHORIZED),
     USER_NOT_AUTHENTICATED("3003", "Người dùng chưa được xác thực", HttpStatus.UNAUTHORIZED),
@@ -45,12 +41,19 @@ public enum ErrorCode {
     PERSON_ALREADY_REGISTERED_AS_EMPLOYEE("3013", "Người đã có hồ sơ nhân viên", HttpStatus.CONFLICT),
     PERSON_NOT_FOUND("3014", "Không tìm thấy người", HttpStatus.NOT_FOUND),
     PATIENT_HIS_CODE_ALREADY_EXISTS("3015", "Mã HIS bệnh nhân đã tồn tại", HttpStatus.CONFLICT),
+    ROLE_NOT_FOUND("3016", "Không tìm thấy vai trò", HttpStatus.NOT_FOUND),
+    PERMISSION_NOT_FOUND("3017", "Không tìm thấy quyền hạn", HttpStatus.NOT_FOUND),
+    CLINIC_NOT_FOUND("3019", "Không tìm thấy phòng khám", HttpStatus.NOT_FOUND),
+    BRANCH_NOT_FOUND("3020", "Không tìm thấy chi nhánh", HttpStatus.NOT_FOUND),
+    PASSWORD_RESET_TOKEN_INVALID("3021", "Mã khôi phục mật khẩu không hợp lệ hoặc đã hết hạn", HttpStatus.UNAUTHORIZED),
+    PASSWORD_RESET_RATE_LIMIT_EXCEEDED("3022", "Quá nhiều yêu cầu khôi phục mật khẩu", HttpStatus.TOO_MANY_REQUESTS),
     ADMIN_ROLE_REQUIRED("3102", "Yêu cầu quyền quản trị viên", HttpStatus.FORBIDDEN),
     DOCTOR_ROLE_REQUIRED("3103", "Yêu cầu quyền bác sĩ", HttpStatus.FORBIDDEN),
     DOCTOR_NOT_ASSIGNED("3105", "Bác sĩ chưa được phân công vào hồ sơ", HttpStatus.BAD_REQUEST),
     CANNOT_ACCESS_ANOTHER_USER_DATA("3106", "Không thể truy cập dữ liệu của người dùng khác", HttpStatus.FORBIDDEN),
     ROLE_ALREADY_EXISTS("3107", "Tên vai trò đã tồn tại", HttpStatus.CONFLICT),
     PERMISSION_ALREADY_EXISTS("3108", "Tên quyền hạn đã tồn tại", HttpStatus.CONFLICT),
+    ROLE_IN_USE("3109", "Vai trò đang được sử dụng bởi tài khoản", HttpStatus.CONFLICT),
 
     // 4xxx - Medical record and form builder errors
     MEDICAL_RECORD_NOT_FOUND("4001", "Không tìm thấy hồ sơ bệnh án", HttpStatus.NOT_FOUND),
@@ -59,6 +62,7 @@ public enum ErrorCode {
     PATIENT_ALREADY_HAS_ACTIVE_RECORD("4006", "Bệnh nhân đã có hồ sơ bệnh án đang hoạt động", HttpStatus.CONFLICT),
     MEDICAL_RECORD_HAS_CHILD_DATA("4007", "Hồ sơ bệnh án vẫn còn dữ liệu con", HttpStatus.CONFLICT),
     RECORD_TYPE_MISMATCH("4008", "Loại bệnh án không khớp", HttpStatus.BAD_REQUEST),
+    DUPLICATE_EXAM_SEQUENCE("4009", "Số thứ tự phiên khám đã tồn tại trong hồ sơ", HttpStatus.CONFLICT),
     TEMPLATE_NOT_FOUND("4101", "Không tìm thấy biểu mẫu", HttpStatus.NOT_FOUND),
 
     // 5xxx - UAS7 score errors
@@ -72,7 +76,7 @@ public enum ErrorCode {
 
     // 6xxx - Media & attachment errors
     IMAGE_FILE_REQUIRED("6001", "Tệp hình ảnh là bắt buộc", HttpStatus.BAD_REQUEST),
-    FILE_SIZE_EXCEEDS_LIMIT("6003", "Dung lượng tệp vượt quá giới hạn", HttpStatus.PAYLOAD_TOO_LARGE),
+    FILE_SIZE_EXCEEDS_LIMIT("6003", "Dung lượng tệp vượt quá giới hạn", HttpStatus.CONTENT_TOO_LARGE),
     ATTACHMENT_NOT_FOUND("6005", "Không tìm thấy tệp đính kèm", HttpStatus.NOT_FOUND),
     ATTACHMENT_IN_USE("6007", "Tệp đính kèm đang được sử dụng bởi ảnh tổn thương", HttpStatus.CONFLICT),
 

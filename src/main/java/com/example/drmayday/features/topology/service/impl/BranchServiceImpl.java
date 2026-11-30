@@ -5,7 +5,8 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.entity.Branch;
 import com.example.drmayday.features.topology.dto.BranchResponse;
 import com.example.drmayday.features.topology.dto.CreateBranchRequest;
-import com.example.drmayday.features.topology.dto.EditBranchRequest;
+import com.example.drmayday.features.topology.dto.TopologyPageResponse;
+import com.example.drmayday.features.topology.dto.UpdateBranchRequest;
 import com.example.drmayday.features.topology.service.BranchService;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.ClinicRoomRepository;
@@ -13,12 +14,13 @@ import com.example.drmayday.repository.EmployeeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
 
 @Service
 public class BranchServiceImpl implements BranchService {
@@ -37,44 +39,61 @@ public class BranchServiceImpl implements BranchService {
         this.employeeRepository = employeeRepository;
     }
 
+    /**
+     * TOPOLOGY_CREATE_BRANCH - Adds a new branch to the system.
+     */
     @Override
     @Transactional
     public BranchResponse createBranch(CreateBranchRequest req) {
         log.info("Admin creates a new branch");
         Branch branch = Branch.builder()
-                .name(req.getName().trim())
+                .name(req.getBranchName().trim())
                 .address(req.getAddress().trim())
-                .phoneNumber(normalizePhone(req.getPhone()))
-                .active(true)
+                .phoneNumber(normalizePhone(req.getPhoneNumber()))
+                .active(req.getActive() == null || req.getActive())
                 .build();
         return BranchResponse.from(branchRepository.saveAndFlush(branch));
     }
 
+    /**
+     * TOPOLOGY_LIST_BRANCHES - Retrieves filtered and paginated branches.
+     */
     @Override
     @Transactional(readOnly = true)
-    public List<BranchResponse> getListBranches() {
-        return branchRepository.findAll(Sort.by(Sort.Direction.ASC, "branchId")).stream()
-                .map(BranchResponse::from)
-                .toList();
+    public TopologyPageResponse<BranchResponse> getListBranches(
+            Boolean active, String keyword, int page, int pageSize) {
+        Pageable pageable = pageable(page, pageSize);
+        String normalizedKeyword = keyword == null || keyword.isBlank() ? null : keyword.trim();
+        Page<BranchResponse> branches = branchRepository
+                .searchBranches(active, normalizedKeyword, pageable)
+                .map(BranchResponse::from);
+        return new TopologyPageResponse<>(branches.getContent(), page, pageSize,
+                branches.getTotalElements(), branches.getTotalPages());
     }
 
+    /**
+     * TOPOLOGY_GET_BRANCH - Retrieves the details of a branch by ID.
+     */
     @Override
     @Transactional(readOnly = true)
-    public BranchResponse getBranchDetails(String id) {
+    public BranchResponse getBranch(Long id) {
         return BranchResponse.from(findBranch(id));
     }
 
+    /**
+     * TOPOLOGY_UPDATE_BRANCH - Updates the details of an existing branch.
+     */
     @Override
     @Transactional
-    public BranchResponse editBranch(String id, EditBranchRequest req) {
-        log.info("Admin edits branch: id={}", id);
+    public BranchResponse updateBranch(Long id, UpdateBranchRequest req) {
+        log.info("Admin updates branch: id={}", id);
         Branch branch = findBranch(id);
 
-        if (req.getName() != null) {
-            if (req.getName().isBlank()) {
+        if (req.getBranchName() != null) {
+            if (req.getBranchName().isBlank()) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
             }
-            branch.setName(req.getName().trim());
+            branch.setName(req.getBranchName().trim());
         }
         if (req.getAddress() != null) {
             if (req.getAddress().isBlank()) {
@@ -82,27 +101,30 @@ public class BranchServiceImpl implements BranchService {
             }
             branch.setAddress(req.getAddress().trim());
         }
-        if (req.getPhone() != null) {
-            branch.setPhoneNumber(normalizePhone(req.getPhone()));
+        if (req.isPhoneNumberProvided()) {
+            branch.setPhoneNumber(normalizePhone(req.getPhoneNumber()));
         }
-        if (req.getStatus() != null) {
-            branch.setActive(req.getStatus());
+        if (req.getActive() != null) {
+            branch.setActive(req.getActive());
+        }
+        if (req.getBranchName() == null && req.getAddress() == null
+                && !req.isPhoneNumberProvided() && req.getActive() == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
 
         return BranchResponse.from(branchRepository.saveAndFlush(branch));
     }
 
+    /**
+     * TOPOLOGY_DELETE_BRANCH - Deletes a branch with no employee or clinic references.
+     */
     @Override
     @Transactional
-    public void deleteBranch(String id) {
+    public void deleteBranch(Long id) {
         log.info("Admin deletes branch: id={}", id);
         Branch branch = findBranch(id);
         Long branchId = branch.getBranchId();
 
-        // Check the last branch before dependencies: the last branch always returns 2107 even if rooms or employees remain.
-        if (branchRepository.count() <= 1) {
-            throw new AppException(ErrorCode.LAST_BRANCH_CANNOT_BE_DELETED);
-        }
         if (clinicRoomRepository.existsByBranchId(branchId)
                 || employeeRepository.existsByBranchId(branchId)) {
             throw new AppException(ErrorCode.BRANCH_HAS_DEPENDENCIES);
@@ -122,20 +144,18 @@ public class BranchServiceImpl implements BranchService {
         }
     }
 
-    private Branch findBranch(String id) {
-        return branchRepository.findById(parseBranchId(id))
+    private Branch findBranch(Long id) {
+        return branchRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
     }
 
-    private Long parseBranchId(String id) {
-        try {
-            return Long.parseLong(id);
-        } catch (NumberFormatException ex) {
-            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+    private Pageable pageable(int page, int pageSize) {
+        if (page < 1 || pageSize < 1 || pageSize > 100) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
         }
+        return PageRequest.of(page - 1, pageSize, Sort.by(Sort.Direction.ASC, "branchId"));
     }
 
-    // The so_dien_thoai column disallows empty strings, so empty values are stored as null.
     private String normalizePhone(String phone) {
         if (phone == null) {
             return null;

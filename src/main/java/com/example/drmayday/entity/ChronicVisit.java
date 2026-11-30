@@ -49,6 +49,8 @@ public class ChronicVisit implements Persistable<Long> {
     @Column(name = "phu_vi_tri_khac") private Boolean edemaAtOtherLocation;
     @Column(name = "phu_vi_tri_khac_ghi_ro") private String otherEdemaLocationDescription;
     @Column(name = "phu_ban_tay") private Boolean handEdema;
+    @Column(name = "bat_thuong_co_quan_khac") private Boolean otherOrganAbnormality;
+    @Column(name = "bat_thuong_co_quan_khac_ghi_ro") private String otherOrganAbnormalityDescription;
 
     @Transient
     @Builder.Default

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
+@RequestMapping("/api/v1/vital-signs")
 public class VitalSignsController {
 
     private final VitalSignsService vitalSignsService;
@@ -21,7 +22,13 @@ public class VitalSignsController {
         this.vitalSignsService = vitalSignsService;
     }
 
-    @PostMapping("/api/v1/vital-signs")
+    /**
+     * MEDICAL_RECORDS_ADD_VITAL_SIGNS - Adds an exam-linked measurement of vital signs and physical-organ findings for CAP monitoring or MAN examination.
+     *
+     * @param req Measurement time, vital-sign values, and physical-organ findings
+     * @return The newly created vital-signs entry
+     */
+    @PostMapping
     @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<VitalSignsResponse>> addVitalSigns(
             @Valid @RequestBody AddVitalSignsRequest req) {
@@ -30,7 +37,13 @@ public class VitalSignsController {
                 .body(BaseResponse.created("Thêm dấu hiệu sinh tồn thành công", data));
     }
 
-    @GetMapping("/api/v1/vital-signs")
+    /**
+     * MEDICAL_RECORDS_GET_LIST_VITAL_SIGNS - Returns vital-signs and physical-examination entries for an exam, ordered by measurement time.
+     *
+     * @param exam_id Optional exam identifier used to filter the entries
+     * @return The matching vital-signs entries
+     */
+    @GetMapping
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<List<VitalSignsResponse>>> getListVitalSigns(
             @RequestParam(required = false) String exam_id) {

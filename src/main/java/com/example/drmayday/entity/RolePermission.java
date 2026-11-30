@@ -15,7 +15,7 @@ public class RolePermission {
     @EmbeddedId
     private RolePermissionId id;
 
-    @Column(name = "thoi_diem_gan", nullable = false) private OffsetDateTime assignedAt;
+    @Column(name = "thoi_diem_gan", nullable = false, insertable = false, updatable = false) private OffsetDateTime assignedAt;
     @Column(name = "ma_nguoi_gan") private Long assignedByPersonId;
 
     @ManyToOne(fetch = FetchType.LAZY)

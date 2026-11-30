@@ -121,12 +121,12 @@ class ProfileServiceImplTest {
     }
 
     @Nested
-    @DisplayName("getPersonProfile")
+    @DisplayName("PROFILE_PERSON_GET")
     class GetPersonProfileTests {
 
         @Test
-        @DisplayName("[Happy Path] Account is linked to a person — returns person fields")
-        void getPersonProfile_linkedPerson_returnsProfile() {
+        @DisplayName("[Happy Path] Get person profile linked person returns profile")
+        void getPersonProfile_linked_person_returns_profile() {
             Person person = person();
             givenAccount(person);
 
@@ -139,30 +139,30 @@ class ProfileServiceImplTest {
             assertThat(response.phoneNumber()).isEqualTo("0912345678");
             assertThat(response.provinceCity()).isEqualTo("Hà Nội");
             assertThat(response.wardCommune()).isEqualTo("Phường A");
-            assertThat(response.addressLine()).isEqualTo("Số 1");
+            assertThat(response.streetAddress()).isEqualTo("Số 1");
             assertThat(response.createdAt()).isNotNull();
             assertThat(response.updatedAt()).isNotNull();
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Account does not exist — returns user account not found")
-        void getPersonProfile_missingAccount_returnsNotFound() {
+        @DisplayName("[Unhappy Path] Get person profile missing account returns not found")
+        void getPersonProfile_missing_account_returns_not_found() {
             when(userAccountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.empty());
 
             assertAppException(ErrorCode.USER_ACCOUNT_NOT_FOUND, () -> service.getPersonProfile(ACCOUNT_ID));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Account has no linked person — returns user account not found")
-        void getPersonProfile_personMissing_returnsNotFound() {
+        @DisplayName("[Unhappy Path] Get person profile person missing returns not found")
+        void getPersonProfile_person_missing_returns_not_found() {
             givenAccount(null);
 
             assertAppException(ErrorCode.USER_ACCOUNT_NOT_FOUND, () -> service.getPersonProfile(ACCOUNT_ID));
         }
 
         @Test
-        @DisplayName("[Exception Path] Account repository fails — propagates original exception")
-        void getPersonProfile_repositoryThrows_propagatesException() {
+        @DisplayName("[Exception Path] Get person profile repository throws propagates exception")
+        void getPersonProfile_repository_throws_propagates_exception() {
             IllegalStateException failure = new IllegalStateException("database unavailable");
             when(userAccountRepository.findById(ACCOUNT_ID)).thenThrow(failure);
 
@@ -171,12 +171,12 @@ class ProfileServiceImplTest {
     }
 
     @Nested
-    @DisplayName("updatePersonProfile")
+    @DisplayName("PROFILE_PERSON_PUT")
     class UpdatePersonProfileTests {
 
         @Test
-        @DisplayName("[Happy Path] Valid fields supplied — updates only supplied person fields")
-        void updatePersonProfile_validRequest_updatesPerson() {
+        @DisplayName("[Happy Path] Update person profile valid request updates person")
+        void updatePersonProfile_valid_request_updates_person() {
             Person person = person();
             givenAccount(person);
             when(personRepository.save(any(Person.class))).thenAnswer(call -> call.getArgument(0));
@@ -187,7 +187,7 @@ class ProfileServiceImplTest {
             request.setPhoneNumber("0999999999");
             request.setProvinceCity("  Đà Nẵng ");
             request.setWardCommune("Phường B");
-            request.setAddressLine("  Đường C ");
+            request.setStreetAddress("  Đường C ");
 
             PersonProfileResponse response = service.updatePersonProfile(ACCOUNT_ID, request);
 
@@ -197,14 +197,14 @@ class ProfileServiceImplTest {
             assertThat(response.phoneNumber()).isEqualTo("0999999999");
             assertThat(response.provinceCity()).isEqualTo("Đà Nẵng");
             assertThat(response.wardCommune()).isEqualTo("Phường B");
-            assertThat(response.addressLine()).isEqualTo("Đường C");
+            assertThat(response.streetAddress()).isEqualTo("Đường C");
             assertThat(person.getUpdatedAt()).isAfter(person.getCreatedAt());
             verify(personRepository).save(person);
         }
 
         @Test
-        @DisplayName("[Alternate Path] One field supplied — preserves all omitted fields")
-        void updatePersonProfile_partialRequest_preservesOmittedFields() {
+        @DisplayName("[Alternate Path] Update person profile partial request preserves omitted fields")
+        void updatePersonProfile_partial_request_preserves_omitted_fields() {
             Person person = person();
             givenAccount(person);
             when(personRepository.save(any(Person.class))).thenAnswer(call -> call.getArgument(0));
@@ -220,8 +220,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] No update fields supplied — returns missing required parameter")
-        void updatePersonProfile_emptyRequest_returnsMissingParameter() {
+        @DisplayName("[Unhappy Path] Update person profile empty request returns missing parameter")
+        void updatePersonProfile_empty_request_returns_missing_parameter() {
             assertAppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
                     () -> service.updatePersonProfile(ACCOUNT_ID, new UpdatePersonProfileRequest()));
 
@@ -230,8 +230,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Account has no linked person — returns user account not found")
-        void updatePersonProfile_missingPerson_returnsNotFound() {
+        @DisplayName("[Unhappy Path] Update person profile missing person returns not found")
+        void updatePersonProfile_missing_person_returns_not_found() {
             givenAccount(null);
             UpdatePersonProfileRequest request = new UpdatePersonProfileRequest();
             request.setFullName("New Name");
@@ -243,8 +243,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Person repository fails to save — propagates original exception")
-        void updatePersonProfile_repositoryThrows_propagatesException() {
+        @DisplayName("[Exception Path] Update person profile repository throws propagates exception")
+        void updatePersonProfile_repository_throws_propagates_exception() {
             givenAccount(person());
             IllegalStateException failure = new IllegalStateException("database unavailable");
             when(personRepository.save(any(Person.class))).thenThrow(failure);
@@ -256,12 +256,12 @@ class ProfileServiceImplTest {
     }
 
     @Nested
-    @DisplayName("getPatientProfile")
+    @DisplayName("PROFILE_PATIENT_GET")
     class GetPatientProfileTests {
 
         @Test
-        @DisplayName("[Happy Path] Linked patient exists — returns patient fields")
-        void getPatientProfile_patientExists_returnsProfile() {
+        @DisplayName("[Happy Path] Get patient profile patient exists returns profile")
+        void getPatientProfile_patient_exists_returns_profile() {
             Person person = person();
             givenAccount(person);
             when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.of(patient(person)));
@@ -274,13 +274,13 @@ class ProfileServiceImplTest {
             assertThat(response.ethnicity()).isEqualTo("Kinh");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-1");
             assertThat(response.healthInsuranceValidUntil()).isEqualTo(LocalDate.of(2030, 1, 1));
-            assertThat(response.emergencyContactNameAddress()).isEqualTo("Contact, Address");
-            assertThat(response.emergencyContactPhone()).isEqualTo("0987654321");
+            assertThat(response.emergencyContactNameAndAddress()).isEqualTo("Contact, Address");
+            assertThat(response.emergencyContactPhoneNumber()).isEqualTo("0987654321");
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Linked patient does not exist — returns patient profile not found")
-        void getPatientProfile_missingPatient_returnsNotFound() {
+        @DisplayName("[Unhappy Path] Get patient profile missing patient returns not found")
+        void getPatientProfile_missing_patient_returns_not_found() {
             givenAccount(person());
             when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.empty());
 
@@ -288,8 +288,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Patient repository fails — propagates original exception")
-        void getPatientProfile_repositoryThrows_propagatesException() {
+        @DisplayName("[Exception Path] Get patient profile repository throws propagates exception")
+        void getPatientProfile_repository_throws_propagates_exception() {
             givenAccount(person());
             IllegalStateException failure = new IllegalStateException("database unavailable");
             when(patientRepository.findById(PERSON_ID)).thenThrow(failure);
@@ -299,12 +299,12 @@ class ProfileServiceImplTest {
     }
 
     @Nested
-    @DisplayName("updatePatientProfile")
+    @DisplayName("PROFILE_PATIENT_PUT")
     class UpdatePatientProfileTests {
 
         @Test
-        @DisplayName("[Happy Path] Matching person ID and patient exists — updates supplied patient fields")
-        void updatePatientProfile_matchingPerson_updatesPatient() {
+        @DisplayName("[Happy Path] Update patient profile matching person updates patient")
+        void updatePatientProfile_matching_person_updates_patient() {
             Person person = person();
             Patient patient = patient(person);
             givenAccount(person);
@@ -317,8 +317,8 @@ class ProfileServiceImplTest {
             request.setEthnicity("  Tày ");
             request.setHealthInsuranceNumber(" BHYT-NEW ");
             request.setHealthInsuranceValidUntil(LocalDate.of(2032, 5, 6));
-            request.setEmergencyContactNameAddress(" New Contact ");
-            request.setEmergencyContactPhone("0900000000");
+            request.setEmergencyContactNameAndAddress(" New Contact ");
+            request.setEmergencyContactPhoneNumber("0900000000");
 
             PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
 
@@ -327,14 +327,14 @@ class ProfileServiceImplTest {
             assertThat(response.ethnicity()).isEqualTo("Tày");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-NEW");
             assertThat(response.healthInsuranceValidUntil()).isEqualTo(LocalDate.of(2032, 5, 6));
-            assertThat(response.emergencyContactNameAddress()).isEqualTo("New Contact");
-            assertThat(response.emergencyContactPhone()).isEqualTo("0900000000");
+            assertThat(response.emergencyContactNameAndAddress()).isEqualTo("New Contact");
+            assertThat(response.emergencyContactPhoneNumber()).isEqualTo("0900000000");
             verify(patientRepository).save(patient);
         }
 
         @Test
-        @DisplayName("[Alternate Path] Partial update — preserves omitted fields")
-        void updatePatientProfile_partialRequest_preservesOmittedFields() {
+        @DisplayName("[Alternate Path] Update patient profile partial request preserves omitted fields")
+        void updatePatientProfile_partial_request_preserves_omitted_fields() {
             Person person = person();
             Patient patient = patient(person);
             givenAccount(person);
@@ -353,8 +353,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Person ID missing — returns missing required parameter")
-        void updatePatientProfile_missingPersonId_returnsMissingParameter() {
+        @DisplayName("[Unhappy Path] Update patient profile missing person id returns missing parameter")
+        void updatePatientProfile_missing_person_id_returns_missing_parameter() {
             UpdatePatientProfileRequest request = new UpdatePatientProfileRequest();
             request.setEthnicity("Kinh");
 
@@ -365,20 +365,25 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] No patient fields supplied — returns missing required parameter")
-        void updatePatientProfile_noUpdateFields_returnsMissingParameter() {
+        @DisplayName("[Alternate Path] Update patient profile person id only returns current patient")
+        void updatePatientProfile_person_id_only_returns_current_patient() {
+            Person person = person();
+            Patient patient = patient(person);
+            givenAccount(person);
+            when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.of(patient));
+            when(patientRepository.save(patient)).thenReturn(patient);
             UpdatePatientProfileRequest request = new UpdatePatientProfileRequest();
             request.setPersonId(PERSON_ID);
 
-            assertAppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
-                    () -> service.updatePatientProfile(ACCOUNT_ID, request));
+            PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
 
-            verify(userAccountRepository, never()).findById(any());
+            assertThat(response.hisCode()).isEqualTo("HIS-1");
+            verify(patientRepository).save(patient);
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Request person ID differs from authenticated person — returns forbidden")
-        void updatePatientProfile_personMismatch_returnsForbidden() {
+        @DisplayName("[Unhappy Path] Update patient profile person mismatch returns forbidden")
+        void updatePatientProfile_person_mismatch_returns_forbidden() {
             givenAccount(person());
             UpdatePatientProfileRequest request = new UpdatePatientProfileRequest();
             request.setPersonId(OTHER_PERSON_ID);
@@ -392,8 +397,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Matching person has no patient record — returns patient profile not found")
-        void updatePatientProfile_missingPatient_returnsNotFound() {
+        @DisplayName("[Unhappy Path] Update patient profile missing patient returns not found")
+        void updatePatientProfile_missing_patient_returns_not_found() {
             givenAccount(person());
             when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.empty());
             UpdatePatientProfileRequest request = new UpdatePatientProfileRequest();
@@ -407,8 +412,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Patient save fails — propagates original exception")
-        void updatePatientProfile_repositoryThrows_propagatesException() {
+        @DisplayName("[Exception Path] Update patient profile repository throws propagates exception")
+        void updatePatientProfile_repository_throws_propagates_exception() {
             Person person = person();
             Patient patient = patient(person);
             givenAccount(person);
@@ -424,12 +429,12 @@ class ProfileServiceImplTest {
     }
 
     @Nested
-    @DisplayName("getEmployeeProfile")
+    @DisplayName("PROFILE_EMPLOYEE_GET")
     class GetEmployeeProfileTests {
 
         @Test
-        @DisplayName("[Happy Path] Linked employee exists — returns employee fields")
-        void getEmployeeProfile_employeeExists_returnsProfile() {
+        @DisplayName("[Happy Path] Get employee profile employee exists returns profile")
+        void getEmployeeProfile_employee_exists_returns_profile() {
             Person person = person();
             givenAccount(person);
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.of(employee(person)));
@@ -441,8 +446,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Linked employee does not exist — returns employee profile not found")
-        void getEmployeeProfile_missingEmployee_returnsNotFound() {
+        @DisplayName("[Unhappy Path] Get employee profile missing employee returns not found")
+        void getEmployeeProfile_missing_employee_returns_not_found() {
             givenAccount(person());
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.empty());
 
@@ -451,8 +456,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Employee repository fails — propagates original exception")
-        void getEmployeeProfile_repositoryThrows_propagatesException() {
+        @DisplayName("[Exception Path] Get employee profile repository throws propagates exception")
+        void getEmployeeProfile_repository_throws_propagates_exception() {
             givenAccount(person());
             IllegalStateException failure = new IllegalStateException("database unavailable");
             when(employeeRepository.findById(PERSON_ID)).thenThrow(failure);
@@ -462,12 +467,12 @@ class ProfileServiceImplTest {
     }
 
     @Nested
-    @DisplayName("updateEmployeeProfile")
+    @DisplayName("PROFILE_EMPLOYEE_PUT")
     class UpdateEmployeeProfileTests {
 
         @Test
-        @DisplayName("[Happy Path] Matching person and existing branch — updates employee branch")
-        void updateEmployeeProfile_validRequest_updatesBranch() {
+        @DisplayName("[Happy Path] Update employee profile valid request updates branch")
+        void updateEmployeeProfile_valid_request_updates_branch() {
             Person person = person();
             Employee employee = employee(person);
             givenAccount(person);
@@ -486,8 +491,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] person_id or branch_id missing — returns missing required parameter")
-        void updateEmployeeProfile_requiredFieldMissing_returnsMissingParameter() {
+        @DisplayName("[Unhappy Path] Update employee profile required field missing returns missing parameter")
+        void updateEmployeeProfile_required_field_missing_returns_missing_parameter() {
             UpdateEmployeeProfileRequest request = new UpdateEmployeeProfileRequest();
             request.setPersonId(PERSON_ID);
 
@@ -498,8 +503,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Request person ID differs from authenticated person — returns forbidden")
-        void updateEmployeeProfile_personMismatch_returnsForbidden() {
+        @DisplayName("[Unhappy Path] Update employee profile person mismatch returns forbidden")
+        void updateEmployeeProfile_person_mismatch_returns_forbidden() {
             givenAccount(person());
             UpdateEmployeeProfileRequest request = new UpdateEmployeeProfileRequest();
             request.setPersonId(OTHER_PERSON_ID);
@@ -512,8 +517,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Matching person has no employee record — returns employee profile not found")
-        void updateEmployeeProfile_missingEmployee_returnsNotFound() {
+        @DisplayName("[Unhappy Path] Update employee profile missing employee returns not found")
+        void updateEmployeeProfile_missing_employee_returns_not_found() {
             givenAccount(person());
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.empty());
             UpdateEmployeeProfileRequest request = new UpdateEmployeeProfileRequest();
@@ -527,8 +532,8 @@ class ProfileServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Branch does not exist — returns invalid parameter value")
-        void updateEmployeeProfile_missingBranch_returnsBadRequest() {
+        @DisplayName("[Unhappy Path] Update employee profile missing branch returns not found")
+        void updateEmployeeProfile_missing_branch_returns_not_found() {
             Person person = person();
             givenAccount(person);
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.of(employee(person)));
@@ -537,15 +542,15 @@ class ProfileServiceImplTest {
             request.setPersonId(PERSON_ID);
             request.setBranchId(NEW_BRANCH_ID);
 
-            assertAppException(ErrorCode.INVALID_PARAMETER_VALUE,
+            assertAppException(ErrorCode.BRANCH_NOT_FOUND,
                     () -> service.updateEmployeeProfile(ACCOUNT_ID, request));
 
             verify(employeeRepository, never()).save(any(Employee.class));
         }
 
         @Test
-        @DisplayName("[Exception Path] Employee save fails — propagates original exception")
-        void updateEmployeeProfile_repositoryThrows_propagatesException() {
+        @DisplayName("[Exception Path] Update employee profile repository throws propagates exception")
+        void updateEmployeeProfile_repository_throws_propagates_exception() {
             Person person = person();
             Employee employee = employee(person);
             givenAccount(person);

@@ -11,6 +11,7 @@ import com.example.drmayday.features.medicalrecord.service.LesionDetailsService;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -50,103 +51,123 @@ class LesionDetailsControllerTest {
                 .build();
     }
 
-    @Test
-    @DisplayName("API 54: POST /api/v1/lesion-details - Thêm bulk thành công (201 Created)")
-    void addLesionDetailsBulk_success() throws Exception {
-        AddLesionDetailsBulkRequest req = AddLesionDetailsBulkRequest.builder()
-                .examId("1")
-                .items(List.of(
-                        LesionDetailItemRequest.builder()
-                                .viTriTonThuong("Mặt")
-                                .loaiTonThuong("San phu")
-                                .kichThuocMm(BigDecimal.valueOf(15))
-                                .build()
-                ))
-                .build();
+    @Nested
+    @DisplayName("MEDICAL_RECORDS_ADD_LESION_DETAILS_BULK")
+    class AddLesionDetailsBulkTests {
 
-        LesionDetailResponse res = LesionDetailResponse.builder()
-                .lesionDetailId("101")
-                .examId("1")
-                .loaiBenhAn("CAP")
-                .viTriTonThuong("Mặt")
-                .build();
+        @Test
+        @DisplayName("[Happy Path] Valid lesion details return the created list")
+        void addLesionDetailsBulk_validRequest_returnsCreatedList() throws Exception {
+            AddLesionDetailsBulkRequest req = AddLesionDetailsBulkRequest.builder()
+                    .examId("1")
+                    .items(List.of(
+                            LesionDetailItemRequest.builder()
+                                    .viTriTonThuong("Mặt")
+                                    .loaiTonThuong("San phu")
+                                    .kichThuocMm(BigDecimal.valueOf(15))
+                                    .build()
+                    ))
+                    .build();
 
-        when(lesionDetailsService.addLesionDetailsBulk(any(AddLesionDetailsBulkRequest.class)))
-                .thenReturn(List.of(res));
+            LesionDetailResponse res = LesionDetailResponse.builder()
+                    .lesionDetailId(101L)
+                    .examId(1L)
+                    .loaiBenhAn("CAP")
+                    .viTriTonThuong("Mặt")
+                    .build();
 
-        mockMvc.perform(post("/api/v1/lesion-details")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.code").value("1001"))
-                .andExpect(jsonPath("$.data[0].lesion_detail_id").value("101"));
+            when(lesionDetailsService.addLesionDetailsBulk(any(AddLesionDetailsBulkRequest.class)))
+                    .thenReturn(List.of(res));
+
+            mockMvc.perform(post("/api/v1/lesion-details")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.data[0].lesion_detail_id").value(101));
+        }
     }
 
-    @Test
-    @DisplayName("API 55: GET /api/v1/lesion-details - Lấy danh sách thành công (200 OK)")
-    void getListLesionDetails_success() throws Exception {
-        LesionDetailResponse res = LesionDetailResponse.builder()
-                .lesionDetailId("101")
-                .examId("1")
-                .loaiBenhAn("CAP")
-                .build();
+    @Nested
+    @DisplayName("MEDICAL_RECORDS_GET_LIST_LESION_DETAILS")
+    class GetListLesionDetailsTests {
 
-        when(lesionDetailsService.getListLesionDetails("1"))
-                .thenReturn(List.of(res));
+        @Test
+        @DisplayName("[Happy Path] Existing findings return the lesion detail list")
+        void getListLesionDetails_existingFindings_returnsList() throws Exception {
+            LesionDetailResponse res = LesionDetailResponse.builder()
+                    .lesionDetailId(101L)
+                    .examId(1L)
+                    .loaiBenhAn("CAP")
+                    .build();
 
-        mockMvc.perform(get("/api/v1/lesion-details").param("exam_id", "1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.data[0].lesion_detail_id").value("101"));
+            when(lesionDetailsService.getListLesionDetails("1"))
+                    .thenReturn(List.of(res));
+
+            mockMvc.perform(get("/api/v1/lesion-details").param("exam_id", "1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data[0].lesion_detail_id").value(101));
+        }
     }
 
-    @Test
-    @DisplayName("API 56: PUT /api/v1/lesion-details/{id} - Sửa thành công (200 OK)")
-    void updateLesionDetail_success() throws Exception {
-        UpdateLesionDetailRequest req = UpdateLesionDetailRequest.builder()
-                .viTriTonThuong("Toàn thân")
-                .kichThuocMm(BigDecimal.valueOf(25))
-                .build();
+    @Nested
+    @DisplayName("MEDICAL_RECORDS_UPDATE_LESION_DETAIL")
+    class UpdateLesionDetailTests {
 
-        LesionDetailResponse res = LesionDetailResponse.builder()
-                .lesionDetailId("101")
-                .examId("1")
-                .loaiBenhAn("CAP")
-                .viTriTonThuong("Toàn thân")
-                .build();
+        @Test
+        @DisplayName("[Happy Path] Valid update returns the updated lesion detail")
+        void updateLesionDetail_validRequest_returnsUpdatedDetail() throws Exception {
+            UpdateLesionDetailRequest req = UpdateLesionDetailRequest.builder()
+                    .viTriTonThuong("Toàn thân")
+                    .kichThuocMm(BigDecimal.valueOf(25))
+                    .build();
 
-        when(lesionDetailsService.updateLesionDetail(eq("101"), eq("CAP"), any(UpdateLesionDetailRequest.class)))
-                .thenReturn(res);
+            LesionDetailResponse res = LesionDetailResponse.builder()
+                    .lesionDetailId(101L)
+                    .examId(1L)
+                    .loaiBenhAn("CAP")
+                    .viTriTonThuong("Toàn thân")
+                    .build();
 
-        mockMvc.perform(put("/api/v1/lesion-details/101")
-                        .param("loai_benh_an", "CAP")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.data.vi_tri_ton_thuong").value("Toàn thân"));
+            when(lesionDetailsService.updateLesionDetail(eq("101"), eq("CAP"), any(UpdateLesionDetailRequest.class)))
+                    .thenReturn(res);
+
+            mockMvc.perform(put("/api/v1/lesion-details/101")
+                            .param("loai_benh_an", "CAP")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.location").value("Toàn thân"));
+        }
     }
 
-    @Test
-    @DisplayName("API 57: DELETE /api/v1/lesion-details/{id} - Xóa thành công (200 OK)")
-    void deleteLesionDetail_success() throws Exception {
-        doNothing().when(lesionDetailsService).deleteLesionDetail("101", "CAP");
+    @Nested
+    @DisplayName("MEDICAL_RECORDS_DELETE_LESION_DETAIL")
+    class DeleteLesionDetailTests {
 
-        mockMvc.perform(delete("/api/v1/lesion-details/101")
-                        .param("loai_benh_an", "CAP"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"));
-    }
+        @Test
+        @DisplayName("[Happy Path] Existing lesion detail is deleted successfully")
+        void deleteLesionDetail_existingDetail_returnsSuccess() throws Exception {
+            doNothing().when(lesionDetailsService).deleteLesionDetail("101", "CAP");
 
-    @Test
-    @DisplayName("API 57: DELETE /api/v1/lesion-details/{id} - Không tìm thấy bản ghi trả về 404 (Mã 7010)")
-    void deleteLesionDetail_notFound() throws Exception {
-        org.mockito.Mockito.doThrow(new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Lesion detail not found"))
-                .when(lesionDetailsService).deleteLesionDetail("999", "CAP");
+            mockMvc.perform(delete("/api/v1/lesion-details/101")
+                            .param("loai_benh_an", "CAP"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+        }
 
-        mockMvc.perform(delete("/api/v1/lesion-details/999")
-                        .param("loai_benh_an", "CAP"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("7010"));
+        @Test
+        @DisplayName("[Unhappy Path] Missing lesion detail returns not found")
+        void deleteLesionDetail_missingDetail_returnsNotFound() throws Exception {
+            org.mockito.Mockito.doThrow(new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Lesion detail not found"))
+                    .when(lesionDetailsService).deleteLesionDetail("999", "CAP");
+
+            mockMvc.perform(delete("/api/v1/lesion-details/999")
+                            .param("loai_benh_an", "CAP"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("7010"));
+        }
     }
 }

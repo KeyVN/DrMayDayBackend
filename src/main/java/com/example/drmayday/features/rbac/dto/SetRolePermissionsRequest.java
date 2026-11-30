@@ -17,5 +17,5 @@ public class SetRolePermissionsRequest {
 
     @JsonProperty("permission_ids")
     @JsonAlias({"permissionIds", "ma_quyen_han", "maQuyenHan"})
-    private List<String> permissionIds;
+    private List<Long> permissionIds;
 }

@@ -11,6 +11,7 @@ import com.example.drmayday.features.medicalrecord.service.ExamFindingsService;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -45,88 +46,98 @@ class ExamFindingsControllerTest {
                 .build();
     }
 
-    @Test
-    @DisplayName("API 50: PUT /api/v1/acute-exam-findings - Thành công (200 OK)")
-    void upsertAcuteExamFindings_success() throws Exception {
-        UpsertAcuteExamFindingsRequest req = UpsertAcuteExamFindingsRequest.builder()
-                .examId("1")
-                .coSanPhu(true)
-                .coAnhSanPhu(false)
-                .trieuChungDaNiemMac(true)
-                .soLanNon(0)
-                .build();
+    @Nested
+    @DisplayName("MEDICAL_RECORDS_UPSERT_ACUTE_EXAM_FINDINGS")
+    class UpsertAcuteExamFindingsTests {
 
-        AcuteExamFindingsResponse response = AcuteExamFindingsResponse.builder()
-                .examId("1")
-                .loaiBenhAn("CAP")
-                .coSanPhu(true)
-                .coAnhSanPhu(false)
-                .trieuChungDaNiemMac(true)
-                .soLanNon(0)
-                .build();
+        @Test
+        @DisplayName("[Happy Path] Valid CAP findings return the updated response")
+        void upsertAcuteExamFindings_validRequest_returnsUpdatedResponse() throws Exception {
+            UpsertAcuteExamFindingsRequest req = UpsertAcuteExamFindingsRequest.builder()
+                    .examId("1")
+                    .coSanPhu(true)
+                    .coAnhSanPhu(false)
+                    .trieuChungDaNiemMac(true)
+                    .soLanNon(0)
+                    .build();
 
-        when(examFindingsService.upsertAcuteExamFindings(any(UpsertAcuteExamFindingsRequest.class)))
-                .thenReturn(response);
+            AcuteExamFindingsResponse response = AcuteExamFindingsResponse.builder()
+                    .examId(1L)
+                    .loaiBenhAn("CAP")
+                    .coSanPhu(true)
+                    .coAnhSanPhu(false)
+                    .trieuChungDaNiemMac(true)
+                    .soLanNon(0)
+                    .build();
 
-        mockMvc.perform(put("/api/v1/acute-exam-findings")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.message").value("Cập nhật triệu chứng phiên khám cấp thành công"))
-                .andExpect(jsonPath("$.data.exam_id").value("1"))
-                .andExpect(jsonPath("$.data.loai_benh_an").value("CAP"))
-                .andExpect(jsonPath("$.data.co_san_phu").value(true));
+            when(examFindingsService.upsertAcuteExamFindings(any(UpsertAcuteExamFindingsRequest.class)))
+                    .thenReturn(response);
+
+            mockMvc.perform(put("/api/v1/acute-exam-findings")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.message").value("Cập nhật triệu chứng phiên khám cấp thành công"))
+                    .andExpect(jsonPath("$.data.exam_id").value(1))
+                    .andExpect(jsonPath("$.data.record_type").value("CAP"))
+                    .andExpect(jsonPath("$.data.has_wheals").value(true));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] MAN visit returns the record-type mismatch error")
+        void upsertAcuteExamFindings_wrongRecordType_returnsBadRequest() throws Exception {
+            UpsertAcuteExamFindingsRequest req = UpsertAcuteExamFindingsRequest.builder()
+                    .examId("2")
+                    .build();
+
+            when(examFindingsService.upsertAcuteExamFindings(any(UpsertAcuteExamFindingsRequest.class)))
+                    .thenThrow(new AppException(ErrorCode.RECORD_TYPE_MISMATCH, "Record/Exam type mismatch"));
+
+            mockMvc.perform(put("/api/v1/acute-exam-findings")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("4008"));
+        }
     }
 
-    @Test
-    @DisplayName("API 50: PUT /api/v1/acute-exam-findings - Type mismatch trả về 400 (Mã 4008)")
-    void upsertAcuteExamFindings_mismatch() throws Exception {
-        UpsertAcuteExamFindingsRequest req = UpsertAcuteExamFindingsRequest.builder()
-                .examId("2")
-                .build();
+    @Nested
+    @DisplayName("MEDICAL_RECORDS_UPSERT_CHRONIC_EXAM_FINDINGS")
+    class UpsertChronicExamFindingsTests {
 
-        when(examFindingsService.upsertAcuteExamFindings(any(UpsertAcuteExamFindingsRequest.class)))
-                .thenThrow(new AppException(ErrorCode.RECORD_TYPE_MISMATCH, "Record/Exam type mismatch"));
+        @Test
+        @DisplayName("[Happy Path] Valid MAN findings return the updated response")
+        void upsertChronicExamFindings_validRequest_returnsUpdatedResponse() throws Exception {
+            UpsertChronicExamFindingsRequest req = UpsertChronicExamFindingsRequest.builder()
+                    .examId("2")
+                    .hienTaiCoSanPhu(true)
+                    .trongDotCoPhuMach(true)
+                    .phuViTriMoi(true)
+                    .diemAas7(28)
+                    .build();
 
-        mockMvc.perform(put("/api/v1/acute-exam-findings")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("4008"));
-    }
+            ChronicExamFindingsResponse response = ChronicExamFindingsResponse.builder()
+                    .examId(2L)
+                    .loaiBenhAn("MAN")
+                    .hienTaiCoSanPhu(true)
+                    .trongDotCoPhuMach(true)
+                    .phuViTriMoi(true)
+                    .diemAas7(28)
+                    .build();
 
-    @Test
-    @DisplayName("API 51: PUT /api/v1/chronic-exam-findings - Thành công (200 OK)")
-    void upsertChronicExamFindings_success() throws Exception {
-        UpsertChronicExamFindingsRequest req = UpsertChronicExamFindingsRequest.builder()
-                .examId("2")
-                .hienTaiCoSanPhu(true)
-                .trongDotCoPhuMach(true)
-                .phuViTriMoi(true)
-                .diemAas7(28)
-                .build();
+            when(examFindingsService.upsertChronicExamFindings(any(UpsertChronicExamFindingsRequest.class)))
+                    .thenReturn(response);
 
-        ChronicExamFindingsResponse response = ChronicExamFindingsResponse.builder()
-                .examId("2")
-                .loaiBenhAn("MAN")
-                .hienTaiCoSanPhu(true)
-                .trongDotCoPhuMach(true)
-                .phuViTriMoi(true)
-                .diemAas7(28)
-                .build();
-
-        when(examFindingsService.upsertChronicExamFindings(any(UpsertChronicExamFindingsRequest.class)))
-                .thenReturn(response);
-
-        mockMvc.perform(put("/api/v1/chronic-exam-findings")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.message").value("Cập nhật triệu chứng phiên khám mạn thành công"))
-                .andExpect(jsonPath("$.data.exam_id").value("2"))
-                .andExpect(jsonPath("$.data.loai_benh_an").value("MAN"))
-                .andExpect(jsonPath("$.data.diem_aas7").value(28));
+            mockMvc.perform(put("/api/v1/chronic-exam-findings")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.message").value("Cập nhật triệu chứng phiên khám mạn thành công"))
+                    .andExpect(jsonPath("$.data.exam_id").value(2))
+                    .andExpect(jsonPath("$.data.record_type").value("MAN"))
+                    .andExpect(jsonPath("$.data.aas7_score").value(28));
+        }
     }
 }

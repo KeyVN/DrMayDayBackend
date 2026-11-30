@@ -36,10 +36,9 @@ public class AuthController {
     }
 
     /**
-     * AUTH_LOGIN
-     * Authenticates a user and returns a JWT with basic user information.
+     * AUTH_LOGIN - Accepts a username or phone number and password, verifies an active account, and issues a JWT access token.
      *
-     * @param request User phone number and password
+     * @param request Login identifier and password
      * @return The authentication token and user information
      */
     @PostMapping("/login")
@@ -48,22 +47,20 @@ public class AuthController {
     }
 
     /**
-     * AUTH_LOGOUT
-     * Ends the current session using the supplied bearer token.
+     * AUTH_LOGOUT - Invalidates the supplied bearer token.
      *
      * @param authorizationHeader Current bearer token
      * @return A success response
      */
     @PostMapping("/logout")
     public ResponseEntity<BaseResponse<Void>> logout(
-            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader) {
+             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader) {
         authService.logout(authorizationHeader);
         return ResponseEntity.ok(BaseResponse.success("Đăng xuất thành công", null));
     }
 
     /**
-     * AUTH_FORGOT_PASSWORD
-     * Starts password recovery for the account associated with the supplied phone number.
+     * AUTH_FORGOT_PASSWORD - Starts recovery for a 10-digit phone number, sends a code without revealing account existence, and limits requests to five per 15 minutes.
      *
      * @param request Phone number to receive password recovery instructions
      * @return A response confirming that recovery instructions were sent
@@ -76,10 +73,9 @@ public class AuthController {
     }
 
     /**
-     * AUTH_RESET_PASSWORD
-     * Validates the recovery code and sets a new password.
+     * AUTH_RESET_PASSWORD - Validates a one-time reset token and updates the password for the associated account.
      *
-     * @param request Phone number, recovery code, new password, and confirmation
+     * @param request Phone number, reset token, new password, and confirmation
      * @return A response confirming that the password was reset
      */
     @PostMapping("/reset-password")
@@ -90,8 +86,7 @@ public class AuthController {
     }
 
     /**
-     * AUTH_CHANGE_PASSWORD
-     * Changes the password for the authenticated user.
+     * AUTH_CHANGE_PASSWORD - Verifies the current password and updates the authenticated account's password.
      *
      * @param authorizationHeader Current bearer token
      * @param request Current password, new password, and confirmation

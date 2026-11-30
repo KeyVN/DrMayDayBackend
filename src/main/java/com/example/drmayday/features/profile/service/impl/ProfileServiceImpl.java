@@ -44,12 +44,18 @@ public class ProfileServiceImpl implements ProfileService {
         this.branchRepository = branchRepository;
     }
 
+    /**
+     * PROFILE_PERSON_GET - Retrieves the person record linked to the authenticated account.
+     */
     @Override
     @Transactional(readOnly = true)
     public PersonProfileResponse getPersonProfile(Long accountId) {
         return PersonProfileResponse.from(findAuthenticatedPerson(accountId));
     }
 
+    /**
+     * PROFILE_PERSON_PUT - Updates the personal details of the person linked to the authenticated account.
+     */
     @Override
     @Transactional
     public PersonProfileResponse updatePersonProfile(Long accountId, UpdatePersonProfileRequest request) {
@@ -76,14 +82,17 @@ public class ProfileServiceImpl implements ProfileService {
         if (request.getWardCommune() != null) {
             person.setCommuneWard(request.getWardCommune().trim());
         }
-        if (request.getAddressLine() != null) {
-            person.setStreetAddress(request.getAddressLine().trim());
+        if (request.getStreetAddress() != null) {
+            person.setStreetAddress(request.getStreetAddress().trim());
         }
         person.setUpdatedAt(OffsetDateTime.now());
 
         return PersonProfileResponse.from(personRepository.save(person));
     }
 
+    /**
+     * PROFILE_PATIENT_GET - Retrieves the patient record linked to the authenticated account.
+     */
     @Override
     @Transactional(readOnly = true)
     public PatientProfileResponse getPatientProfile(Long accountId) {
@@ -91,10 +100,13 @@ public class ProfileServiceImpl implements ProfileService {
         return PatientProfileResponse.from(findPatient(person.getPersonId()));
     }
 
+    /**
+     * PROFILE_PATIENT_PUT - Updates the patient record linked to the authenticated account; the request's person ID must belong to that account.
+     */
     @Override
     @Transactional
     public PatientProfileResponse updatePatientProfile(Long accountId, UpdatePatientProfileRequest request) {
-        if (request == null || request.getPersonId() == null || !request.hasUpdates()) {
+        if (request == null || request.getPersonId() == null) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
 
@@ -119,16 +131,19 @@ public class ProfileServiceImpl implements ProfileService {
         if (request.getHealthInsuranceValidUntil() != null) {
             patient.setHealthInsuranceValidUntil(request.getHealthInsuranceValidUntil());
         }
-        if (request.getEmergencyContactNameAddress() != null) {
-            patient.setEmergencyContactNameAndAddress(request.getEmergencyContactNameAddress().trim());
+        if (request.getEmergencyContactNameAndAddress() != null) {
+            patient.setEmergencyContactNameAndAddress(request.getEmergencyContactNameAndAddress().trim());
         }
-        if (request.getEmergencyContactPhone() != null) {
-            patient.setEmergencyContactPhone(request.getEmergencyContactPhone().trim());
+        if (request.getEmergencyContactPhoneNumber() != null) {
+            patient.setEmergencyContactPhone(request.getEmergencyContactPhoneNumber().trim());
         }
 
         return PatientProfileResponse.from(patientRepository.save(patient));
     }
 
+    /**
+     * PROFILE_EMPLOYEE_GET - Retrieves the employee record linked to the authenticated account.
+     */
     @Override
     @Transactional(readOnly = true)
     public EmployeeProfileResponse getEmployeeProfile(Long accountId) {
@@ -136,6 +151,9 @@ public class ProfileServiceImpl implements ProfileService {
         return EmployeeProfileResponse.from(findEmployee(person.getPersonId()));
     }
 
+    /**
+     * PROFILE_EMPLOYEE_PUT - Updates the branch assignment on the employee record linked to the authenticated account; the request's person ID must belong to that account.
+     */
     @Override
     @Transactional
     public EmployeeProfileResponse updateEmployeeProfile(Long accountId, UpdateEmployeeProfileRequest request) {
@@ -150,7 +168,7 @@ public class ProfileServiceImpl implements ProfileService {
 
         Employee employee = findEmployee(person.getPersonId());
         if (!branchRepository.existsById(request.getBranchId())) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
         }
 
         employee.setBranchId(request.getBranchId());

@@ -12,8 +12,9 @@ import java.util.Map;
 /**
  * Local development helper endpoint.
  * Allows developers to quickly generate JWTs for roles (admin, patient, doctor)
- * to test PROFILE_GET, PROFILE_PUT, ADMIN_GET_LIST_USERS, ADMIN_GET_USER_DETAILS,
- * ADMIN_CREATE_USER, and ADMIN_EDIT_USER with Postman, cURL, or an HTTP client without using the login API.
+ * to test PROFILE_PERSON_GET, PROFILE_PERSON_PUT, PROFILE_PATIENT_GET, PROFILE_PATIENT_PUT,
+ * PROFILE_EMPLOYEE_GET, PROFILE_EMPLOYEE_PUT, ADMIN_LIST_USERS, ADMIN_GET_USER,
+ * ADMIN_CREATE_USER, and ADMIN_UPDATE_USER without using the login API.
  */
 @RestController
 @RequestMapping("/api/v1/auth")

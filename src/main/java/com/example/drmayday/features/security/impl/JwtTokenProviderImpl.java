@@ -7,6 +7,7 @@ import com.example.drmayday.features.security.JwtTokenProvider;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.slf4j.Logger;
@@ -54,21 +55,32 @@ public class JwtTokenProviderImpl implements JwtTokenProvider {
     }
 
     @Override
-    public String generateToken(Long userId, String phone, String roleName) {
+    public String generateToken(Long userId, Long personId, String username, String phoneNumber, String roleName) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + accessTokenExpirationMs);
         String jti = UUID.randomUUID().toString();
 
-        return Jwts.builder()
+        JwtBuilder tokenBuilder = Jwts.builder()
                 .id(jti)
                 .subject(Objects.requireNonNull(userId, "userId").toString())
-                .claim("phone", phone)
+                .claim("user_id", userId)
+                .claim("person_id", Objects.requireNonNull(personId, "personId"))
+                .claim("phone", phoneNumber)
+                .claim("phone_number", phoneNumber)
                 .claim("role", roleName)
+                .claim("role_name", roleName)
                 .claim("tokenVersion", getTokenVersion(userId)) // Read the current version from Redis
                 .issuedAt(now)
-                .expiration(expiryDate)
-                .signWith(key)
-                .compact();
+                .expiration(expiryDate);
+        if (username != null) {
+            tokenBuilder.claim("username", username);
+        }
+        return tokenBuilder.signWith(key).compact();
+    }
+
+    @Override
+    public long getAccessTokenExpirationSeconds() {
+        return (long) Math.ceil(accessTokenExpirationMs / 1000.0);
     }
 
     @Override

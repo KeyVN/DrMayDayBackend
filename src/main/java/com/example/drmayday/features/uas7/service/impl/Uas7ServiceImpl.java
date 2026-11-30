@@ -5,7 +5,6 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.SecurityUtils;
 import com.example.drmayday.entity.DailyUasLog;
 import com.example.drmayday.entity.MedicalRecord;
-import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.Uas7TrackingCycle;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.uas7.dto.CreateUas7CycleRequest;
@@ -223,7 +222,9 @@ public class Uas7ServiceImpl implements Uas7Service {
             return List.of();
         }
 
-        List<Long> cycleIds = cycles.stream().map(Uas7TrackingCycle::getTrackingCycleId).toList();
+        List<Long> cycleIds = cycles.stream()
+                .map(cycle -> cycle.getTrackingCycleId())
+                .toList();
         Map<Long, Integer> validDaysByCycle = new HashMap<>();
         for (Object[] row : dailyUasLogRepository.countByTrackingCycleIdsAndDayStatus(cycleIds, DAY_STATUS_VALID)) {
             Long id = ((Number) row[0]).longValue();
@@ -309,10 +310,11 @@ public class Uas7ServiceImpl implements Uas7Service {
 
     private Long resolveCurrentPatientId() {
         Long currentUserId = SecurityUtils.getCurrentUserId();
-        return userAccountRepository.findById(currentUserId)
-                .map(UserAccount::getPerson)
-                .map(Person::getPersonId)
-                .orElse(currentUserId);
+        UserAccount account = userAccountRepository.findById(currentUserId).orElse(null);
+        if (account == null || account.getPerson() == null) {
+            return currentUserId;
+        }
+        return account.getPerson().getPersonId();
     }
 
     private void checkPatientOwnership(Long targetPatientId, boolean allowClinicalStaff) {

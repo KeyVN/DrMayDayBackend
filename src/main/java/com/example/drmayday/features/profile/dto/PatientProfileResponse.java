@@ -12,8 +12,8 @@ public record PatientProfileResponse(
         @JsonProperty("ethnicity") String ethnicity,
         @JsonProperty("health_insurance_number") String healthInsuranceNumber,
         @JsonProperty("health_insurance_valid_until") LocalDate healthInsuranceValidUntil,
-        @JsonProperty("emergency_contact_name_address") String emergencyContactNameAddress,
-        @JsonProperty("emergency_contact_phone") String emergencyContactPhone) {
+        @JsonProperty("emergency_contact_name_and_address") String emergencyContactNameAndAddress,
+        @JsonProperty("emergency_contact_phone_number") String emergencyContactPhoneNumber) {
 
     public static PatientProfileResponse from(Patient patient) {
         return new PatientProfileResponse(

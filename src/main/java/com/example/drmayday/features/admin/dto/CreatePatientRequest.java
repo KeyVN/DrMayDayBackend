@@ -33,10 +33,10 @@ public record CreatePatientRequest(
         @JsonProperty("health_insurance_valid_until")
         LocalDate healthInsuranceValidUntil,
 
-        @JsonProperty("emergency_contact_name_address")
+        @JsonProperty("emergency_contact_name_and_address")
         String emergencyContactNameAddress,
 
-        @JsonProperty("emergency_contact_phone")
+        @JsonProperty("emergency_contact_phone_number")
         @Pattern(regexp = "^[0-9]{10}$", message = "2004")
         String emergencyContactPhone) {
 }

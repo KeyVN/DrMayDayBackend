@@ -14,7 +14,7 @@ public record PersonProfileResponse(
         @JsonProperty("phone_number") String phoneNumber,
         @JsonProperty("province_city") String provinceCity,
         @JsonProperty("ward_commune") String wardCommune,
-        @JsonProperty("address_line") String addressLine,
+        @JsonProperty("street_address") String streetAddress,
         @JsonProperty("created_at") OffsetDateTime createdAt,
         @JsonProperty("updated_at") OffsetDateTime updatedAt) {
 

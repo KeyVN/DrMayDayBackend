@@ -9,6 +9,7 @@ import com.example.drmayday.features.medicalrecord.service.VitalSignsService;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -47,67 +48,77 @@ class VitalSignsControllerTest {
                 .build();
     }
 
-    @Test
-    @DisplayName("API 52: POST /api/v1/vital-signs - Thành công (201 Created)")
-    void addVitalSigns_success() throws Exception {
-        AddVitalSignsRequest req = AddVitalSignsRequest.builder()
-                .examId("1")
-                .machLanPhut(80)
-                .huyetApTamThu(120)
-                .huyetApTamTruong(80)
-                .nhipThoLanPhut(18)
-                .spo2PhanTram(BigDecimal.valueOf(98))
-                .build();
+    @Nested
+    @DisplayName("MEDICAL_RECORDS_ADD_VITAL_SIGNS")
+    class AddVitalSignsTests {
 
-        VitalSignsResponse response = VitalSignsResponse.builder()
-                .vitalSignId("10")
-                .examId("1")
-                .machLanPhut(80)
-                .huyetApTamThu(120)
-                .huyetApTamTruong(80)
-                .nhipThoLanPhut(18)
-                .spo2PhanTram(BigDecimal.valueOf(98))
-                .build();
+        @Test
+        @DisplayName("[Happy Path] Valid vital signs return the created response")
+        void addVitalSigns_validRequest_returnsCreatedResponse() throws Exception {
+            AddVitalSignsRequest req = AddVitalSignsRequest.builder()
+                    .examId("1")
+                    .machLanPhut(80)
+                    .huyetApTamThu(120)
+                    .huyetApTamTruong(80)
+                    .nhipThoLanPhut(18)
+                    .spo2PhanTram(BigDecimal.valueOf(98))
+                    .build();
 
-        when(vitalSignsService.addVitalSigns(any(AddVitalSignsRequest.class)))
-                .thenReturn(response);
+            VitalSignsResponse response = VitalSignsResponse.builder()
+                    .vitalSignId(10L)
+                    .examId(1L)
+                    .machLanPhut(80)
+                    .huyetApTamThu(120)
+                    .huyetApTamTruong(80)
+                    .nhipThoLanPhut(18)
+                    .spo2PhanTram(BigDecimal.valueOf(98))
+                    .build();
 
-        mockMvc.perform(post("/api/v1/vital-signs")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.code").value("1001"))
-                .andExpect(jsonPath("$.data.vital_sign_id").value("10"))
-                .andExpect(jsonPath("$.data.mach_lan_phut").value(80));
+            when(vitalSignsService.addVitalSigns(any(AddVitalSignsRequest.class)))
+                    .thenReturn(response);
+
+            mockMvc.perform(post("/api/v1/vital-signs")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.data.vital_sign_id").value(10))
+                    .andExpect(jsonPath("$.data.heart_rate").value(80));
+        }
     }
 
-    @Test
-    @DisplayName("API 53: GET /api/v1/vital-signs - Lấy danh sách thành công (200 OK)")
-    void getListVitalSigns_success() throws Exception {
-        VitalSignsResponse item = VitalSignsResponse.builder()
-                .vitalSignId("10")
-                .examId("1")
-                .machLanPhut(80)
-                .build();
+    @Nested
+    @DisplayName("MEDICAL_RECORDS_GET_LIST_VITAL_SIGNS")
+    class GetListVitalSignsTests {
 
-        when(vitalSignsService.getListVitalSigns("1"))
-                .thenReturn(List.of(item));
+        @Test
+        @DisplayName("[Happy Path] Existing vital signs are returned for the exam")
+        void getListVitalSigns_existingExam_returnsVitalSigns() throws Exception {
+            VitalSignsResponse item = VitalSignsResponse.builder()
+                    .vitalSignId(10L)
+                    .examId(1L)
+                    .machLanPhut(80)
+                    .build();
 
-        mockMvc.perform(get("/api/v1/vital-signs").param("exam_id", "1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.data").isArray())
-                .andExpect(jsonPath("$.data[0].vital_sign_id").value("10"));
-    }
+            when(vitalSignsService.getListVitalSigns("1"))
+                    .thenReturn(List.of(item));
 
-    @Test
-    @DisplayName("API 53: GET /api/v1/vital-signs - Thiếu exam_id trả về 400 (Mã 2001)")
-    void getListVitalSigns_missingParam() throws Exception {
-        when(vitalSignsService.getListVitalSigns(null))
-                .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Missing required parameter: exam_id"));
+            mockMvc.perform(get("/api/v1/vital-signs").param("exam_id", "1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data").isArray())
+                    .andExpect(jsonPath("$.data[0].vital_sign_id").value(10));
+        }
 
-        mockMvc.perform(get("/api/v1/vital-signs"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("2001"));
+        @Test
+        @DisplayName("[Unhappy Path] Missing exam_id returns required-parameter error")
+        void getListVitalSigns_missingExamId_returnsBadRequest() throws Exception {
+            when(vitalSignsService.getListVitalSigns(null))
+                    .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Missing required parameter: exam_id"));
+
+            mockMvc.perform(get("/api/v1/vital-signs"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2001"));
+        }
     }
 }

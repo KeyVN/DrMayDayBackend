@@ -12,5 +12,7 @@ public interface PrescriptionItemRepository extends JpaRepository<PrescriptionIt
 
     List<PrescriptionItem> findByPrescriptionIdOrderByPrescriptionItemIdAsc(Long prescriptionId);
 
+    boolean existsByMedicationId(String medicationId);
+
     void deleteByPrescriptionId(Long prescriptionId);
 }

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -23,6 +24,7 @@ import java.util.List;
 public class TestTypeServiceImpl implements TestTypeService {
 
     private static final int TEST_NAME_MAX_LENGTH = 150;
+    private static final BigDecimal MAX_STANDARD_DURATION = new BigDecimal("99999999.99");
 
     private final ProvocationTestTypeRepository testTypeRepository;
     private final ProvocationTestResultRepository testResultRepository;
@@ -34,8 +36,8 @@ public class TestTypeServiceImpl implements TestTypeService {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
 
-        String normalizedName = validateTestName(request.getTenNghiemPhap());
-        validateStandardDuration(request.getThoiGianChuan());
+        String normalizedName = validateTestName(request.getTestTypeName());
+        BigDecimal standardDuration = validateStandardDuration(request.getStandardDuration());
 
         if (testTypeRepository.existsByTestName(normalizedName)) {
             throw new AppException(ErrorCode.TEST_TYPE_ALREADY_EXISTS);
@@ -44,9 +46,9 @@ public class TestTypeServiceImpl implements TestTypeService {
         OffsetDateTime now = OffsetDateTime.now();
         ProvocationTestType entity = ProvocationTestType.builder()
                 .testName(normalizedName)
-                .implementationMethod(trimToNull(request.getPhuongPhapThucHien()))
-                .standardDuration(toBigDecimal(request.getThoiGianChuan()))
-                .otherCause(Boolean.TRUE.equals(request.getLaCanNguyenKhac()))
+                .implementationMethod(trimToNull(request.getProcedureMethod()))
+                .standardDuration(standardDuration)
+                .otherCause(false)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -71,42 +73,32 @@ public class TestTypeServiceImpl implements TestTypeService {
 
     @Override
     @Transactional(readOnly = true)
-    public TestTypeResponse getTestType(Long id) {
-        ProvocationTestType entity = testTypeRepository.findById(id)
+    public TestTypeResponse getTestType(Long testTypeId) {
+        ProvocationTestType entity = testTypeRepository.findById(testTypeId)
                 .orElseThrow(() -> new AppException(ErrorCode.TEST_TYPE_NOT_FOUND));
         return toResponse(entity);
     }
 
     @Override
     @Transactional
-    public TestTypeResponse updateTestType(Long id, UpdateTestTypeRequest request) {
-        ProvocationTestType entity = testTypeRepository.findById(id)
+    public TestTypeResponse updateTestType(Long testTypeId, UpdateTestTypeRequest request) {
+        ProvocationTestType entity = testTypeRepository.findById(testTypeId)
                 .orElseThrow(() -> new AppException(ErrorCode.TEST_TYPE_NOT_FOUND));
 
         if (request == null) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
 
-        String normalizedName = validateTestName(request.getTenNghiemPhap());
-        validateStandardDuration(request.getThoiGianChuan());
+        String normalizedName = validateTestName(request.getTestTypeName());
+        BigDecimal standardDuration = validateStandardDuration(request.getStandardDuration());
 
-        if (testTypeRepository.existsByTestNameAndProvocationTestIdNot(normalizedName, id)) {
+        if (testTypeRepository.existsByTestNameAndProvocationTestIdNot(normalizedName, testTypeId)) {
             throw new AppException(ErrorCode.TEST_TYPE_ALREADY_EXISTS);
         }
 
-        if (request.getLaCanNguyenKhac() != null
-                && !request.getLaCanNguyenKhac().equals(Boolean.TRUE.equals(entity.getOtherCause()))
-                && testResultRepository.existsByProvocationTestTypeId(id)) {
-            throw new AppException(ErrorCode.TEST_TYPE_IN_USE,
-                    "Không thể thay đổi la_can_nguyen_khac vì loại nghiệm pháp đã có kết quả tham chiếu");
-        }
-
         entity.setTestName(normalizedName);
-        entity.setImplementationMethod(trimToNull(request.getPhuongPhapThucHien()));
-        entity.setStandardDuration(toBigDecimal(request.getThoiGianChuan()));
-        if (request.getLaCanNguyenKhac() != null) {
-            entity.setOtherCause(request.getLaCanNguyenKhac());
-        }
+        entity.setImplementationMethod(trimToNull(request.getProcedureMethod()));
+        entity.setStandardDuration(standardDuration);
 
         OffsetDateTime now = OffsetDateTime.now();
         if (entity.getCreatedAt() != null && now.isBefore(entity.getCreatedAt())) {
@@ -129,11 +121,11 @@ public class TestTypeServiceImpl implements TestTypeService {
 
     @Override
     @Transactional
-    public void deleteTestType(Long id) {
-        ProvocationTestType entity = testTypeRepository.findById(id)
+    public void deleteTestType(Long testTypeId) {
+        ProvocationTestType entity = testTypeRepository.findById(testTypeId)
                 .orElseThrow(() -> new AppException(ErrorCode.TEST_TYPE_NOT_FOUND));
 
-        if (testResultRepository.existsByProvocationTestTypeId(id)) {
+        if (testResultRepository.existsByProvocationTestTypeId(testTypeId)) {
             throw new AppException(ErrorCode.TEST_TYPE_IN_USE);
         }
 
@@ -155,20 +147,20 @@ public class TestTypeServiceImpl implements TestTypeService {
         String trimmed = rawName.trim();
         if (trimmed.length() > TEST_NAME_MAX_LENGTH) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "ten_nghiem_phap không được vượt quá 150 ký tự");
+                    "test_type_name must not exceed 150 characters");
         }
         return trimmed;
     }
 
-    private void validateStandardDuration(Integer thoiGianChuan) {
-        if (thoiGianChuan != null && thoiGianChuan <= 0) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "thoi_gian_chuan phải lớn hơn 0");
+    private BigDecimal validateStandardDuration(BigDecimal standardDuration) {
+        if (standardDuration == null) {
+            return null;
         }
-    }
-
-    private BigDecimal toBigDecimal(Integer value) {
-        return value != null ? BigDecimal.valueOf(value) : null;
+        if (standardDuration.signum() < 0 || standardDuration.compareTo(MAX_STANDARD_DURATION) > 0) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "standard_duration must be between 0 and 99999999.99");
+        }
+        return standardDuration.setScale(2, RoundingMode.HALF_UP);
     }
 
     private String trimToNull(String value) {
@@ -191,11 +183,10 @@ public class TestTypeServiceImpl implements TestTypeService {
 
     private TestTypeResponse toResponse(ProvocationTestType entity) {
         return TestTypeResponse.builder()
-                .maNghiemPhap(entity.getProvocationTestId())
-                .tenNghiemPhap(entity.getTestName())
-                .phuongPhapThucHien(entity.getImplementationMethod())
-                .thoiGianChuan(entity.getStandardDuration() != null ? entity.getStandardDuration().intValue() : null)
-                .laCanNguyenKhac(Boolean.TRUE.equals(entity.getOtherCause()))
+                .testTypeId(entity.getProvocationTestId())
+                .testTypeName(entity.getTestName())
+                .procedureMethod(entity.getImplementationMethod())
+                .standardDuration(entity.getStandardDuration())
                 .build();
     }
 }

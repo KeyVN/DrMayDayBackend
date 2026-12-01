@@ -16,23 +16,23 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public class StimulationTestSessionDetailResponse {
 
-    @JsonProperty("ma_phien_nghiem_phap")
-    private Long maPhienNghiemPhap;
+    @JsonProperty("stimulation_test_session_id")
+    private Long stimulationTestSessionId;
 
-    @JsonProperty("ma_phien_kham")
-    private Long maPhienKham;
+    @JsonProperty("exam_id")
+    private Long examId;
 
-    @JsonProperty("ngung_khang_histamine")
-    private Boolean ngungKhangHistamine;
+    @JsonProperty("antihistamine_discontinued")
+    private Boolean antihistamineDiscontinued;
 
-    @JsonProperty("thoi_gian_ngung_histamine")
-    private Integer thoiGianNgungHistamine;
+    @JsonProperty("antihistamine_discontinuation_days")
+    private Integer antihistamineDiscontinuationDays;
 
-    @JsonProperty("ngung_corticoid")
-    private Boolean ngungCorticoid;
+    @JsonProperty("corticosteroid_discontinued")
+    private Boolean corticosteroidDiscontinued;
 
-    @JsonProperty("thoi_gian_ngung_corticoid")
-    private Integer thoiGianNgungCorticoid;
+    @JsonProperty("corticosteroid_discontinuation_days")
+    private Integer corticosteroidDiscontinuationDays;
 
     @JsonProperty("results")
     private List<StimulationTestResultResponse> results;

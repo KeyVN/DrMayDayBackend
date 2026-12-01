@@ -33,16 +33,16 @@ public class Uas7ScoreResponse {
     @JsonProperty("total_score")
     private Integer totalScore;
 
-    @JsonProperty("ngay_cham_diem")
+    @JsonProperty("score_date")
     private LocalDate ngayChamDiem;
 
-    @JsonProperty("ngay_thu_may_trong_chu_ky")
+    @JsonProperty("cycle_day_number")
     private Integer ngayThuMayTrongChuKy;
 
-    @JsonProperty("trang_thai_ngay")
+    @JsonProperty("daily_status")
     private String trangThaiNgay;
 
-    @JsonProperty("trang_thai_dung_thuoc")
+    @JsonProperty("medication_adherence_status")
     private String trangThaiDungThuoc;
 
     @JsonProperty("created_at")

@@ -25,7 +25,7 @@ public class LabResultController {
         this.labResultService = labResultService;
     }
 
-    /** Create-or-replace: 201 on the first write for a session, 200 afterwards. */
+    /** LAB_UPSERT_LAB_RESULTS - Creates or replaces laboratory results for an exam session. */
     @PutMapping
     @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
     public ResponseEntity<BaseResponse<LabResultResponse>> upsertLabResults(
@@ -38,10 +38,11 @@ public class LabResultController {
         return ResponseEntity.ok(BaseResponse.success("Cập nhật kết quả cận lâm sàng thành công", data));
     }
 
+    /** LAB_GET_LAB_RESULTS - Returns laboratory results associated with the requested exam session. */
     @GetMapping
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaseResponse<LabResultResponse>> getLabResults(
-            @RequestParam(name = "phien_kham_id", required = false) Long examId) {
+            @RequestParam(name = "exam_id", required = false) Long examId) {
         return ResponseEntity.ok(BaseResponse.ok(labResultService.getLabResults(examId)));
     }
 }

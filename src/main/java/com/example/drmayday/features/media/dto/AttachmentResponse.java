@@ -17,32 +17,32 @@ import java.time.OffsetDateTime;
 public class AttachmentResponse {
 
     @JsonProperty("attachment_id")
-    private String attachmentId;
+    private Long attachmentId;
 
     @JsonProperty("record_id")
-    private String recordId;
+    private Long recordId;
 
-    @JsonProperty("ten_tep_goc")
+    @JsonProperty("original_file_name")
     private String originalFileName;
 
-    @JsonProperty("duong_dan_url")
+    @JsonProperty("file_url")
     private String url;
 
-    @JsonProperty("dinh_dang_tep")
+    @JsonProperty("file_format")
     private String fileFormat;
 
-    @JsonProperty("loai_phuong_tien")
+    @JsonProperty("media_type")
     private String mediaType;
 
-    @JsonProperty("dung_luong_byte")
+    @JsonProperty("file_size_bytes")
     private Long sizeBytes;
 
-    @JsonProperty("phan_loai_muc_dich")
+    @JsonProperty("purpose_category")
     private String purposeCategory;
 
-    @JsonProperty("mo_ta_tep")
+    @JsonProperty("file_description")
     private String fileDescription;
 
-    @JsonProperty("thoi_diem_tao")
+    @JsonProperty("created_at")
     private OffsetDateTime createdAt;
 }

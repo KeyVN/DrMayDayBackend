@@ -5,16 +5,17 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.SecurityUtils;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.MedicalVisit;
-import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.ProvocationTestResult;
 import com.example.drmayday.entity.ProvocationTestSession;
 import com.example.drmayday.entity.ProvocationTestType;
 import com.example.drmayday.entity.UserAccount;
+import com.example.drmayday.features.stimulation.dto.CreateStimulationTestResultsRequest;
 import com.example.drmayday.features.stimulation.dto.StimulationTestResultInput;
 import com.example.drmayday.features.stimulation.dto.StimulationTestResultResponse;
 import com.example.drmayday.features.stimulation.dto.StimulationTestSessionDetailResponse;
 import com.example.drmayday.features.stimulation.dto.StimulationTestSessionResponse;
 import com.example.drmayday.features.stimulation.dto.UpsertStimulationTestSessionRequest;
+import com.example.drmayday.features.stimulation.dto.UpdateStimulationTestResultRequest;
 import com.example.drmayday.features.stimulation.service.StimulationTestService;
 import com.example.drmayday.repository.ChronicVisitRepository;
 import com.example.drmayday.repository.MedicalRecordRepository;
@@ -33,6 +34,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -55,133 +57,162 @@ public class StimulationTestServiceImpl implements StimulationTestService {
     private final ProvocationTestResultRepository resultRepository;
     private final UserAccountRepository userAccountRepository;
 
+    /** STIM_TEST_SESSION_UPSERT - Creates or updates discontinuation details for a chronic exam. */
     @Override
     @Transactional
-    public StimulationTestSessionResponse upsertSession(UpsertStimulationTestSessionRequest request) {
-        if (request == null || request.getPhienKhamId() == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
-                    "Thiếu tham số bắt buộc: phien_kham_id");
-        }
-        Long phienKhamId = request.getPhienKhamId();
-        validateChronicVisit(phienKhamId);
+    public StimulationTestSessionResponse upsertSession(Long recordId, Long examId,
+                                                         UpsertStimulationTestSessionRequest request) {
+        MedicalVisit visit = validateChronicVisit(recordId, examId);
+        checkStaffAccess(visit);
 
-        if (request.getNgungKhangHistamine() == null || request.getNgungCorticoid() == null) {
+        if (request == null) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
+        validateDiscontinuationPair(request.getAntihistamineDiscontinued(),
+                request.getAntihistamineDiscontinuationDays(), "antihistamine");
+        validateDiscontinuationPair(request.getCorticosteroidDiscontinued(),
+                request.getCorticosteroidDiscontinuationDays(), "corticosteroid");
 
-        validateDiscontinuationPair(request.getNgungKhangHistamine(), request.getThoiGianNgungHistamine(), "histamine");
-        validateDiscontinuationPair(request.getNgungCorticoid(), request.getThoiGianNgungCorticoid(), "corticoid");
-
-        ProvocationTestSession session = sessionRepository.findByMedicalVisitId(phienKhamId)
-                .orElseGet(() -> ProvocationTestSession.builder().medicalVisitId(phienKhamId).build());
-
-        session.setStoppedAntihistamines(request.getNgungKhangHistamine());
-        session.setHistamineDiscontinuationDays(toBigDecimal(request.getThoiGianNgungHistamine()));
-        session.setStoppedCorticosteroids(request.getNgungCorticoid());
-        session.setCorticosteroidDiscontinuationDays(toBigDecimal(request.getThoiGianNgungCorticoid()));
+        ProvocationTestSession session = sessionRepository.findByMedicalVisitId(examId)
+                .orElseGet(() -> ProvocationTestSession.builder().medicalVisitId(examId).build());
+        session.setStoppedAntihistamines(request.getAntihistamineDiscontinued());
+        session.setHistamineDiscontinuationDays(toBigDecimal(request.getAntihistamineDiscontinuationDays()));
+        session.setStoppedCorticosteroids(request.getCorticosteroidDiscontinued());
+        session.setCorticosteroidDiscontinuationDays(toBigDecimal(request.getCorticosteroidDiscontinuationDays()));
         session.setUpdatedAt(OffsetDateTime.now());
 
-        ProvocationTestSession saved = sessionRepository.saveAndFlush(session);
-        return toSessionResponse(saved);
+        return toSessionResponse(sessionRepository.saveAndFlush(session));
     }
 
+    /** STIM_TEST_SESSION_GET - Returns session details and result items for a chronic exam. */
     @Override
     @Transactional(readOnly = true)
-    public StimulationTestSessionDetailResponse getSessionDetail(Long phienKhamId) {
-        if (phienKhamId == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
-                    "Thiếu tham số bắt buộc: phien_kham_id");
-        }
-        MedicalVisit visit = validateChronicVisit(phienKhamId);
+    public StimulationTestSessionDetailResponse getSessionDetail(Long recordId, Long examId) {
+        MedicalVisit visit = validateChronicVisit(recordId, examId);
         checkReadAccess(visit);
 
-        ProvocationTestSession session = sessionRepository.findByMedicalVisitId(phienKhamId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND,
-                        "Phiên khám chưa khởi tạo phiên nghiệm pháp kích thích"));
-
+        ProvocationTestSession session = sessionRepository.findByMedicalVisitId(examId)
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
+                        "Stimulation test session has not been initialized"));
         List<ProvocationTestResult> results = resultRepository
-                .findByProvocationTestSessionIdOrderByProvocationTestResultIdAsc(session.getProvocationTestSessionId());
+                .findByProvocationTestSessionIdOrderByProvocationTestResultIdAsc(
+                        session.getProvocationTestSessionId());
 
         Set<Long> typeIds = results.stream()
-                .map(ProvocationTestResult::getProvocationTestTypeId)
+                .map(result -> result.getProvocationTestTypeId())
                 .collect(Collectors.toSet());
-        Map<Long, ProvocationTestType> typesById = testTypeRepository.findAllById(typeIds).stream()
-                .collect(Collectors.toMap(ProvocationTestType::getProvocationTestId, t -> t));
-
+        Map<Long, ProvocationTestType> typesById = typeIds.isEmpty()
+                ? Map.of()
+                : testTypeRepository.findAllById(typeIds).stream()
+                        .collect(Collectors.toMap(
+                                type -> type.getProvocationTestId(),
+                                type -> type));
         List<StimulationTestResultResponse> resultResponses = results.stream()
-                .map(r -> toResultResponse(r, typesById.get(r.getProvocationTestTypeId())))
+                .map(result -> toResultResponse(result, typesById.get(result.getProvocationTestTypeId())))
                 .toList();
 
         return StimulationTestSessionDetailResponse.builder()
-                .maPhienNghiemPhap(session.getProvocationTestSessionId())
-                .maPhienKham(session.getMedicalVisitId())
-                .ngungKhangHistamine(session.getStoppedAntihistamines())
-                .thoiGianNgungHistamine(toInteger(session.getHistamineDiscontinuationDays()))
-                .ngungCorticoid(session.getStoppedCorticosteroids())
-                .thoiGianNgungCorticoid(toInteger(session.getCorticosteroidDiscontinuationDays()))
+                .stimulationTestSessionId(session.getProvocationTestSessionId())
+                .examId(session.getMedicalVisitId())
+                .antihistamineDiscontinued(session.getStoppedAntihistamines())
+                .antihistamineDiscontinuationDays(toInteger(session.getHistamineDiscontinuationDays()))
+                .corticosteroidDiscontinued(session.getStoppedCorticosteroids())
+                .corticosteroidDiscontinuationDays(toInteger(session.getCorticosteroidDiscontinuationDays()))
                 .results(resultResponses)
                 .build();
     }
 
+    /** STIM_TEST_RESULTS_BULK_CREATE - Creates all submitted results under an existing stimulation session. */
     @Override
     @Transactional
-    public List<StimulationTestResultResponse> createResultsBulk(Long sessionId,
-                                                                 List<StimulationTestResultInput> requests) {
-        ProvocationTestSession session = sessionRepository.findById(sessionId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND,
-                        "Không tìm thấy phiên nghiệm pháp kích thích"));
+    public List<StimulationTestResultResponse> createResultsBulk(
+            Long recordId, Long examId, CreateStimulationTestResultsRequest request) {
+        MedicalVisit visit = validateChronicVisit(recordId, examId);
+        checkStaffAccess(visit);
 
-        if (requests == null || requests.isEmpty()) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        ProvocationTestSession session = sessionRepository.findByMedicalVisitId(examId)
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
+                        "Stimulation test session has not been initialized"));
+        if (request == null || request.getItems() == null || request.getItems().isEmpty()) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    "items must contain at least one result");
         }
 
         Map<Long, ProvocationTestType> typeCache = new HashMap<>();
-        List<ProvocationTestResult> toSave = new ArrayList<>(requests.size());
-        for (StimulationTestResultInput input : requests) {
-            ProvocationTestResult entity = ProvocationTestResult.builder()
+        List<ProvocationTestResult> toSave = new ArrayList<>(request.getItems().size());
+        for (StimulationTestResultInput input : request.getItems()) {
+            ProvocationTestResult result = ProvocationTestResult.builder()
                     .provocationTestSessionId(session.getProvocationTestSessionId())
                     .build();
-            applyAndValidateResult(entity, input, typeCache);
-            toSave.add(entity);
+            applyAndValidateResult(result, input, typeCache);
+            toSave.add(result);
         }
 
-        List<ProvocationTestResult> saved = resultRepository.saveAllAndFlush(toSave);
-        return saved.stream()
-                .map(r -> toResultResponse(r, typeCache.get(r.getProvocationTestTypeId())))
+        return resultRepository.saveAllAndFlush(toSave).stream()
+                .map(result -> toResultResponse(result, typeCache.get(result.getProvocationTestTypeId())))
                 .toList();
     }
 
+    /** STIM_TEST_RESULT_UPDATE - Updates the supplied fields of one result item. */
     @Override
     @Transactional
-    public StimulationTestResultResponse updateResult(Long id, StimulationTestResultInput request) {
-        ProvocationTestResult existing = resultRepository.findById(id)
+    public StimulationTestResultResponse updateResult(
+            Long resultId, UpdateStimulationTestResultRequest request) {
+        ProvocationTestResult existing = resultRepository.findById(resultId)
                 .orElseThrow(() -> new AppException(ErrorCode.STIMULATION_TEST_RESULT_NOT_FOUND));
+        ProvocationTestSession session = sessionRepository.findById(existing.getProvocationTestSessionId())
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        MedicalVisit sessionVisit = medicalVisitRepository.findById(session.getMedicalVisitId())
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        MedicalVisit visit = validateChronicVisit(sessionVisit.getMedicalRecordId(), session.getMedicalVisitId());
+        checkStaffAccess(visit);
 
+        if (request == null || !request.hasUpdates()) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    "At least one result field is required");
+        }
+
+        StimulationTestResultInput mergedInput = merge(existing, request);
         Map<Long, ProvocationTestType> typeCache = new HashMap<>();
-        ProvocationTestType testType = applyAndValidateResult(existing, request, typeCache);
-
+        ProvocationTestType type = applyAndValidateResult(existing, mergedInput, typeCache);
         ProvocationTestResult saved = resultRepository.saveAndFlush(existing);
-        return toResultResponse(saved, testType);
+        return toResultResponse(saved, type);
     }
 
+    /** STIM_TEST_RESULT_DELETE - Deletes one result item. */
     @Override
     @Transactional
-    public void deleteResult(Long id) {
-        ProvocationTestResult existing = resultRepository.findById(id)
+    public void deleteResult(Long resultId) {
+        ProvocationTestResult existing = resultRepository.findById(resultId)
                 .orElseThrow(() -> new AppException(ErrorCode.STIMULATION_TEST_RESULT_NOT_FOUND));
+        ProvocationTestSession session = sessionRepository.findById(existing.getProvocationTestSessionId())
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        MedicalVisit visit = medicalVisitRepository.findById(session.getMedicalVisitId())
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        validateChronicVisit(visit.getMedicalRecordId(), session.getMedicalVisitId());
+        checkStaffAccess(visit);
+
         resultRepository.delete(existing);
         resultRepository.flush();
     }
 
-    private MedicalVisit validateChronicVisit(Long phienKhamId) {
-        MedicalVisit visit = medicalVisitRepository.findById(phienKhamId)
-                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND));
+    private MedicalVisit validateChronicVisit(Long recordId, Long examId) {
+        if (recordId == null || examId == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        }
+        MedicalRecord record = medicalRecordRepository.findById(recordId)
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        MedicalVisit visit = medicalVisitRepository.findById(examId)
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
 
-        if (!RECORD_TYPE_CHRONIC.equalsIgnoreCase(visit.getMedicalRecordType())
-                || !chronicVisitRepository.existsById(phienKhamId)) {
+        if (!recordId.equals(visit.getMedicalRecordId())) {
+            throw new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND);
+        }
+        if (!RECORD_TYPE_CHRONIC.equalsIgnoreCase(record.getMedicalRecordType())
+                || !RECORD_TYPE_CHRONIC.equalsIgnoreCase(visit.getMedicalRecordType())
+                || !chronicVisitRepository.existsById(examId)) {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH);
         }
-
         return visit;
     }
 
@@ -191,111 +222,145 @@ public class StimulationTestServiceImpl implements StimulationTestService {
                 || SecurityUtils.hasRole("DOCTOR")
                 || SecurityUtils.hasRole("DIEU_DUONG")
                 || SecurityUtils.hasRole("NURSE")) {
+            checkStaffAccess(visit);
             return;
         }
+        if (!SecurityUtils.hasRole("PATIENT") && !SecurityUtils.hasRole("BENH_NHAN")) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
+        }
+
         MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
-        Long currentUserId = SecurityUtils.getCurrentUserId();
-        Long currentPersonId = userAccountRepository.findById(currentUserId)
-                .map(UserAccount::getPerson)
-                .map(Person::getPersonId)
-                .orElse(currentUserId);
-        if (!record.getPatientId().equals(currentPersonId)) {
+        UserAccount account = userAccountRepository.findById(SecurityUtils.getCurrentUserId())
+                .orElseThrow(() -> new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA));
+        if (account.getPerson() == null || account.getPerson().getPersonId() == null
+                || !Objects.equals(record.getPatientId(), account.getPerson().getPersonId())) {
             throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
         }
     }
 
-    private void validateDiscontinuationPair(Boolean stopped, Integer days, String label) {
-        if (Boolean.TRUE.equals(stopped)) {
+    private void checkStaffAccess(MedicalVisit visit) {
+        if (SecurityUtils.hasRole("ADMIN")
+                || SecurityUtils.hasRole("DIEU_DUONG")
+                || SecurityUtils.hasRole("NURSE")) {
+            return;
+        }
+        if (SecurityUtils.hasRole("BAC_SI") || SecurityUtils.hasRole("DOCTOR")) {
+            UserAccount account = userAccountRepository.findById(SecurityUtils.getCurrentUserId())
+                    .orElseThrow(() -> new AppException(ErrorCode.DOCTOR_NOT_ASSIGNED));
+            if (account.getPerson() == null
+                    || !Objects.equals(visit.getPhysicianId(), account.getPerson().getPersonId())) {
+                throw new AppException(ErrorCode.DOCTOR_NOT_ASSIGNED);
+            }
+            return;
+        }
+        throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
+    }
+
+    private void validateDiscontinuationPair(Boolean discontinued, Integer days, String label) {
+        if (discontinued == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        }
+        if (Boolean.TRUE.equals(discontinued)) {
             if (days == null) {
                 throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
             }
             if (days < 0) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                        "Thời gian ngừng " + label + " không được âm");
+                        label + "_discontinuation_days must be non-negative");
             }
         } else if (days != null) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "Chỉ nhập thời gian ngừng " + label + " khi đã ngừng thuốc");
+                    label + "_discontinuation_days must be null when discontinued is false");
         }
     }
 
     private ProvocationTestType applyAndValidateResult(ProvocationTestResult target,
-                                                       StimulationTestResultInput input,
-                                                       Map<Long, ProvocationTestType> typeCache) {
-        if (input == null
-                || input.getMaNghiemPhap() == null
-                || input.getLaCanNguyenKhac() == null
-                || input.getKetQua() == null
-                || input.getKetQua().isBlank()) {
+                                                        StimulationTestResultInput input,
+                                                        Map<Long, ProvocationTestType> typeCache) {
+        if (input == null || input.getTestTypeId() == null
+                || input.getResult() == null || input.getResult().isBlank()) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
 
-        String ketQua = input.getKetQua().trim();
-        if (!VALID_RESULTS.contains(ketQua)) {
+        String result = input.getResult().trim();
+        if (!VALID_RESULTS.contains(result)) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "ket_qua chỉ chấp nhận: Duong tinh hoặc Am tinh");
+                    "result must be Duong tinh or Am tinh");
         }
 
-        ProvocationTestType testType = typeCache.computeIfAbsent(
-                input.getMaNghiemPhap(),
+        ProvocationTestType testType = typeCache.computeIfAbsent(input.getTestTypeId(),
                 id -> testTypeRepository.findById(id)
-                        .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                                "ma_nghiem_phap không tồn tại trong danh mục"))
-        );
-
-        boolean otherCause = Boolean.TRUE.equals(input.getLaCanNguyenKhac());
-        if (otherCause != Boolean.TRUE.equals(testType.getOtherCause())) {
+                        .orElseThrow(() -> new AppException(ErrorCode.TEST_TYPE_NOT_FOUND)));
+        boolean otherCause = Boolean.TRUE.equals(testType.getOtherCause());
+        String otherTriggerName = trimToNull(input.getOtherTriggerName());
+        if (otherCause && otherTriggerName == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    "other_trigger_name is required for this test type");
+        }
+        if (!otherCause && otherTriggerName != null) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "Cặp (ma_nghiem_phap, la_can_nguyen_khac) không khớp danh mục loại nghiệm pháp");
+                    "other_trigger_name is only allowed for the other-cause test type");
         }
 
-        String otherCauseName = trimToNull(input.getCanNguyenKhacTen());
-        if (otherCause && otherCauseName == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
-        }
-        if (!otherCause && otherCauseName != null) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "can_nguyen_khac_ten chỉ được phép nhập khi la_can_nguyen_khac = true");
-        }
-
-        BigDecimal numericThreshold = input.getNguongGiaTriSo();
-        String textThreshold = trimToNull(input.getNguongGiaTriChu());
+        BigDecimal numericThreshold = input.getNumericThreshold();
+        String textThreshold = trimToNull(input.getTextThreshold());
         if (numericThreshold != null && textThreshold != null) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "Không được truyền đồng thời cả nguong_gia_tri_so và nguong_gia_tri_chu");
+                    "numeric_threshold and text_threshold cannot both be provided");
         }
 
-        String unit = trimToNull(input.getDonViDo());
+        String unit = trimToNull(input.getUnit());
         if ((numericThreshold != null || textThreshold != null) && unit == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    "unit is required when a threshold is provided");
         }
         if (unit != null && unit.length() > UNIT_MAX_LENGTH) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "don_vi_do không được vượt quá 30 ký tự");
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "unit must not exceed 30 characters");
         }
         if (unit != null && NON_NEGATIVE_UNITS.contains(unit)
-                && numericThreshold != null && numericThreshold.compareTo(BigDecimal.ZERO) < 0) {
+                && numericThreshold != null && numericThreshold.signum() < 0) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "nguong_gia_tri_so không được âm với đơn vị " + unit);
+                    "numeric_threshold must be non-negative for unit " + unit);
         }
 
-        validateNrsScore(input.getDiemNguaNrs());
-        validateNrsScore(input.getDiemDauNrs());
-        validateNrsScore(input.getDiemBongRatNrs());
+        validateNrsScore(input.getItchNrsScore());
+        validateNrsScore(input.getPainNrsScore());
+        validateNrsScore(input.getBurningNrsScore());
 
         target.setProvocationTestTypeId(testType.getProvocationTestId());
         target.setOtherCause(otherCause);
-        target.setOtherCauseName(otherCauseName);
-        target.setTestResult(ketQua);
+        target.setOtherCauseName(otherTriggerName);
+        target.setTestResult(result);
         target.setNumericThreshold(numericThreshold);
         target.setTextThreshold(textThreshold);
         target.setMeasurementUnit(unit);
-        target.setItchNrsScore(toShort(input.getDiemNguaNrs()));
-        target.setPainNrsScore(toShort(input.getDiemDauNrs()));
-        target.setBurningNrsScore(toShort(input.getDiemBongRatNrs()));
-
+        target.setItchNrsScore(toShort(input.getItchNrsScore()));
+        target.setPainNrsScore(toShort(input.getPainNrsScore()));
+        target.setBurningNrsScore(toShort(input.getBurningNrsScore()));
         return testType;
+    }
+
+    private StimulationTestResultInput merge(ProvocationTestResult existing,
+                                              UpdateStimulationTestResultRequest request) {
+        return StimulationTestResultInput.builder()
+                .testTypeId(request.isTestTypeIdPresent()
+                        ? request.getTestTypeId() : existing.getProvocationTestTypeId())
+                .result(request.isResultPresent() ? request.getResult() : existing.getTestResult())
+                .otherTriggerName(request.isOtherTriggerNamePresent()
+                        ? request.getOtherTriggerName() : existing.getOtherCauseName())
+                .numericThreshold(request.isNumericThresholdPresent()
+                        ? request.getNumericThreshold() : existing.getNumericThreshold())
+                .textThreshold(request.isTextThresholdPresent()
+                        ? request.getTextThreshold() : existing.getTextThreshold())
+                .unit(request.isUnitPresent() ? request.getUnit() : existing.getMeasurementUnit())
+                .itchNrsScore(request.isItchNrsScorePresent()
+                        ? request.getItchNrsScore() : toInteger(existing.getItchNrsScore()))
+                .painNrsScore(request.isPainNrsScorePresent()
+                        ? request.getPainNrsScore() : toInteger(existing.getPainNrsScore()))
+                .burningNrsScore(request.isBurningNrsScorePresent()
+                        ? request.getBurningNrsScore() : toInteger(existing.getBurningNrsScore()))
+                .build();
     }
 
     private void validateNrsScore(Integer score) {
@@ -330,30 +395,30 @@ public class StimulationTestServiceImpl implements StimulationTestService {
 
     private StimulationTestSessionResponse toSessionResponse(ProvocationTestSession session) {
         return StimulationTestSessionResponse.builder()
-                .maPhienNghiemPhap(session.getProvocationTestSessionId())
-                .maPhienKham(session.getMedicalVisitId())
-                .ngungKhangHistamine(session.getStoppedAntihistamines())
-                .thoiGianNgungHistamine(toInteger(session.getHistamineDiscontinuationDays()))
-                .ngungCorticoid(session.getStoppedCorticosteroids())
-                .thoiGianNgungCorticoid(toInteger(session.getCorticosteroidDiscontinuationDays()))
+                .stimulationTestSessionId(session.getProvocationTestSessionId())
+                .examId(session.getMedicalVisitId())
+                .antihistamineDiscontinued(session.getStoppedAntihistamines())
+                .antihistamineDiscontinuationDays(toInteger(session.getHistamineDiscontinuationDays()))
+                .corticosteroidDiscontinued(session.getStoppedCorticosteroids())
+                .corticosteroidDiscontinuationDays(toInteger(session.getCorticosteroidDiscontinuationDays()))
                 .build();
     }
 
-    private StimulationTestResultResponse toResultResponse(ProvocationTestResult entity, ProvocationTestType testType) {
+    private StimulationTestResultResponse toResultResponse(ProvocationTestResult result,
+                                                            ProvocationTestType testType) {
         return StimulationTestResultResponse.builder()
-                .id(entity.getProvocationTestResultId())
-                .maPhienNghiemPhap(entity.getProvocationTestSessionId())
-                .maNghiemPhap(entity.getProvocationTestTypeId())
-                .tenNghiemPhap(testType != null ? testType.getTestName() : null)
-                .laCanNguyenKhac(Boolean.TRUE.equals(entity.getOtherCause()))
-                .canNguyenKhacTen(entity.getOtherCauseName())
-                .ketQua(entity.getTestResult())
-                .nguongGiaTriSo(entity.getNumericThreshold())
-                .nguongGiaTriChu(entity.getTextThreshold())
-                .donViDo(entity.getMeasurementUnit())
-                .diemNguaNrs(toInteger(entity.getItchNrsScore()))
-                .diemDauNrs(toInteger(entity.getPainNrsScore()))
-                .diemBongRatNrs(toInteger(entity.getBurningNrsScore()))
+                .stimulationTestResultId(result.getProvocationTestResultId())
+                .stimulationTestSessionId(result.getProvocationTestSessionId())
+                .testTypeId(result.getProvocationTestTypeId())
+                .testTypeName(testType != null ? testType.getTestName() : null)
+                .result(result.getTestResult())
+                .otherTriggerName(result.getOtherCauseName())
+                .numericThreshold(result.getNumericThreshold())
+                .textThreshold(result.getTextThreshold())
+                .unit(result.getMeasurementUnit())
+                .itchNrsScore(toInteger(result.getItchNrsScore()))
+                .painNrsScore(toInteger(result.getPainNrsScore()))
+                .burningNrsScore(toInteger(result.getBurningNrsScore()))
                 .build();
     }
 }

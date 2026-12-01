@@ -21,6 +21,7 @@ public enum ErrorCode {
     INVALID_PHONE_NUMBER_FORMAT("2004", "Định dạng số điện thoại không hợp lệ", HttpStatus.BAD_REQUEST),
     BAD_REQUEST("2005", "Yêu cầu không hợp lệ", HttpStatus.BAD_REQUEST),
     RESOURCE_NOT_FOUND("2006", "Không tìm thấy tài nguyên", HttpStatus.NOT_FOUND),
+    RESOURCE_CONFLICT("409", "Resource conflict", HttpStatus.CONFLICT),
 
     // 21xx - Facility business errors (branches and clinics)
     BRANCH_HAS_DEPENDENCIES("2102", "Chi nhánh vẫn còn phòng khám hoặc nhân viên", HttpStatus.CONFLICT),
@@ -108,8 +109,9 @@ public enum ErrorCode {
     STOP_PURPOSE_INVALID("8202", "Mục đích ngừng thuốc không hợp lệ, chỉ chấp nhận: Test huyet thanh tu than, Test kich thich, Khac", HttpStatus.BAD_REQUEST),
 
     // 83xx - Provocation test types & CIndU stimulation tests
+    // 3022 remains assigned to password-reset rate limiting, so test-type not-found retains 8301.
     TEST_TYPE_NOT_FOUND("8301", "Không tìm thấy loại nghiệm pháp kích thích", HttpStatus.NOT_FOUND),
-    TEST_TYPE_ALREADY_EXISTS("8302", "Tên loại nghiệm pháp kích thích đã tồn tại", HttpStatus.CONFLICT),
+    TEST_TYPE_ALREADY_EXISTS("3023", "Tên loại nghiệm pháp kích thích đã tồn tại", HttpStatus.CONFLICT),
     TEST_TYPE_IN_USE("8303", "Loại nghiệm pháp đang được kết quả test tham chiếu", HttpStatus.CONFLICT),
     STIMULATION_TEST_RESULT_NOT_FOUND("8304", "Không tìm thấy dòng kết quả test kích thích", HttpStatus.NOT_FOUND),
 

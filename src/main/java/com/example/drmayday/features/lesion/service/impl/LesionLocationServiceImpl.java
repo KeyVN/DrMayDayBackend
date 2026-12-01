@@ -50,6 +50,7 @@ public class LesionLocationServiceImpl implements LesionLocationService {
         this.lesionOwnerCheck = lesionOwnerCheck;
     }
 
+    /** LESION_CREATE_LESION_LOCATION - Creates a body location under an episode owned by the patient. */
     @Override
     @Transactional
     public LesionLocationResponse createLesionLocation(CreateLesionLocationRequest request) {
@@ -65,9 +66,9 @@ public class LesionLocationServiceImpl implements LesionLocationService {
                 .bodyLocation(bodyLocation)
                 .onsetAt(request.getOnsetAt())
                 .relatedMedicationName(optionalText(request.getRelatedMedicationName(),
-                        MAX_MEDICATION_NAME, "ten_thuoc_lien_quan"))
+                        MAX_MEDICATION_NAME, "related_medicine_name"))
                 .medicationUseDurationBeforeOnset(optionalText(request.getMedicationUseDurationBeforeOnset(),
-                        MAX_MEDICATION_DURATION, "thoi_gian_dung_thuoc_truoc_khi_xuat_hien"))
+                        MAX_MEDICATION_DURATION, "medication_duration_before_onset"))
                 .onsetContext(context.context())
                 .otherOnsetContext(context.other())
                 .durationUnit(durationUnit(request.getDurationUnit()))
@@ -78,6 +79,7 @@ public class LesionLocationServiceImpl implements LesionLocationService {
         return toResponse(save(location));
     }
 
+    /** LESION_GET_LESION_LOCATIONS - Lists locations under an accessible episode. */
     @Override
     @Transactional(readOnly = true)
     public List<LesionLocationResponse> getLesionLocations(String rawEpisodeId) {
@@ -91,6 +93,7 @@ public class LesionLocationServiceImpl implements LesionLocationService {
                 .toList();
     }
 
+    /** LESION_EDIT_LESION_LOCATION - Updates supplied fields without changing the parent episode. */
     @Override
     @Transactional
     public LesionLocationResponse editLesionLocation(String rawId, UpdateLesionLocationRequest request) {
@@ -107,11 +110,11 @@ public class LesionLocationServiceImpl implements LesionLocationService {
         }
         if (request.getRelatedMedicationName() != null) {
             location.setRelatedMedicationName(optionalText(request.getRelatedMedicationName(),
-                    MAX_MEDICATION_NAME, "ten_thuoc_lien_quan"));
+                    MAX_MEDICATION_NAME, "related_medicine_name"));
         }
         if (request.getMedicationUseDurationBeforeOnset() != null) {
             location.setMedicationUseDurationBeforeOnset(optionalText(request.getMedicationUseDurationBeforeOnset(),
-                    MAX_MEDICATION_DURATION, "thoi_gian_dung_thuoc_truoc_khi_xuat_hien"));
+                    MAX_MEDICATION_DURATION, "medication_duration_before_onset"));
         }
         if (request.getOnsetContext() != null || request.getOtherOnsetContext() != null) {
             applyOnsetContext(location, request);
@@ -124,6 +127,7 @@ public class LesionLocationServiceImpl implements LesionLocationService {
         return toResponse(save(location));
     }
 
+    /** LESION_DELETE_LESION_LOCATION - Deletes a location only when it has no photos. */
     @Override
     @Transactional
     public void deleteLesionLocation(String rawId) {
@@ -159,7 +163,7 @@ public class LesionLocationServiceImpl implements LesionLocationService {
             }
             if (LesionSqlErrors.isCheckViolation(ex)) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                        "hoan_canh_xuat_hien và hoan_canh_xuat_hien_khac không hợp lệ");
+                        "occurrence_context and other_occurrence_context are inconsistent");
             }
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
                     "Dữ liệu vị trí tổn thương không hợp lệ");
@@ -205,7 +209,7 @@ public class LesionLocationServiceImpl implements LesionLocationService {
         if (raw == null || raw.isBlank()) {
             throw new AppException(ErrorCode.BODY_PART_CANNOT_BE_EMPTY);
         }
-        return maxLength(raw.trim(), MAX_BODY_LOCATION, "vi_tri_co_the");
+        return maxLength(raw.trim(), MAX_BODY_LOCATION, "body_location");
     }
 
     private String optionalText(String raw, int max, String field) {
@@ -220,7 +224,7 @@ public class LesionLocationServiceImpl implements LesionLocationService {
     private String maxLength(String value, int max, String field) {
         if (value.length() > max) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    field + " không được vượt quá " + max + " ký tự");
+                    field + " must not exceed " + max + " characters");
         }
         return value;
     }
@@ -235,18 +239,18 @@ public class LesionLocationServiceImpl implements LesionLocationService {
 
     // The pair must satisfy the database check ck_vitritonthuong_hoancanh
     private OnsetContext resolveOnsetContext(String rawContext, String rawOther) {
-        String context = optionalText(rawContext, MAX_ONSET_CONTEXT, "hoan_canh_xuat_hien");
+        String context = optionalText(rawContext, MAX_ONSET_CONTEXT, "occurrence_context");
         String other = trimToNull(rawOther);
         if (isOtherContext(context)) {
             if (other == null) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                        "Vui lòng ghi rõ hoan_canh_xuat_hien_khac khi chọn Khác");
+                        "other_occurrence_context is required when occurrence_context is Khac");
             }
             return new OnsetContext(CONTEXT_OTHER, other);
         }
         if (other != null) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "hoan_canh_xuat_hien_khac chỉ được nhập khi hoan_canh_xuat_hien là Khác");
+                    "other_occurrence_context is only allowed when occurrence_context is Khac");
         }
         return new OnsetContext(context, null);
     }
@@ -272,7 +276,7 @@ public class LesionLocationServiceImpl implements LesionLocationService {
         String unit = value.toLowerCase(Locale.ROOT);
         if (!VALID_DURATION_UNITS.contains(unit)) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "don_vi_thoi_gian chỉ nhận hour hoặc day");
+                    "time_unit must be hour or day");
         }
         return unit;
     }
@@ -289,8 +293,8 @@ public class LesionLocationServiceImpl implements LesionLocationService {
 
     private LesionLocationResponse toResponse(LesionLocation location) {
         return LesionLocationResponse.builder()
-                .locationId(String.valueOf(location.getLesionLocationId()))
-                .episodeId(String.valueOf(location.getSkinLesionEpisodeId()))
+                .locationId(location.getLesionLocationId())
+                .episodeId(location.getSkinLesionEpisodeId())
                 .bodyLocation(location.getBodyLocation())
                 .onsetAt(location.getOnsetAt())
                 .relatedMedicationName(location.getRelatedMedicationName())

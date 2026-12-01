@@ -22,19 +22,19 @@ public class Uas7CycleDetailResponse {
     @JsonProperty("patient_id")
     private String patientId;
 
-    @JsonProperty("ngay_bat_dau")
+    @JsonProperty("start_date")
     private LocalDate ngayBatDau;
 
-    @JsonProperty("ngay_ket_thuc")
+    @JsonProperty("end_date")
     private LocalDate ngayKetThuc;
 
-    @JsonProperty("trang_thai_chu_ky")
+    @JsonProperty("cycle_status")
     private String trangThaiChuKy;
 
-    @JsonProperty("so_ngay_hop_le")
+    @JsonProperty("eligible_day_count")
     private Integer soNgayHopLe;
 
-    @JsonProperty("thoi_diem_tao")
+    @JsonProperty("created_at")
     private OffsetDateTime thoiDiemTao;
 
     @JsonProperty("logs")

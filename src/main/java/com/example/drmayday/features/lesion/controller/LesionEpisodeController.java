@@ -31,6 +31,7 @@ public class LesionEpisodeController {
         this.lesionEpisodeService = lesionEpisodeService;
     }
 
+    /** LESION_CREATE_LESION_EPISODE - Creates an episode for the authenticated patient. */
     @PostMapping
     @PreAuthorize("hasAnyRole('PATIENT')")
     public ResponseEntity<BaseResponse<LesionEpisodeResponse>> createLesionEpisode(
@@ -41,37 +42,41 @@ public class LesionEpisodeController {
                 .body(BaseResponse.created(response));
     }
 
+    /** LESION_GET_MY_LESION_EPISODES - Lists episodes for the caller or an authorized staff query. */
     @GetMapping
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<List<LesionEpisodeResponse>>> getMyLesionEpisodes(
-            @RequestParam(value = "ho_so_man_id", required = false) String hoSoManId) {
-        List<LesionEpisodeResponse> response = lesionEpisodeService.getMyLesionEpisodes(hoSoManId);
+            @RequestParam(value = "chronic_record_id", required = false) String chronicRecordId) {
+        List<LesionEpisodeResponse> response = lesionEpisodeService.getMyLesionEpisodes(chronicRecordId);
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
 
-    @GetMapping("/{id}")
+    /** LESION_GET_LESION_EPISODE - Returns a lesion episode after enforcing patient ownership. */
+    @GetMapping("/{lesion_episode_id}")
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<LesionEpisodeResponse>> getLesionEpisode(
-            @PathVariable("id") String id) {
-        LesionEpisodeResponse response = lesionEpisodeService.getLesionEpisode(id);
+            @PathVariable("lesion_episode_id") String lesionEpisodeId) {
+        LesionEpisodeResponse response = lesionEpisodeService.getLesionEpisode(lesionEpisodeId);
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
 
-    @PutMapping("/{id}")
+    /** LESION_EDIT_LESION_EPISODE - Updates supplied episode fields for its patient owner. */
+    @PutMapping("/{lesion_episode_id}")
     @PreAuthorize("hasAnyRole('PATIENT')")
     public ResponseEntity<BaseResponse<LesionEpisodeResponse>> editLesionEpisode(
-            @PathVariable("id") String id,
+            @PathVariable("lesion_episode_id") String lesionEpisodeId,
             @Valid @RequestBody(required = false) UpdateLesionEpisodeRequest req) {
         LesionEpisodeResponse response = lesionEpisodeService.editLesionEpisode(
-                id, req != null ? req : new UpdateLesionEpisodeRequest());
+                lesionEpisodeId, req != null ? req : new UpdateLesionEpisodeRequest());
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
 
-    @DeleteMapping("/{id}")
+    /** LESION_DELETE_LESION_EPISODE - Deletes an episode only when it has no child data. */
+    @DeleteMapping("/{lesion_episode_id}")
     @PreAuthorize("hasAnyRole('PATIENT')")
     public ResponseEntity<BaseResponse<Void>> deleteLesionEpisode(
-            @PathVariable("id") String id) {
-        lesionEpisodeService.deleteLesionEpisode(id);
+            @PathVariable("lesion_episode_id") String lesionEpisodeId) {
+        lesionEpisodeService.deleteLesionEpisode(lesionEpisodeId);
         return ResponseEntity.ok(BaseResponse.success("Xóa đợt tổn thương thành công", null));
     }
 }

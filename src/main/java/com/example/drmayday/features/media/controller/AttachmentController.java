@@ -28,19 +28,21 @@ public class AttachmentController {
         this.attachmentService = attachmentService;
     }
 
+    /** MEDIA_CREATE_ATTACHMENT - Uploads a file to media storage and links it to a medical record. */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<AttachmentResponse>> createAttachment(
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "record_id", required = false) String recordId,
-            @RequestParam(value = "phan_loai_muc_dich", required = false) String phanLoaiMucDich,
-            @RequestParam(value = "mo_ta_tep", required = false) String moTaTep) {
+            @RequestParam(value = "purpose_category", required = false) String purposeCategory,
+            @RequestParam(value = "file_description", required = false) String fileDescription) {
 
-        AttachmentResponse response = attachmentService.createAttachment(file, recordId, phanLoaiMucDich, moTaTep);
+        AttachmentResponse response = attachmentService.createAttachment(file, recordId, purposeCategory, fileDescription);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(BaseResponse.created(response));
     }
 
+    /** MEDIA_GET_ATTACHMENTS - Lists attachments for a record after enforcing record ownership. */
     @GetMapping
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<List<AttachmentResponse>>> getAttachments(
@@ -50,10 +52,12 @@ public class AttachmentController {
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
 
-    @DeleteMapping("/{id}")
+    /** MEDIA_DELETE_ATTACHMENT - Deletes an unused attachment and its stored object. */
+    @DeleteMapping("/{attachment_id}")
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
-    public ResponseEntity<BaseResponse<Void>> deleteAttachment(@PathVariable("id") String id) {
-        attachmentService.deleteAttachment(id);
+    public ResponseEntity<BaseResponse<Void>> deleteAttachment(
+            @PathVariable("attachment_id") String attachmentId) {
+        attachmentService.deleteAttachment(attachmentId);
         return ResponseEntity.ok(BaseResponse.success("Xóa tệp đính kèm thành công", null));
     }
 }

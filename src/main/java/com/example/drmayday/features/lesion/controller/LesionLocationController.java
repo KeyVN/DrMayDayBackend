@@ -31,7 +31,7 @@ public class LesionLocationController {
         this.lesionLocationService = lesionLocationService;
     }
 
-    /** LESION_CREATE_LESION_LOCATION */
+    /** LESION_CREATE_LESION_LOCATION - Adds a location under an episode owned by the patient. */
     @PostMapping
     @PreAuthorize("hasAnyRole('PATIENT')")
     public ResponseEntity<BaseResponse<LesionLocationResponse>> createLesionLocation(
@@ -42,7 +42,7 @@ public class LesionLocationController {
                 .body(BaseResponse.created(response));
     }
 
-    /** LESION_GET_LESION_LOCATIONS */
+    /** LESION_GET_LESION_LOCATIONS - Lists locations after enforcing episode ownership. */
     @GetMapping
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<List<LesionLocationResponse>>> getLesionLocations(
@@ -50,22 +50,23 @@ public class LesionLocationController {
         return ResponseEntity.ok(BaseResponse.ok(lesionLocationService.getLesionLocations(episodeId)));
     }
 
-    /** LESION_EDIT_LESION_LOCATION */
-    @PutMapping("/{id}")
+    /** LESION_EDIT_LESION_LOCATION - Updates supplied location fields without changing its parent. */
+    @PutMapping("/{lesion_location_id}")
     @PreAuthorize("hasAnyRole('PATIENT')")
     public ResponseEntity<BaseResponse<LesionLocationResponse>> editLesionLocation(
-            @PathVariable("id") String id,
+            @PathVariable("lesion_location_id") String lesionLocationId,
             @Valid @RequestBody(required = false) UpdateLesionLocationRequest request) {
         LesionLocationResponse response = lesionLocationService.editLesionLocation(
-                id, request != null ? request : new UpdateLesionLocationRequest());
+                lesionLocationId, request != null ? request : new UpdateLesionLocationRequest());
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
 
-    /** LESION_DELETE_LESION_LOCATION */
-    @DeleteMapping("/{id}")
+    /** LESION_DELETE_LESION_LOCATION - Deletes a location only when it has no photos. */
+    @DeleteMapping("/{lesion_location_id}")
     @PreAuthorize("hasAnyRole('PATIENT')")
-    public ResponseEntity<BaseResponse<Void>> deleteLesionLocation(@PathVariable("id") String id) {
-        lesionLocationService.deleteLesionLocation(id);
+    public ResponseEntity<BaseResponse<Void>> deleteLesionLocation(
+            @PathVariable("lesion_location_id") String lesionLocationId) {
+        lesionLocationService.deleteLesionLocation(lesionLocationId);
         return ResponseEntity.ok(BaseResponse.success("Xóa vị trí thành công", null));
     }
 }

@@ -85,7 +85,7 @@ class AttachmentServiceImplTest {
     class Api_MEDIA_CREATE_ATTACHMENT_Tests {
 
         @Test
-        @DisplayName("[Alternate Path] Exercises the attachment operation for different account and person IDs")
+        @DisplayName("[Alternate Path] Resolves patient ownership from the linked person")
         void createAttachment_patientAccountMismatch_returnsCreated() {
             setSecurityUser(50L, "0912345678", "benh_nhan");
             mockUserAccount(50L, PATIENT_ID);
@@ -111,15 +111,15 @@ class AttachmentServiceImplTest {
             AttachmentResponse response = attachmentService.createAttachment(file, "10", "Tổn thương da", "Ảnh sẩn phù");
 
             assertNotNull(response);
-            assertEquals("101", response.getAttachmentId());
-            assertEquals("10", response.getRecordId());
+            assertEquals(101L, response.getAttachmentId());
+            assertEquals(10L, response.getRecordId());
             assertEquals("skin_photo.jpg", response.getOriginalFileName());
             assertEquals("IMAGE", response.getMediaType());
             assertEquals(content2Mb.length, response.getSizeBytes());
         }
 
         @Test
-        @DisplayName("[Alternate Path] Exercises the attachment operation for a staff account without a database record")
+        @DisplayName("[Alternate Path] Allows staff upload when the account row is absent")
         void createAttachment_syntheticDoctorAccount_returnsCreated() {
             setSecurityUser(3L, "0912345679", "bac_si");
             when(userAccountRepository.findById(3L)).thenReturn(Optional.empty());
@@ -142,12 +142,12 @@ class AttachmentServiceImplTest {
             });
 
             AttachmentResponse response = attachmentService.createAttachment(file, "10", "Ket qua xet nghiem", null);
-            assertEquals("102", response.getAttachmentId());
+            assertEquals(102L, response.getAttachmentId());
             assertEquals("DOCUMENT", response.getMediaType());
         }
 
         @Test
-        @DisplayName("[Alternate Path] Exercises the attachment operation for the maximum file-size boundary")
+        @DisplayName("[Alternate Path] Accepts a file exactly at the size limit")
         void createAttachment_exactSizeBoundary_returnsCreated() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
             byte[] exact5Mb = new byte[5 * 1024 * 1024];
@@ -166,12 +166,12 @@ class AttachmentServiceImplTest {
             });
 
             AttachmentResponse res = attachmentService.createAttachment(file, "10", "  ", null);
-            assertEquals("103", res.getAttachmentId());
+            assertEquals(103L, res.getAttachmentId());
             assertNull(res.getPurposeCategory());
         }
 
         @Test
-        @DisplayName("[Exception Path] Exercises the attachment operation for a database save failure")
+        @DisplayName("[Exception Path] Removes the stored object when metadata persistence fails")
         void createAttachment_databaseSaveFailure_cleansUpFile() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
             MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", new byte[]{1, 2});
@@ -191,7 +191,7 @@ class AttachmentServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for a missing or empty file")
+        @DisplayName("[Unhappy Path] Rejects null and empty files")
         void createAttachment_missingOrEmptyFile_throwsValidationError() {
             MockMultipartFile emptyFile = new MockMultipartFile("file", "", "image/jpeg", new byte[0]);
             assertEquals(ErrorCode.IMAGE_FILE_REQUIRED, assertThrows(AppException.class, () ->
@@ -201,7 +201,7 @@ class AttachmentServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for an oversized file")
+        @DisplayName("[Unhappy Path] Rejects files larger than the upload limit")
         void createAttachment_oversizedFile_returnsPayloadTooLarge() {
             byte[] largeBytes = new byte[5 * 1024 * 1024 + 1];
             MockMultipartFile largeFile = new MockMultipartFile("file", "large.png", "image/png", largeBytes);
@@ -213,7 +213,7 @@ class AttachmentServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for invalid parameters")
+        @DisplayName("[Unhappy Path] Rejects malformed record IDs and invalid metadata")
         void createAttachment_invalidParameters_throwsValidationError() {
             MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", new byte[]{1});
 
@@ -230,7 +230,7 @@ class AttachmentServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for a missing or foreign record")
+        @DisplayName("[Unhappy Path] Rejects missing and inaccessible records")
         void createAttachment_missingOrForeignRecord_throwsExpectedError() {
             MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", new byte[]{1});
 
@@ -251,7 +251,7 @@ class AttachmentServiceImplTest {
     class Api_MEDIA_GET_ATTACHMENTS_Tests {
 
         @Test
-        @DisplayName("[Alternate Path] Exercises the attachments operation for owner and staff access")
+        @DisplayName("[Alternate Path] Allows owners and privileged staff to list attachments")
         void getAttachments_ownerAndStaffAccess_returnsList() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
             MedicalRecord record = MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build();
@@ -274,7 +274,7 @@ class AttachmentServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachments operation for an invalid record")
+        @DisplayName("[Unhappy Path] Rejects malformed, missing, and inaccessible records")
         void getAttachments_invalidRecord_throwsExpectedError() {
             assertEquals(ErrorCode.MISSING_REQUIRED_PARAMETER, assertThrows(AppException.class, () ->
                     attachmentService.getAttachments("")).getErrorCode());
@@ -298,7 +298,7 @@ class AttachmentServiceImplTest {
     class Api_MEDIA_DELETE_ATTACHMENT_Tests {
 
         @Test
-        @DisplayName("[Happy Path] Exercises the attachment operation for an existing file")
+        @DisplayName("[Happy Path] Deletes an unattached file from metadata and storage")
         void deleteAttachment_existingFile_deletesInOrder() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
             Attachment attachment = Attachment.builder().attachmentId(100L).medicalRecordId(RECORD_ID)
@@ -317,7 +317,7 @@ class AttachmentServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for a missing or invalid ID")
+        @DisplayName("[Unhappy Path] Rejects malformed and unknown attachment IDs")
         void deleteAttachment_missingOrInvalidId_throwsExpectedError() {
             assertEquals(ErrorCode.MISSING_REQUIRED_PARAMETER, assertThrows(AppException.class, () ->
                     attachmentService.deleteAttachment(" ")).getErrorCode());
@@ -330,7 +330,7 @@ class AttachmentServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for a foreign record")
+        @DisplayName("[Unhappy Path] Forbids a patient from deleting another record's attachment")
         void deleteAttachment_foreignRecord_throwsForbidden() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
             Attachment attachment = Attachment.builder().attachmentId(100L).medicalRecordId(RECORD_ID).build();
@@ -344,7 +344,7 @@ class AttachmentServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Exercises the attachment operation for a referenced file")
+        @DisplayName("[Exception Path] Preserves an attachment referenced by a lesion photo")
         void deleteAttachment_referencedFile_throwsConflict() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
             Attachment attachment = Attachment.builder().attachmentId(100L).medicalRecordId(RECORD_ID)
@@ -361,7 +361,7 @@ class AttachmentServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Exercises the attachment operation for a concurrent foreign-key failure")
+        @DisplayName("[Exception Path] Maps a concurrent foreign-key reference to conflict")
         void deleteAttachment_concurrentForeignKeyFailure_mapsConflict() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
             Attachment attachment = Attachment.builder().attachmentId(100L).medicalRecordId(RECORD_ID)

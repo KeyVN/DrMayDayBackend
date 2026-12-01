@@ -54,6 +54,7 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
         this.userAccountRepository = userAccountRepository;
     }
 
+    /** LESION_CREATE_LESION_EPISODE - Creates an episode using the authenticated person's identity. */
     @Override
     @Transactional
     public LesionEpisodeResponse createLesionEpisode(CreateLesionEpisodeRequest req) {
@@ -61,13 +62,13 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
             throw new AppException(ErrorCode.LESION_NAME_CANNOT_BE_EMPTY,
                     "Tên đợt tổn thương không được để trống");
         }
-        String episodeName = validateMaxLength(req.getTenDotTonThuongDa().trim(), MAX_VARCHAR_255, "ten_dot_ton_thuong_da");
+        String episodeName = validateMaxLength(req.getTenDotTonThuongDa().trim(), MAX_VARCHAR_255, "lesion_episode_name");
 
         Long callerPatientId = resolveCallerPatientId();
 
         Long hoSoManId = null;
         if (req.getHoSoManId() != null && !req.getHoSoManId().isBlank()) {
-            Long parsedRecordId = parsePositiveId(req.getHoSoManId(), "ho_so_man_id");
+            Long parsedRecordId = parsePositiveId(req.getHoSoManId(), "chronic_record_id");
 
             MedicalRecord record = medicalRecordRepository.findById(parsedRecordId)
                     .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
@@ -96,9 +97,9 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
         );
         String durationUnit = normalizeAndValidateDurationUnit(req.getDonViThoiGian());
         String medicationName = normalizeOptionalString(req.getTenThuocDungGanThoiDiemXuatHien(), MAX_VARCHAR_255,
-                "ten_thuoc_dung_gan_thoi_diem_xuat_hien");
+                "medication_used_near_onset");
         String medicationDuration = normalizeOptionalString(req.getThoiGianDungThuocTruocKhiXuatHien(), MAX_VARCHAR_100,
-                "thoi_gian_dung_thuoc_truoc_khi_xuat_hien");
+                "medication_duration_before_onset");
 
         OffsetDateTime now = OffsetDateTime.now();
         SkinLesionEpisode episode = SkinLesionEpisode.builder()
@@ -120,14 +121,15 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
         return mapToResponse(saved);
     }
 
+    /** LESION_GET_MY_LESION_EPISODES - Lists caller-visible episodes, optionally scoped to a chronic record. */
     @Override
     @Transactional(readOnly = true)
-    public List<LesionEpisodeResponse> getMyLesionEpisodes(String hoSoManIdStr) {
+    public List<LesionEpisodeResponse> getMyLesionEpisodes(String chronicRecordId) {
         boolean isPrivileged = isDoctorOrAdmin();
-        Long callerPatientId = resolveCallerPatientId();
+        Long callerPatientId = isPrivileged ? null : resolveCallerPatientId();
 
-        if (hoSoManIdStr != null && !hoSoManIdStr.isBlank()) {
-            Long recordId = parsePositiveId(hoSoManIdStr, "ho_so_man_id");
+        if (chronicRecordId != null && !chronicRecordId.isBlank()) {
+            Long recordId = parsePositiveId(chronicRecordId, "chronic_record_id");
 
             MedicalRecord record = medicalRecordRepository.findById(recordId)
                     .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
@@ -150,6 +152,7 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
         return list.stream().map(this::mapToResponse).toList();
     }
 
+    /** LESION_GET_LESION_EPISODE - Returns an episode only to its patient or authorized staff. */
     @Override
     @Transactional(readOnly = true)
     public LesionEpisodeResponse getLesionEpisode(String idStr) {
@@ -169,6 +172,7 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
         return mapToResponse(episode);
     }
 
+    /** LESION_EDIT_LESION_EPISODE - Updates provided episode fields for the owning patient. */
     @Override
     @Transactional
     public LesionEpisodeResponse editLesionEpisode(String idStr, UpdateLesionEpisodeRequest req) {
@@ -192,7 +196,7 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
                 throw new AppException(ErrorCode.LESION_NAME_CANNOT_BE_EMPTY,
                         "Tên đợt tổn thương không được để trống");
             }
-            episode.setEpisodeName(validateMaxLength(req.getTenDotTonThuongDa().trim(), MAX_VARCHAR_255, "ten_dot_ton_thuong_da"));
+            episode.setEpisodeName(validateMaxLength(req.getTenDotTonThuongDa().trim(), MAX_VARCHAR_255, "lesion_episode_name"));
         }
 
         if (req.getThoiDiemXuatHien() != null) {
@@ -215,13 +219,13 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
         if (req.getTenThuocDungGanThoiDiemXuatHien() != null) {
             episode.setMedicationUsedNearOnset(normalizeOptionalString(
                     req.getTenThuocDungGanThoiDiemXuatHien(), MAX_VARCHAR_255,
-                    "ten_thuoc_dung_gan_thoi_diem_xuat_hien"));
+                    "medication_used_near_onset"));
         }
 
         if (req.getThoiGianDungThuocTruocKhiXuatHien() != null) {
             episode.setMedicationUseDurationBeforeOnset(normalizeOptionalString(
                     req.getThoiGianDungThuocTruocKhiXuatHien(), MAX_VARCHAR_100,
-                    "thoi_gian_dung_thuoc_truoc_khi_xuat_hien"));
+                    "medication_duration_before_onset"));
         }
 
         if (req.getDonViThoiGian() != null) {
@@ -237,6 +241,7 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
         return mapToResponse(saved);
     }
 
+    /** LESION_DELETE_LESION_EPISODE - Deletes an episode only when no locations or photos reference it. */
     @Override
     @Transactional
     public void deleteLesionEpisode(String idStr) {
@@ -273,11 +278,12 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
     }
 
     private Long resolveCallerPatientId() {
-        Long currentUserId = SecurityUtils.getCurrentUserId();
-        UserAccount account = userAccountRepository.findById(currentUserId).orElse(null);
-        return (account != null && account.getPerson() != null)
-                ? account.getPerson().getPersonId()
-                : currentUserId;
+        UserAccount account = userAccountRepository.findById(SecurityUtils.getCurrentUserId())
+                .orElseThrow(() -> new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA));
+        if (account.getPerson() == null || account.getPerson().getPersonId() == null) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
+        }
+        return account.getPerson().getPersonId();
     }
 
     private Long parsePositiveId(String rawId, String paramName) {
@@ -311,17 +317,17 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
         if (isOtherContext(context)) {
             if (otherContext == null) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                        "Vui lòng ghi rõ hoan_canh_xuat_hien_khac khi chọn Khác");
+                        "other_occurrence_context is required when occurrence_context is Khac");
             }
             return new OnsetContextPair(CONTEXT_OTHER, otherContext);
         }
 
         if (otherContext != null) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "hoan_canh_xuat_hien_khac chỉ được nhập khi hoan_canh_xuat_hien là Khác");
+                    "other_occurrence_context is only allowed when occurrence_context is Khac");
         }
         return new OnsetContextPair(
-                context != null ? validateMaxLength(context, MAX_VARCHAR_255, "hoan_canh_xuat_hien") : null,
+                context != null ? validateMaxLength(context, MAX_VARCHAR_255, "occurrence_context") : null,
                 null
         );
     }
@@ -333,7 +339,7 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
         String normalized = rawUnit.trim().toLowerCase(Locale.ROOT);
         if (!VALID_DURATION_UNITS.contains(normalized)) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "don_vi_thoi_gian không hợp lệ (chỉ chấp nhận hour | day)");
+                    "time_unit must be hour or day");
         }
         return normalized;
     }
@@ -355,9 +361,9 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
 
     private LesionEpisodeResponse mapToResponse(SkinLesionEpisode entity) {
         return LesionEpisodeResponse.builder()
-                .episodeId(String.valueOf(entity.getSkinLesionEpisodeId()))
-                .patientId(String.valueOf(entity.getPatientId()))
-                .hoSoManId(entity.getChronicMedicalRecordId() != null ? String.valueOf(entity.getChronicMedicalRecordId()) : null)
+                .episodeId(entity.getSkinLesionEpisodeId())
+                .patientId(entity.getPatientId())
+                .hoSoManId(entity.getChronicMedicalRecordId())
                 .tenDotTonThuongDa(entity.getEpisodeName())
                 .thoiDiemXuatHien(entity.getOnsetAt())
                 .hoanCanhXuatHien(entity.getOnsetContext())

@@ -11,8 +11,10 @@ import com.example.drmayday.features.uas7.dto.CreateUas7CycleRequest;
 import com.example.drmayday.features.uas7.dto.CreateUas7ScoreRequest;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
+import com.example.drmayday.features.uas7.dto.Uas7DailyScoreResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.Uas7ScoreResponse;
+import com.example.drmayday.features.uas7.dto.UpdateUas7DailyScoreRequest;
 import com.example.drmayday.features.uas7.dto.UpdateUas7CycleStatusRequest;
 import com.example.drmayday.features.uas7.service.Uas7Service;
 import com.example.drmayday.repository.ChronicUrticariaRecordRepository;
@@ -56,6 +58,7 @@ public class Uas7ServiceImpl implements Uas7Service {
     private final PatientRepository patientRepository;
     private final UserAccountRepository userAccountRepository;
 
+    /** UAS7_SCORE_GET_ELIGIBILITY - Checks for an active MAN medical record and a DANG_THEO_DOI cycle covering today, and reports today's score if present. */
     @Override
     @Transactional(readOnly = true)
     public Uas7EligibilityResponse checkEligibility() {
@@ -79,7 +82,7 @@ public class Uas7ServiceImpl implements Uas7Service {
         DailyUasLog todayLog = dailyUasLogRepository.findByPatientIdAndScoreDate(patientId, today).orElse(null);
 
         return Uas7EligibilityResponse.builder()
-                .eligible(true)
+                .eligible(activeCycle != null)
                 .activeRecordId(String.valueOf(activeRecord.getMedicalRecordId()))
                 .activeCycleId(activeCycle != null ? String.valueOf(activeCycle.getTrackingCycleId()) : null)
                 .currentDayInCycle(currentDayInCycle)
@@ -88,6 +91,7 @@ public class Uas7ServiceImpl implements Uas7Service {
                 .build();
     }
 
+    /** UAS7_SCORE_CREATE_DAILY_SCORE - Saves today's HSS7 and ISS7 scores, resolving or creating a seven-day active cycle when needed. */
     @Override
     @Transactional
     public Uas7ScoreResponse createScore(CreateUas7ScoreRequest request) {
@@ -105,7 +109,7 @@ public class Uas7ServiceImpl implements Uas7Service {
         String medicationStatus = trimToNull(request.getTrangThaiDungThuoc());
         if (medicationStatus != null && medicationStatus.length() > MEDICATION_STATUS_MAX_LENGTH) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
-                    "trang_thai_dung_thuoc không được dài quá 50 ký tự");
+                    "medication_adherence_status cannot exceed 50 characters");
         }
 
         Long patientId = resolveCurrentPatientId();
@@ -155,6 +159,59 @@ public class Uas7ServiceImpl implements Uas7Service {
         }
     }
 
+    /** UAS7_SCORE_UPDATE_DAILY_SCORE - Updates supplied HSS7, ISS7, medication-adherence, or daily-status fields without changing the score date or cycle day. */
+    @Override
+    @Transactional
+    public Uas7DailyScoreResponse updateDailyScore(Long uas7ScoreId, UpdateUas7DailyScoreRequest request) {
+        if (uas7ScoreId == null || request == null
+                || (request.getHssScore() == null
+                && request.getIssScore() == null
+                && request.getMedicationAdherenceStatus() == null
+                && request.getDailyStatus() == null)) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        }
+
+        DailyUasLog logEntry = dailyUasLogRepository.findById(uas7ScoreId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        checkPatientOwnership(logEntry.getPatientId(), true);
+
+        if ((request.getHssScore() != null && (request.getHssScore() < 0 || request.getHssScore() > 3))
+                || (request.getIssScore() != null && (request.getIssScore() < 0 || request.getIssScore() > 3))) {
+            throw new AppException(ErrorCode.UAS7_SCORE_OUT_OF_RANGE);
+        }
+
+        String medicationStatus = trimToNull(request.getMedicationAdherenceStatus());
+        if (request.getMedicationAdherenceStatus() != null
+                && (medicationStatus == null || medicationStatus.length() > MEDICATION_STATUS_MAX_LENGTH)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "medication_adherence_status must contain 1 to 50 non-whitespace characters");
+        }
+
+        String dayStatus = trimToNull(request.getDailyStatus());
+        if (request.getDailyStatus() != null
+                && (dayStatus == null || !Set.of(DAY_STATUS_VALID, "KHONG_HOP_LE").contains(dayStatus))) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "daily_status must be HOP_LE or KHONG_HOP_LE");
+        }
+
+        if (request.getHssScore() != null) {
+            logEntry.setWhealScoreHss(request.getHssScore().shortValue());
+        }
+        if (request.getIssScore() != null) {
+            logEntry.setItchScoreIss(request.getIssScore().shortValue());
+        }
+        if (request.getMedicationAdherenceStatus() != null) {
+            logEntry.setMedicationAdherenceStatus(medicationStatus);
+        }
+        if (request.getDailyStatus() != null) {
+            logEntry.setDayStatus(dayStatus);
+        }
+        logEntry.setUpdatedAt(OffsetDateTime.now());
+
+        return toDailyScoreResponse(dailyUasLogRepository.saveAndFlush(logEntry));
+    }
+
+    /** UAS7_SCORE_LIST_PATIENT_SCORES - Returns a patient's UAS7 history with optional date-range and tracking-cycle filters. */
     @Override
     @Transactional(readOnly = true)
     public List<Uas7ScoreResponse> getPatientScores(String patientIdStr,
@@ -179,6 +236,7 @@ public class Uas7ServiceImpl implements Uas7Service {
                 .toList();
     }
 
+    /** UAS7_SCORE_CREATE_CYCLE - Creates a seven-day DANG_THEO_DOI cycle for a patient when no active cycle overlaps its date range. */
     @Override
     @Transactional
     public Uas7CycleResponse createCycle(String patientIdStr, CreateUas7CycleRequest request) {
@@ -209,6 +267,7 @@ public class Uas7ServiceImpl implements Uas7Service {
         return toCycleResponse(saved, 0, false);
     }
 
+    /** UAS7_SCORE_LIST_CYCLES - Returns a patient's tracking cycles with the count of valid score days for each cycle. */
     @Override
     @Transactional(readOnly = true)
     public List<Uas7CycleResponse> getPatientCycles(String patientIdStr) {
@@ -237,6 +296,7 @@ public class Uas7ServiceImpl implements Uas7Service {
                 .toList();
     }
 
+    /** UAS7_SCORE_GET_CYCLE - Returns a tracking cycle and its score logs in date order. */
     @Override
     @Transactional(readOnly = true)
     public Uas7CycleDetailResponse getCycleDetail(String cycleIdStr) {
@@ -262,6 +322,7 @@ public class Uas7ServiceImpl implements Uas7Service {
                 .build();
     }
 
+    /** UAS7_SCORE_UPDATE_CYCLE_STATUS - Changes an active cycle to HOAN_THANH or HUY; terminal cycle statuses cannot be reopened. */
     @Override
     @Transactional
     public Uas7CycleResponse updateCycleStatus(String cycleIdStr, UpdateUas7CycleStatusRequest request) {
@@ -389,6 +450,27 @@ public class Uas7ServiceImpl implements Uas7Service {
                 .trangThaiNgay(logEntry.getDayStatus())
                 .trangThaiDungThuoc(logEntry.getMedicationAdherenceStatus())
                 .createdAt(logEntry.getUpdatedAt())
+                .build();
+    }
+
+    private Uas7DailyScoreResponse toDailyScoreResponse(DailyUasLog logEntry) {
+        int hss = logEntry.getWhealScoreHss() != null ? logEntry.getWhealScoreHss().intValue() : 0;
+        int iss = logEntry.getItchScoreIss() != null ? logEntry.getItchScoreIss().intValue() : 0;
+        int total = logEntry.getDailyUasScore() != null ? logEntry.getDailyUasScore().intValue() : hss + iss;
+
+        return Uas7DailyScoreResponse.builder()
+                .uas7ScoreId(logEntry.getDailyUasLogId())
+                .cycleId(logEntry.getTrackingCycleId())
+                .chronicRecordId(logEntry.getChronicMedicalRecordId())
+                .patientId(logEntry.getPatientId())
+                .scoreDate(logEntry.getScoreDate())
+                .cycleDayNumber(logEntry.getCycleDay() != null ? logEntry.getCycleDay().intValue() : null)
+                .hssScore(hss)
+                .issScore(iss)
+                .dailyUasScore(total)
+                .medicationAdherenceStatus(logEntry.getMedicationAdherenceStatus())
+                .dailyStatus(logEntry.getDayStatus())
+                .updatedAt(logEntry.getUpdatedAt())
                 .build();
     }
 

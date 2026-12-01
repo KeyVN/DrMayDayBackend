@@ -45,6 +45,7 @@ public class AttachmentServiceImpl implements AttachmentService {
         this.storageService = storageService;
     }
 
+    /** MEDIA_CREATE_ATTACHMENT - Persists media metadata only after the object is stored successfully. */
     @Override
     @Transactional
     public AttachmentResponse createAttachment(MultipartFile file,
@@ -96,6 +97,7 @@ public class AttachmentServiceImpl implements AttachmentService {
         }
     }
 
+    /** MEDIA_GET_ATTACHMENTS - Checks access through the requested record, never a client-supplied user id. */
     @Override
     @Transactional(readOnly = true)
     public List<AttachmentResponse> getAttachments(String recordIdStr) {
@@ -114,6 +116,7 @@ public class AttachmentServiceImpl implements AttachmentService {
                 .toList();
     }
 
+    /** MEDIA_DELETE_ATTACHMENT - Preserves objects referenced by lesion photos. */
     @Override
     @Transactional
     public void deleteAttachment(String attachmentIdStr) {
@@ -203,8 +206,8 @@ public class AttachmentServiceImpl implements AttachmentService {
 
     private AttachmentResponse mapToResponse(Attachment entity) {
         return AttachmentResponse.builder()
-                .attachmentId(String.valueOf(entity.getAttachmentId()))
-                .recordId(String.valueOf(entity.getMedicalRecordId()))
+                .attachmentId(entity.getAttachmentId())
+                .recordId(entity.getMedicalRecordId())
                 .originalFileName(entity.getOriginalFileName())
                 .url(entity.getUrl())
                 .fileFormat(entity.getFileFormat())

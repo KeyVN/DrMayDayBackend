@@ -19,10 +19,10 @@ import java.time.OffsetDateTime;
 @AllArgsConstructor
 public class UpdateLesionPhotoRequest {
 
-    @JsonProperty("thoi_diem_chup")
+    @JsonProperty("captured_at")
     private OffsetDateTime photographedAt;
 
-    @JsonProperty("moc_tien_trien")
+    @JsonProperty("progression_stage")
     private String progressionMilestone;
 
     @JsonProperty("diem_ngua_nrs")
@@ -34,12 +34,12 @@ public class UpdateLesionPhotoRequest {
     @JsonProperty("diem_bong_rat_nrs")
     private BigDecimal burningNrsScore;
 
-    @JsonProperty("so_luong_not_san")
+    @JsonProperty("wheal_count")
     private BigDecimal whealCount;
 
-    @JsonProperty("chi_so_auas_cuc_bo")
+    @JsonProperty("local_auas_index")
     private BigDecimal localAuasIndex;
 
-    @JsonProperty("url_anh")
+    @JsonProperty("photo_url")
     private String imageUrl;
 }

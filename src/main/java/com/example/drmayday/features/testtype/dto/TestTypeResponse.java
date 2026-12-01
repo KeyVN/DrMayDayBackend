@@ -7,6 +7,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -14,18 +16,15 @@ import lombok.NoArgsConstructor;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public class TestTypeResponse {
 
-    @JsonProperty("ma_nghiem_phap")
-    private Long maNghiemPhap;
+    @JsonProperty("test_type_id")
+    private Long testTypeId;
 
-    @JsonProperty("ten_nghiem_phap")
-    private String tenNghiemPhap;
+    @JsonProperty("test_type_name")
+    private String testTypeName;
 
-    @JsonProperty("phuong_phap_thuc_hien")
-    private String phuongPhapThucHien;
+    @JsonProperty("procedure_method")
+    private String procedureMethod;
 
-    @JsonProperty("thoi_gian_chuan")
-    private Integer thoiGianChuan;
-
-    @JsonProperty("la_can_nguyen_khac")
-    private Boolean laCanNguyenKhac;
+    @JsonProperty("standard_duration")
+    private BigDecimal standardDuration;
 }

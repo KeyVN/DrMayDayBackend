@@ -68,8 +68,8 @@ class LesionEpisodeControllerTest {
                     .build();
 
             LesionEpisodeResponse res = LesionEpisodeResponse.builder()
-                    .episodeId("201")
-                    .patientId("2")
+                    .episodeId(201L)
+                    .patientId(2L)
                     .tenDotTonThuongDa("Đợt bùng phát")
                     .thoiDiemTao(OffsetDateTime.now())
                     .build();
@@ -80,7 +80,7 @@ class LesionEpisodeControllerTest {
                             .content(objectMapper.writeValueAsString(req)))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
-                    .andExpect(jsonPath("$.data.episode_id").value("201"));
+                    .andExpect(jsonPath("$.data.episode_id").value(201));
         }
 
         @Test
@@ -96,7 +96,7 @@ class LesionEpisodeControllerTest {
                     .when(lesionEpisodeService).createLesionEpisode(any());
             mockMvc.perform(post("/api/v1/lesion-episodes")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"ten_dot_ton_thuong_da\":\"\"}"))
+                            .content("{\"lesion_episode_name\":\"\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("7004"));
 
@@ -104,7 +104,7 @@ class LesionEpisodeControllerTest {
                     .when(lesionEpisodeService).createLesionEpisode(any());
             mockMvc.perform(post("/api/v1/lesion-episodes")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"ten_dot_ton_thuong_da\":\"A\",\"ho_so_man_id\":\"10\"}"))
+                            .content("{\"lesion_episode_name\":\"A\",\"chronic_record_id\":\"10\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2003"));
 
@@ -112,7 +112,7 @@ class LesionEpisodeControllerTest {
                     .when(lesionEpisodeService).createLesionEpisode(any());
             mockMvc.perform(post("/api/v1/lesion-episodes")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"ten_dot_ton_thuong_da\":\"A\",\"ho_so_man_id\":\"99\"}"))
+                            .content("{\"lesion_episode_name\":\"A\",\"chronic_record_id\":\"99\"}"))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("3106"));
 
@@ -120,7 +120,7 @@ class LesionEpisodeControllerTest {
                     .when(lesionEpisodeService).createLesionEpisode(any());
             mockMvc.perform(post("/api/v1/lesion-episodes")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"ten_dot_ton_thuong_da\":\"A\",\"ho_so_man_id\":\"999\"}"))
+                            .content("{\"lesion_episode_name\":\"A\",\"chronic_record_id\":\"999\"}"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("4001"));
         }
@@ -134,16 +134,16 @@ class LesionEpisodeControllerTest {
         @DisplayName("[Alternate Path] Exercises the lesion episodes operation for valid and foreign records")
         void getMyLesionEpisodes_validAndForeignRecord_returnsExpectedStatuses() throws Exception {
             LesionEpisodeResponse ep = LesionEpisodeResponse.builder()
-                    .episodeId("201").patientId("2").tenDotTonThuongDa("Đợt 1").build();
+                    .episodeId(201L).patientId(2L).tenDotTonThuongDa("Đợt 1").build();
             doReturn(List.of(ep)).when(lesionEpisodeService).getMyLesionEpisodes(null);
             mockMvc.perform(get("/api/v1/lesion-episodes"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data[0].episode_id").value("201"));
+                    .andExpect(jsonPath("$.data[0].episode_id").value(201));
 
             doThrow(new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA))
                     .when(lesionEpisodeService).getMyLesionEpisodes("99");
-            mockMvc.perform(get("/api/v1/lesion-episodes").param("ho_so_man_id", "99"))
+            mockMvc.perform(get("/api/v1/lesion-episodes").param("chronic_record_id", "99"))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("3106"));
         }
@@ -157,13 +157,13 @@ class LesionEpisodeControllerTest {
         @DisplayName("[Happy Path] Exercises the lesion episode operation for the existing id scenario")
         void getLesionEpisode_existingId_returnsDetails() throws Exception {
             LesionEpisodeResponse episode = LesionEpisodeResponse.builder()
-                    .episodeId("201").patientId("2").tenDotTonThuongDa("Đợt 1").build();
+                    .episodeId(201L).patientId(2L).tenDotTonThuongDa("Đợt 1").build();
             doReturn(episode).when(lesionEpisodeService).getLesionEpisode("201");
 
             mockMvc.perform(get("/api/v1/lesion-episodes/201"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.episode_id").value("201"));
+                    .andExpect(jsonPath("$.data.episode_id").value(201));
         }
 
         @Test
@@ -188,7 +188,7 @@ class LesionEpisodeControllerTest {
             UpdateLesionEpisodeRequest req = UpdateLesionEpisodeRequest.builder()
                     .tenDotTonThuongDa("Tên mới").build();
             LesionEpisodeResponse res = LesionEpisodeResponse.builder()
-                    .episodeId("201").tenDotTonThuongDa("Tên mới").build();
+                    .episodeId(201L).tenDotTonThuongDa("Tên mới").build();
             doReturn(res).when(lesionEpisodeService).editLesionEpisode(eq("201"), any());
 
             mockMvc.perform(put("/api/v1/lesion-episodes/201")
@@ -196,13 +196,13 @@ class LesionEpisodeControllerTest {
                             .content(objectMapper.writeValueAsString(req)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.ten_dot_ton_thuong_da").value("Tên mới"));
+                    .andExpect(jsonPath("$.data.lesion_episode_name").value("Tên mới"));
 
             doThrow(new AppException(ErrorCode.LESION_NAME_CANNOT_BE_EMPTY))
                     .when(lesionEpisodeService).editLesionEpisode(eq("201"), any());
             mockMvc.perform(put("/api/v1/lesion-episodes/201")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"ten_dot_ton_thuong_da\":\"\"}"))
+                            .content("{\"lesion_episode_name\":\"\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("7004"));
 

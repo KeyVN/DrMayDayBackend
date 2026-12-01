@@ -19,15 +19,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.format.annotation.DateTimeFormat;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Prescriptions and their stop-medication instructions. The stop-instruction endpoints
- * live under /prescriptions so the controller keeps a single root path.
+ * Prescription management and medication discontinuation instructions.
  */
 @RestController
-@RequestMapping("/api/v1/prescriptions")
+@RequestMapping("/api/v1")
 public class PrescriptionController {
 
     private final PrescriptionService prescriptionService;
@@ -36,7 +37,8 @@ public class PrescriptionController {
         this.prescriptionService = prescriptionService;
     }
 
-    @PostMapping
+    /** PRESCRIPTIONS_CREATE_PRESCRIPTIONS - Creates a prescription with one or more medication items. */
+    @PostMapping("/prescriptions")
     @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
     public ResponseEntity<BaseResponse<PrescriptionResponse>> createPrescription(
             @Valid @RequestBody CreatePrescriptionRequest req) {
@@ -45,25 +47,33 @@ public class PrescriptionController {
                 .body(BaseResponse.created("Kê đơn thuốc thành công", data));
     }
 
-    // Query params are optional at the binding level so a missing value is reported
-    // by the service as 2001 with a specific message, not by the framework.
-    @GetMapping
+    /** PRESCRIPTIONS_GET_PRESCRIPTIONS - Lists prescriptions filtered by record, status, date range, and page. */
+    @GetMapping("/prescriptions")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaseResponse<List<PrescriptionResponse>>> getPrescriptions(
-            @RequestParam(name = "phien_kham_id", required = false) Long examId,
-            @RequestParam(name = "record_id", required = false) Long recordId) {
-        return ResponseEntity.ok(BaseResponse.ok(prescriptionService.getPrescriptions(examId, recordId)));
+            @RequestParam(name = "record_id", required = false) Long recordId,
+            @RequestParam(name = "prescription_status", required = false) String status,
+            @RequestParam(name = "prescribed_from", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate prescribedFrom,
+            @RequestParam(name = "prescribed_to", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate prescribedTo,
+            @RequestParam(name = "page", required = false) Integer page,
+            @RequestParam(name = "page_size", required = false) Integer pageSize) {
+        return ResponseEntity.ok(BaseResponse.ok(prescriptionService.getPrescriptions(
+                recordId, status, prescribedFrom, prescribedTo, page, pageSize)));
     }
 
-    @PutMapping("/{id}")
+    /** PRESCRIPTIONS_UPDATE_PRESCRIPTION - Updates prescription fields and optionally replaces its items. */
+    @PutMapping("/prescriptions/{prescription_id}")
     @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
     public ResponseEntity<BaseResponse<PrescriptionResponse>> updatePrescription(
-            @PathVariable("id") Long id,
+            @PathVariable("prescription_id") Long id,
             @Valid @RequestBody UpdatePrescriptionRequest req) {
         PrescriptionResponse data = prescriptionService.updatePrescription(id, req);
         return ResponseEntity.ok(BaseResponse.success("Cập nhật đơn thuốc thành công", data));
     }
 
+    /** PRESCRIPTIONS_UPSERT_STOP_MEDICATION - Replaces the stop-medication instruction list for a prescription. */
     @PutMapping("/stop-instructions")
     @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
     public ResponseEntity<BaseResponse<StopMedicationResponse>> upsertStopMedication(
@@ -72,10 +82,11 @@ public class PrescriptionController {
         return ResponseEntity.ok(BaseResponse.success("Cập nhật chỉ dẫn ngừng thuốc thành công", data));
     }
 
+    /** PRESCRIPTIONS_GET_STOP_MEDICATION - Gets the stop-medication instructions for a prescription. */
     @GetMapping("/stop-instructions")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaseResponse<StopMedicationResponse>> getStopMedication(
-            @RequestParam(name = "don_thuoc_id", required = false) Long prescriptionId) {
+            @RequestParam(name = "prescription_id", required = false) Long prescriptionId) {
         return ResponseEntity.ok(BaseResponse.ok(prescriptionService.getStopMedication(prescriptionId)));
     }
 }

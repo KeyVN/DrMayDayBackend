@@ -15,11 +15,13 @@ import com.example.drmayday.features.prescription.dto.UpdatePrescriptionRequest;
 import com.example.drmayday.features.prescription.dto.UpsertStopMedicationRequest;
 import com.example.drmayday.features.prescription.service.PrescriptionService;
 import com.example.drmayday.repository.MedicalRecordRepository;
-import com.example.drmayday.repository.MedicalVisitRepository;
 import com.example.drmayday.repository.MedicationDiscontinuationRepository;
 import com.example.drmayday.repository.MedicationRepository;
 import com.example.drmayday.repository.PrescriptionItemRepository;
 import com.example.drmayday.repository.PrescriptionRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,30 +54,29 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     private static final int TREATMENT_PLAN_ID_MAX = 50;
     private static final int MEDICATION_TO_STOP_MAX = 255;
     private static final int OTHER_PURPOSE_MAX = 255;
+    private static final int DEFAULT_PAGE = 1;
+    private static final int DEFAULT_PAGE_SIZE = 20;
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final PrescriptionRepository prescriptionRepository;
     private final PrescriptionItemRepository prescriptionItemRepository;
     private final MedicationRepository medicationRepository;
     private final MedicationDiscontinuationRepository discontinuationRepository;
     private final MedicalRecordRepository medicalRecordRepository;
-    private final MedicalVisitRepository medicalVisitRepository;
 
     public PrescriptionServiceImpl(PrescriptionRepository prescriptionRepository,
                                    PrescriptionItemRepository prescriptionItemRepository,
                                    MedicationRepository medicationRepository,
                                    MedicationDiscontinuationRepository discontinuationRepository,
-                                   MedicalRecordRepository medicalRecordRepository,
-                                   MedicalVisitRepository medicalVisitRepository) {
+                                   MedicalRecordRepository medicalRecordRepository) {
         this.prescriptionRepository = prescriptionRepository;
         this.prescriptionItemRepository = prescriptionItemRepository;
         this.medicationRepository = medicationRepository;
         this.discontinuationRepository = discontinuationRepository;
         this.medicalRecordRepository = medicalRecordRepository;
-        this.medicalVisitRepository = medicalVisitRepository;
     }
 
-    // ── PRESCRIPTIONS_CREATE_PRESCRIPTIONS ──
-
+    /** PRESCRIPTIONS_CREATE_PRESCRIPTIONS - Creates a prescription for an existing medical record and its medication items. */
     @Override
     @Transactional
     public PrescriptionResponse createPrescription(CreatePrescriptionRequest req) {
@@ -83,52 +84,65 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu nội dung đơn thuốc");
         }
         requireId(req.getRecordId(), "record_id");
-        requireId(req.getPhienKhamId(), "phien_kham_id");
-
         medicalRecordRepository.findById(req.getRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
                         "Không tìm thấy hồ sơ bệnh án " + req.getRecordId()));
-        medicalVisitRepository.findById(req.getPhienKhamId())
-                .filter(visit -> req.getRecordId().equals(visit.getMedicalRecordId()))
-                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND,
-                        "Không tìm thấy phiên khám " + req.getPhienKhamId()
-                                + " thuộc hồ sơ bệnh án " + req.getRecordId()));
 
         String status = req.getTrangThaiDon() == null ? STATUS_IN_TREATMENT : req.getTrangThaiDon();
         validateStatus(status);
         validateItems(req.getItems());
+        boolean stopMedicationNextTime = Boolean.TRUE.equals(req.getNgungThuocLanSau());
+        String stopMedicationSummary = req.getThuocCanNgungTruocTaiKham();
+        validateStopMedicationSummary(stopMedicationNextTime, stopMedicationSummary);
 
         Prescription prescription = prescriptionRepository.save(Prescription.builder()
                 .medicalRecordId(req.getRecordId())
-                .medicalVisitId(req.getPhienKhamId())
                 .prescriptionDate(req.getNgayKeDon() != null ? req.getNgayKeDon() : LocalDate.now())
                 .prescriptionStatus(status)
                 .treatmentNotes(req.getGhiChuDieuTri())
-                .stopMedicationAtNextVisit(false)
+                .stopMedicationAtNextVisit(stopMedicationNextTime)
+                .medicationsToStopBeforeFollowUp(stopMedicationSummary)
                 .build());
 
         List<PrescriptionItem> items = saveItems(prescription.getPrescriptionId(), req.getItems());
         return PrescriptionResponse.from(prescription, items);
     }
 
-    // ── PRESCRIPTIONS_GET_PRESCRIPTIONS ──
-
+    /** PRESCRIPTIONS_GET_PRESCRIPTIONS - Lists prescriptions using record, status, date-range, and pagination filters. */
     @Override
     @Transactional(readOnly = true)
-    public List<PrescriptionResponse> getPrescriptions(Long examId, Long recordId) {
-        if (examId == null && recordId == null) {
+    public List<PrescriptionResponse> getPrescriptions(Long recordId, String status, LocalDate prescribedFrom,
+                                                       LocalDate prescribedTo, Integer page, Integer pageSize) {
+        if (recordId == null && status == null && prescribedFrom == null && prescribedTo == null) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
-                    "Cần truyền ít nhất một trong hai tham số phien_kham_id hoặc record_id");
+                    "Cần truyền ít nhất một bộ lọc: record_id, prescription_status, prescribed_from hoặc prescribed_to");
+        }
+        if (status != null) {
+            validateStatus(status);
+        }
+        if (prescribedFrom != null && prescribedTo != null && prescribedFrom.isAfter(prescribedTo)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "prescribed_from không được sau prescribed_to");
+        }
+        int pageNumber = page == null ? DEFAULT_PAGE : page;
+        int size = pageSize == null ? DEFAULT_PAGE_SIZE : pageSize;
+        if (pageNumber < 1 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "page phải từ 1 trở lên và page_size phải trong khoảng 1 đến 100");
         }
 
+        Long patientId = null;
+        if (SecurityUtils.hasRole("BENH_NHAN")) {
+            patientId = SecurityUtils.getCurrentPersonId();
+        }
         if (recordId != null) {
             checkPatientAccessToRecord(recordId);
-        } else {
-            medicalVisitRepository.findById(examId)
-                    .ifPresent(visit -> checkPatientAccessToRecord(visit.getMedicalRecordId()));
         }
 
-        List<Prescription> prescriptions = prescriptionRepository.findFiltered(examId, recordId);
+        Page<Prescription> resultPage = prescriptionRepository.findFiltered(recordId, status, prescribedFrom,
+                prescribedTo, patientId, PageRequest.of(pageNumber - 1, size,
+                        Sort.by(Sort.Order.desc("prescriptionDate"), Sort.Order.desc("prescriptionId"))));
+        List<Prescription> prescriptions = resultPage.getContent();
         if (prescriptions.isEmpty()) {
             return List.of();
         }
@@ -143,30 +157,56 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 .toList();
     }
 
-    // ── PRESCRIPTIONS_UPDATE_PRESCRIPTION ──
-
+    /** PRESCRIPTIONS_UPDATE_PRESCRIPTION - Updates supplied prescription fields and optionally replaces all medication items. */
     @Override
     @Transactional
     public PrescriptionResponse updatePrescription(Long prescriptionId, UpdatePrescriptionRequest req) {
+        if (prescriptionId == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: prescription_id");
+        }
         Prescription prescription = findPrescription(prescriptionId);
         if (req == null) {
-            req = new UpdatePrescriptionRequest();
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu nội dung cập nhật đơn thuốc");
+        }
+        boolean treatmentNotesProvided = Boolean.TRUE.equals(req.getTreatmentNotesProvided())
+                || req.getGhiChuDieuTri() != null;
+        boolean stopSummaryProvided = Boolean.TRUE.equals(req.getStopMedicationSummaryProvided())
+                || req.getThuocCanNgungTruocTaiKham() != null;
+        if (req.getTrangThaiDon() == null && !treatmentNotesProvided && req.getNgungThuocLanSau() == null
+                && !stopSummaryProvided && req.getItems() == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    "Request phải có ít nhất một trường cập nhật");
         }
 
         if (req.getTrangThaiDon() != null) {
             validateStatus(req.getTrangThaiDon());
             prescription.setPrescriptionStatus(req.getTrangThaiDon());
         }
-        if (req.getGhiChuDieuTri() != null) {
+        if (treatmentNotesProvided) {
             prescription.setTreatmentNotes(req.getGhiChuDieuTri());
         }
 
+        boolean stopFlagProvided = req.getNgungThuocLanSau() != null;
+        if (stopFlagProvided) {
+            prescription.setStopMedicationAtNextVisit(req.getNgungThuocLanSau());
+        }
+        if (stopSummaryProvided) {
+            prescription.setMedicationsToStopBeforeFollowUp(req.getThuocCanNgungTruocTaiKham());
+            if (!stopFlagProvided) {
+                prescription.setStopMedicationAtNextVisit(req.getThuocCanNgungTruocTaiKham() != null);
+            }
+        } else if (Boolean.FALSE.equals(req.getNgungThuocLanSau())) {
+            prescription.setMedicationsToStopBeforeFollowUp(null);
+        }
+        validateStopMedicationSummary(Boolean.TRUE.equals(prescription.getStopMedicationAtNextVisit()),
+                prescription.getMedicationsToStopBeforeFollowUp());
+
         List<PrescriptionItem> items;
         if (req.getItems() != null) {
-            validateItems(req.getItems());
+            validateItemEntries(req.getItems());
             prescriptionItemRepository.deleteByPrescriptionId(prescriptionId);
             prescriptionItemRepository.flush();
-            items = saveItems(prescriptionId, req.getItems());
+            items = req.getItems().isEmpty() ? List.of() : saveItems(prescriptionId, req.getItems());
         } else {
             items = prescriptionItemRepository.findByPrescriptionIdOrderByPrescriptionItemIdAsc(prescriptionId);
         }
@@ -175,13 +215,12 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         return PrescriptionResponse.from(prescription, items);
     }
 
-    // ── PRESCRIPTIONS_UPSERT_STOP_MEDICATION ──
-
+    /** PRESCRIPTIONS_UPSERT_STOP_MEDICATION - Replaces all medication-discontinuation instructions for a prescription. */
     @Override
     @Transactional
     public StopMedicationResponse upsertStopMedication(UpsertStopMedicationRequest req) {
         if (req == null || req.getDonThuocId() == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: don_thuoc_id");
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: prescription_id");
         }
         if (req.getInstructions() == null) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
@@ -214,13 +253,12 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         return StopMedicationResponse.from(saved, rows);
     }
 
-    // ── PRESCRIPTIONS_GET_STOP_MEDICATION ──
-
+    /** PRESCRIPTIONS_GET_STOP_MEDICATION - Returns stop-medication instructions for one prescription. */
     @Override
     @Transactional(readOnly = true)
     public StopMedicationResponse getStopMedication(Long prescriptionId) {
         if (prescriptionId == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: don_thuoc_id");
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: prescription_id");
         }
         Prescription prescription = findPrescription(prescriptionId);
         checkPatientAccessToRecord(prescription.getMedicalRecordId());
@@ -229,8 +267,6 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 discontinuationRepository.findByPrescriptionIdOrderByDiscontinuationIdAsc(prescriptionId);
         return StopMedicationResponse.from(prescription, rows);
     }
-
-    // ── Helpers ──
 
     private Prescription findPrescription(Long prescriptionId) {
         return prescriptionRepository.findById(prescriptionId)
@@ -253,23 +289,24 @@ public class PrescriptionServiceImpl implements PrescriptionService {
 
     /** Patients may only read prescriptions of their own medical records. */
     private void checkPatientAccessToRecord(Long recordId) {
-        if (!SecurityUtils.hasRole("BENH_NHAN")) {
-            return;
+        Long recordOwnerId = medicalRecordRepository.findById(recordId)
+                .map(record -> record.getPatientId())
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
+                        "Không tìm thấy hồ sơ bệnh án " + recordId));
+        if (SecurityUtils.hasRole("BENH_NHAN")
+                && !recordOwnerId.equals(SecurityUtils.getCurrentPersonId())) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
         }
-        Long currentUserId = SecurityUtils.getCurrentUserId();
-        medicalRecordRepository.findById(recordId)
-            .map(record -> record.getPatientId())
-                .filter(patientId -> !patientId.equals(currentUserId))
-                .ifPresent(patientId -> {
-                    throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
-                });
     }
 
     private void validateItems(List<PrescriptionItemRequest> items) {
         if (items == null || items.isEmpty()) {
             throw new AppException(ErrorCode.PRESCRIPTION_ITEMS_EMPTY);
         }
+        validateItemEntries(items);
+    }
 
+    private void validateItemEntries(List<PrescriptionItemRequest> items) {
         Set<String> medicationIds = new LinkedHashSet<>();
         for (int i = 0; i < items.size(); i++) {
             PrescriptionItemRequest item = items.get(i);
@@ -305,6 +342,16 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                             "Mã thuốc " + id + " không tồn tại trong danh mục thuốc");
                 }
             }
+
+        }
+    }
+
+    private static void validateStopMedicationSummary(boolean stopMedicationNextTime, String summary) {
+        if (stopMedicationNextTime) {
+            checkRequiredText(summary, Integer.MAX_VALUE, "medications_to_stop_before_follow_up");
+        } else if (summary != null) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "medications_to_stop_before_follow_up must be null when stop_medication_next_time is false");
         }
     }
 

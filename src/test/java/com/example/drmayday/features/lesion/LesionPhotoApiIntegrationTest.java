@@ -145,7 +145,7 @@ class LesionPhotoApiIntegrationTest {
     }
 
     private String body(long attachment, String parents, String extra) {
-        return "{\"attachment_id\":\"" + attachment + "\",\"thoi_diem_chup\":\"" + past(1) + "\"," + parents
+        return "{\"attachment_id\":\"" + attachment + "\",\"captured_at\":\"" + past(1) + "\"," + parents
                 + extra + "}";
     }
 
@@ -165,7 +165,7 @@ class LesionPhotoApiIntegrationTest {
     }
 
     private long createPhoto(String parents, String takenAt) throws Exception {
-        return create("{\"attachment_id\":\"" + attachmentId + "\",\"thoi_diem_chup\":\"" + takenAt + "\","
+        return create("{\"attachment_id\":\"" + attachmentId + "\",\"captured_at\":\"" + takenAt + "\","
                 + parents + "}").path("photo_id").asLong();
     }
 
@@ -201,71 +201,71 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-1, AC-3
         @Test
-        @DisplayName("[Happy Path] Chỉ gửi location_id thì ảnh vẫn ghi đợt của vị trí và kèm đường dẫn tệp")
+        @DisplayName("[Happy Path] Creates a location-linked photo and returns its episode and file URL")
         void createsFromLocation() throws Exception {
             call(post(BASE), owner, body(attachmentId, atLocation(), """
-                    , "moc_tien_trien": " start ", "diem_ngua_nrs": 3.0, "diem_dau_nrs": 0,
-                      "diem_bong_rat_nrs": 10, "so_luong_not_san": 12, "chi_so_auas_cuc_bo": 3.1,
-                      "url_anh": "https://example.com/x.jpg", "truong_la": "bo qua"
+                    , "progression_stage": " start ", "diem_ngua_nrs": 3.0, "diem_dau_nrs": 0,
+                      "diem_bong_rat_nrs": 10, "wheal_count": 12, "local_auas_index": 3.1,
+                      "photo_url": "https://example.com/x.jpg", "truong_la": "bo qua"
                     """))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
-                    .andExpect(jsonPath("$.data.photo_id").isString())
-                    .andExpect(jsonPath("$.data.attachment_id").value(String.valueOf(attachmentId)))
-                    .andExpect(jsonPath("$.data.episode_id").value(String.valueOf(episodeId)))
-                    .andExpect(jsonPath("$.data.location_id").value(String.valueOf(locationId)))
-                    .andExpect(jsonPath("$.data.moc_tien_trien").value("start"))
+                    .andExpect(jsonPath("$.data.photo_id").isNumber())
+                    .andExpect(jsonPath("$.data.attachment_id").value(attachmentId))
+                    .andExpect(jsonPath("$.data.episode_id").value(episodeId))
+                    .andExpect(jsonPath("$.data.location_id").value(locationId))
+                    .andExpect(jsonPath("$.data.progression_stage").value("start"))
                     .andExpect(jsonPath("$.data.diem_ngua_nrs").value(3))
                     .andExpect(jsonPath("$.data.diem_bong_rat_nrs").value(10))
-                    .andExpect(jsonPath("$.data.so_luong_not_san").value(12))
-                    .andExpect(jsonPath("$.data.chi_so_auas_cuc_bo").value(3.1))
-                    .andExpect(jsonPath("$.data.thoi_diem_tao").isNotEmpty())
-                    .andExpect(jsonPath("$.data.attachment.attachment_id").value(String.valueOf(attachmentId)))
-                    .andExpect(jsonPath("$.data.attachment.duong_dan_url").value(URL));
+                    .andExpect(jsonPath("$.data.wheal_count").value(12))
+                    .andExpect(jsonPath("$.data.local_auas_index").value(3.1))
+                    .andExpect(jsonPath("$.data.created_at").isNotEmpty())
+                    .andExpect(jsonPath("$.data.attachment.attachment_id").value(attachmentId))
+                    .andExpect(jsonPath("$.data.attachment.file_url").value(URL));
 
             assertEquals(1, count("anhchuptonthuong", "ma_dot_ton_thuong_da", episodeId));
         }
 
         // covers: AC-3
         @Test
-        @DisplayName("[Alternate Path] Chỉ gửi episode_id thì không có vị trí, một tệp dùng cho nhiều ảnh")
+        @DisplayName("[Alternate Path] Creates episode-only photos and reuses an attachment")
         void createsFromEpisode() throws Exception {
             JsonNode first = create(body(attachmentId, inEpisode(), ""));
             create(body(attachmentId, inEpisode() + "," + atLocation(), ""));
 
             assertTrue(first.path("location_id").isMissingNode());
-            assertTrue(first.path("moc_tien_trien").isMissingNode());
+            assertTrue(first.path("progression_stage").isMissingNode());
             assertEquals(2, count("anhchuptonthuong", "ma_tep_dinh_kem", attachmentId));
         }
 
         // covers: AC-1
         @Test
-        @DisplayName("[Happy Path] thoi_diem_chup trong response tạo khớp đúng giá trị danh sách đọc lại")
+        @DisplayName("[Happy Path] captured_at trong response tạo khớp đúng giá trị danh sách đọc lại")
         void returnsStoredTime() throws Exception {
             JsonNode created = create("{\"attachment_id\":\"" + attachmentId + "\","
-                    + "\"thoi_diem_chup\":\"2026-01-02T10:00:00.123456789+07:00\"," + inEpisode() + "}");
+                    + "\"captured_at\":\"2026-01-02T10:00:00.123456789+07:00\"," + inEpisode() + "}");
 
             String json = listByEpisode(owner).andReturn().getResponse().getContentAsString();
             JsonNode listed = objectMapper.readTree(json).path("data").get(0);
 
-            assertEquals("2026-01-02T03:00:00.123456Z", created.path("thoi_diem_chup").asString());
-            assertEquals(OffsetDateTime.parse(created.path("thoi_diem_chup").asString()).toInstant(),
-                    OffsetDateTime.parse(listed.path("thoi_diem_chup").asString()).toInstant());
+            assertEquals("2026-01-02T03:00:00.123456Z", created.path("captured_at").asString());
+            assertEquals(OffsetDateTime.parse(created.path("captured_at").asString()).toInstant(),
+                    OffsetDateTime.parse(listed.path("captured_at").asString()).toInstant());
         }
 
         // covers: AC-2
         @Test
-        @DisplayName("[Unhappy Path] Thiếu trường, id sai, thiếu đợt và vị trí, cha không tồn tại")
+        @DisplayName("[Unhappy Path] Rejects missing fields, malformed ids, missing parents, and unknown parents")
         void rejectsBadRequests() throws Exception {
             call(post(BASE).contentType(MediaType.APPLICATION_JSON), owner)
                     .andExpect(jsonPath("$.code").value("2001"));
             call(post(BASE), owner, "{\"attachment_id\":\"abc\"}").andExpect(jsonPath("$.code").value("2001"));
-            call(post(BASE), owner, "{\"attachment_id\":\"abc\",\"thoi_diem_chup\":\"" + past(1) + "\"}")
+            call(post(BASE), owner, "{\"attachment_id\":\"abc\",\"captured_at\":\"" + past(1) + "\"}")
                     .andExpect(jsonPath("$.code").value("2003"));
-            call(post(BASE), owner, "{\"attachment_id\":\"" + attachmentId + "\",\"thoi_diem_chup\":\""
+            call(post(BASE), owner, "{\"attachment_id\":\"" + attachmentId + "\",\"captured_at\":\""
                     + past(1) + "\"}").andExpect(jsonPath("$.code").value("7008"));
             call(post(BASE), owner, "{\"attachment_id\":\"" + attachmentId
-                    + "\",\"thoi_diem_chup\":\"2026-01-02T10:00:00\"," + inEpisode() + "}")
+                    + "\",\"captured_at\":\"2026-01-02T10:00:00\"," + inEpisode() + "}")
                     .andExpect(jsonPath("$.code").value("2003"));
             call(post(BASE), owner, body(999_999_999L, inEpisode(), ""))
                     .andExpect(status().isNotFound())
@@ -278,52 +278,52 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-2
         @Test
-        @DisplayName("[Unhappy Path] Tệp không phải ảnh trả 6001, vị trí không thuộc đợt trả 2003")
+        @DisplayName("[Unhappy Path] Rejects non-image attachments and locations outside the episode")
         void rejectsWrongFileAndMismatch() throws Exception {
             call(post(BASE), owner, body(givenAttachment(recordId, "DOCUMENT"), inEpisode(), ""))
                     .andExpect(jsonPath("$.code").value("6001"))
-                    .andExpect(jsonPath("$.message").value("Tệp đính kèm phải là hình ảnh"));
+                    .andExpect(jsonPath("$.message").value("attachment must be an image"));
             call(post(BASE), owner, body(givenAttachment(recordId, null), inEpisode(), ""))
                     .andExpect(jsonPath("$.code").value("6001"));
             long otherLocation = givenLocation(givenEpisode(ownerId));
             call(post(BASE), owner,
                     body(attachmentId, inEpisode() + ",\"location_id\":\"" + otherLocation + "\"", ""))
                     .andExpect(jsonPath("$.code").value("2003"))
-                    .andExpect(jsonPath("$.message").value("location_id không thuộc episode_id"));
+                    .andExpect(jsonPath("$.message").value("location_id does not belong to episode_id"));
         }
 
         // covers: AC-4
         @Test
-        @DisplayName("[Unhappy Path] Quy tắc trường trả đúng mã và không ghi dòng nào")
+        @DisplayName("[Unhappy Path] Returns field-specific error codes without inserting a photo")
         void rejectsBadFields() throws Exception {
             String[][] cases = {
                     {"\"diem_ngua_nrs\":12", "7007"},
                     {"\"diem_ngua_nrs\":12.5", "7007"},
                     {"\"diem_ngua_nrs\":1e1000000", "7007"},
                     {"\"diem_ngua_nrs\":3.5", "2003"},
-                    {"\"so_luong_not_san\":-1", "7007"},
-                    {"\"so_luong_not_san\":2147483648", "2003"},
-                    {"\"moc_tien_trien\":\"Peak\"", "7006"},
-                    {"\"chi_so_auas_cuc_bo\":1.234", "2003"},
-                    {"\"chi_so_auas_cuc_bo\":1000", "2003"},
-                    {"\"url_anh\":\"javascript:alert(1)\"", "2003"},
+                    {"\"wheal_count\":-1", "7007"},
+                    {"\"wheal_count\":2147483648", "2003"},
+                    {"\"progression_stage\":\"Peak\"", "7006"},
+                    {"\"local_auas_index\":1.234", "2003"},
+                    {"\"local_auas_index\":1000", "2003"},
+                    {"\"photo_url\":\"javascript:alert(1)\"", "2003"},
             };
             for (String[] example : cases) {
                 call(post(BASE), owner, body(attachmentId, inEpisode(), "," + example[0]))
                         .andExpect(status().isBadRequest())
                         .andExpect(jsonPath("$.code").value(example[1]));
             }
-            call(post(BASE), owner, "{\"attachment_id\":\"" + attachmentId + "\",\"thoi_diem_chup\":\""
+            call(post(BASE), owner, "{\"attachment_id\":\"" + attachmentId + "\",\"captured_at\":\""
                     + OffsetDateTime.now().plusHours(1) + "\"," + inEpisode() + "}")
                     .andExpect(jsonPath("$.code").value("2003"))
-                    .andExpect(jsonPath("$.message").value("thoi_diem_chup không được ở tương lai"));
+                    .andExpect(jsonPath("$.message").value("captured_at must not be in the future"));
 
             assertEquals(0, count("anhchuptonthuong", "ma_tep_dinh_kem", attachmentId));
         }
 
         // covers: AC-2, AC-8
         @Test
-        @DisplayName("[Exception Path] Tệp, đợt hay vị trí của người khác 3106, bác sĩ 403, tài khoản lạ 3106")
+        @DisplayName("[Exception Path] Denies foreign resources, doctors, and unknown patient accounts")
         void enforcesOwnership() throws Exception {
             long otherPatientId = givenPatient();
             long foreignAttachment = givenAttachment(givenRecord(otherPatientId), "IMAGE");
@@ -348,7 +348,7 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-8
         @Test
-        @DisplayName("[Happy Path] Gắn được tệp bác sĩ upload hộ vào hồ sơ của mình")
+        @DisplayName("[Happy Path] Links an image uploaded by a doctor to the patient's episode")
         void attachesFileUploadedByDoctor() throws Exception {
             jdbcTemplate.update("UPDATE tepdinhkem SET ma_tai_khoan = ? WHERE ma_tep_dinh_kem = ?",
                     doctorAccountId, attachmentId);
@@ -360,11 +360,11 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-1, AC-4
         @Test
-        @DisplayName("[Happy Path] Mọi trường gửi khi tạo nằm đúng cột trong database")
+        @DisplayName("[Happy Path] Persists every supplied photo field to its database column")
         void storesEveryColumn() throws Exception {
             long id = create(body(attachmentId, atLocation(), """
-                    , "moc_tien_trien": "start", "diem_ngua_nrs": 1, "diem_dau_nrs": 2, "diem_bong_rat_nrs": 3,
-                      "so_luong_not_san": 4, "chi_so_auas_cuc_bo": 5.25, "url_anh": "http://a.test/1"
+                    , "progression_stage": "start", "diem_ngua_nrs": 1, "diem_dau_nrs": 2, "diem_bong_rat_nrs": 3,
+                      "wheal_count": 4, "local_auas_index": 5.25, "photo_url": "http://a.test/1"
                     """)).path("photo_id").asLong();
 
             assertColumns(row(id), "start", 1, 2, 3, 4, "5.25", "http://a.test/1");
@@ -372,7 +372,7 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-8
         @Test
-        @DisplayName("[Exception Path] Không có token trả 401 và không ghi")
+        @DisplayName("[Exception Path] Returns 401 without inserting when no token is supplied")
         void requiresToken() throws Exception {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content(body(attachmentId, inEpisode(), "")))
@@ -388,7 +388,7 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-5
         @Test
-        @DisplayName("[Happy Path] Lọc theo đợt gồm cả ảnh của vị trí, sắp theo thời điểm chụp rồi id")
+        @DisplayName("[Happy Path] Includes location-linked photos and sorts by captured_at then photo_id")
         void listsInOrder() throws Exception {
             long late = createPhoto(inEpisode(), past(1));
             long early = createPhoto(atLocation(), past(9));
@@ -400,15 +400,15 @@ class LesionPhotoApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.length()").value(4))
-                    .andExpect(jsonPath("$.data[0].photo_id").value(String.valueOf(early)))
-                    .andExpect(jsonPath("$.data[1].photo_id").value(String.valueOf(middle)))
-                    .andExpect(jsonPath("$.data[2].photo_id").value(String.valueOf(middleTie)))
-                    .andExpect(jsonPath("$.data[3].photo_id").value(String.valueOf(late)))
-                    .andExpect(jsonPath("$.data[0].attachment.duong_dan_url").value(URL));
+                    .andExpect(jsonPath("$.data[0].photo_id").value(early))
+                    .andExpect(jsonPath("$.data[1].photo_id").value(middle))
+                    .andExpect(jsonPath("$.data[2].photo_id").value(middleTie))
+                    .andExpect(jsonPath("$.data[3].photo_id").value(late))
+                    .andExpect(jsonPath("$.data[0].attachment.file_url").value(URL));
             call(get(BASE).param("location_id", String.valueOf(locationId)), owner)
                     .andExpect(jsonPath("$.data.length()").value(2))
-                    .andExpect(jsonPath("$.data[0].photo_id").value(String.valueOf(early)))
-                    .andExpect(jsonPath("$.data[1].photo_id").value(String.valueOf(middleTie)));
+                    .andExpect(jsonPath("$.data[0].photo_id").value(early))
+                    .andExpect(jsonPath("$.data[1].photo_id").value(middleTie));
             call(get(BASE).param("location_id", String.valueOf(locationId))
                     .param("episode_id", String.valueOf(episodeId)), owner)
                     .andExpect(jsonPath("$.data.length()").value(2));
@@ -420,7 +420,7 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-5
         @Test
-        @DisplayName("[Alternate Path] Đợt chưa có ảnh trả mảng rỗng")
+        @DisplayName("[Alternate Path] Returns an empty array when the episode has no photos")
         void listsEmpty() throws Exception {
             listByEpisode(owner)
                     .andExpect(status().isOk())
@@ -429,7 +429,7 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-5
         @Test
-        @DisplayName("[Exception Path] Thiếu bộ lọc, id sai, không tồn tại, người khác, điều dưỡng")
+        @DisplayName("[Exception Path] Validates filters and denies missing resources, foreign patients, and nurses")
         void enforcesRules() throws Exception {
             call(get(BASE), owner).andExpect(jsonPath("$.code").value("2001"));
             call(get(BASE).param("episode_id", "").param("location_id", " "), owner)
@@ -450,7 +450,7 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-8
         @Test
-        @DisplayName("[Exception Path] Không có token trả 401")
+        @DisplayName("[Exception Path] Returns 401 when no token is supplied")
         void requiresToken() throws Exception {
             mockMvc.perform(get(BASE).param("episode_id", String.valueOf(episodeId)))
                     .andExpect(status().isUnauthorized());
@@ -463,30 +463,30 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-6
         @Test
-        @DisplayName("[Happy Path] Đổi mốc, xóa url_anh bằng chuỗi rỗng, bỏ qua episode_id, giữ trường không gửi")
+        @DisplayName("[Happy Path] Đổi progression_stage, xóa photo_url bằng chuỗi rỗng, bỏ qua episode_id")
         void editsPhoto() throws Exception {
             long id = create(body(attachmentId, atLocation(),
-                    ",\"moc_tien_trien\":\"start\",\"url_anh\":\"http://a.test/1\",\"diem_ngua_nrs\":4"))
+                    ",\"progression_stage\":\"start\",\"photo_url\":\"http://a.test/1\",\"diem_ngua_nrs\":4"))
                     .path("photo_id").asLong();
 
             call(put(BASE + "/" + id), owner,
-                    "{\"moc_tien_trien\":\"peak\",\"url_anh\":\"\",\"episode_id\":\"999999999\"}")
+                    "{\"progression_stage\":\"peak\",\"photo_url\":\"\",\"episode_id\":\"999999999\"}")
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.moc_tien_trien").value("peak"))
-                    .andExpect(jsonPath("$.data.url_anh").doesNotExist())
+                    .andExpect(jsonPath("$.data.progression_stage").value("peak"))
+                    .andExpect(jsonPath("$.data.photo_url").doesNotExist())
                     .andExpect(jsonPath("$.data.diem_ngua_nrs").value(4))
-                    .andExpect(jsonPath("$.data.episode_id").value(String.valueOf(episodeId)))
-                    .andExpect(jsonPath("$.data.location_id").value(String.valueOf(locationId)))
-                    .andExpect(jsonPath("$.data.attachment.duong_dan_url").value(URL));
+                    .andExpect(jsonPath("$.data.episode_id").value(episodeId))
+                    .andExpect(jsonPath("$.data.location_id").value(locationId))
+                    .andExpect(jsonPath("$.data.attachment.file_url").value(URL));
             listByEpisode(owner)
-                    .andExpect(jsonPath("$.data[0].moc_tien_trien").value("peak"))
-                    .andExpect(jsonPath("$.data[0].url_anh").doesNotExist());
+                    .andExpect(jsonPath("$.data[0].progression_stage").value("peak"))
+                    .andExpect(jsonPath("$.data[0].photo_url").doesNotExist());
         }
 
         // covers: AC-6
         @Test
-        @DisplayName("[Alternate Path] Không gửi trường nào thì không ghi, có trường thì đổi thoi_diem_cap_nhat")
+        @DisplayName("[Alternate Path] Skips empty updates and changes updated_at when a field is supplied")
         void writesOnlyWhenSent() throws Exception {
             long id = createPhoto(inEpisode(), past(1));
             String query = "SELECT thoi_diem_cap_nhat FROM anhchuptonthuong WHERE ma_anh = ?";
@@ -495,18 +495,18 @@ class LesionPhotoApiIntegrationTest {
             call(put(BASE + "/" + id).contentType(MediaType.APPLICATION_JSON), owner).andExpect(status().isOk());
             call(put(BASE + "/" + id), owner, "{\"diem_ngua_nrs\":null}")
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.attachment.duong_dan_url").value(URL));
+                    .andExpect(jsonPath("$.data.attachment.file_url").value(URL));
             entityManager.flush();
             assertEquals(before, jdbcTemplate.queryForObject(query, OffsetDateTime.class, id));
 
-            call(put(BASE + "/" + id), owner, "{\"so_luong_not_san\":2}").andExpect(status().isOk());
+            call(put(BASE + "/" + id), owner, "{\"wheal_count\":2}").andExpect(status().isOk());
             entityManager.flush();
             assertTrue(jdbcTemplate.queryForObject(query, OffsetDateTime.class, id).isAfter(before));
         }
 
         // covers: AC-6
         @Test
-        @DisplayName("[Exception Path] id sai, không có, người khác, bác sĩ 403, quy tắc trường, ảnh không có đợt")
+        @DisplayName("[Exception Path] Validates ids and fields, denies foreign access, and rejects photos without episodes")
         void enforcesRules() throws Exception {
             long id = createPhoto(inEpisode(), past(1));
 
@@ -516,7 +516,7 @@ class LesionPhotoApiIntegrationTest {
             call(put(BASE + "/" + id), doctor, "{}").andExpect(status().isForbidden());
             call(put(BASE + "/" + id), admin, "{}").andExpect(status().isForbidden());
             call(put(BASE + "/" + id), nurse, "{}").andExpect(status().isForbidden());
-            call(put(BASE + "/" + id), owner, "{\"moc_tien_trien\":\"end\"}")
+            call(put(BASE + "/" + id), owner, "{\"progression_stage\":\"end\"}")
                     .andExpect(jsonPath("$.code").value("7006"));
             call(put(BASE + "/" + id), owner, "{\"diem_dau_nrs\":-1}")
                     .andExpect(jsonPath("$.code").value("7007"));
@@ -527,17 +527,17 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-6
         @Test
-        @DisplayName("[Happy Path] Mọi trường sửa được nằm đúng cột, tệp và vị trí không đổi")
+        @DisplayName("[Happy Path] Persists all editable fields without changing the attachment or location")
         void editsEveryColumn() throws Exception {
             long id = createPhoto(atLocation(), past(1));
 
             call(put(BASE + "/" + id), owner, """
-                    { "thoi_diem_chup": "2026-01-02T10:00:00+07:00", "moc_tien_trien": "normal",
-                      "diem_ngua_nrs": 6, "diem_dau_nrs": 7, "diem_bong_rat_nrs": 8, "so_luong_not_san": 9,
-                      "chi_so_auas_cuc_bo": 10, "url_anh": "https://a.test/2" }
+                    { "captured_at": "2026-01-02T10:00:00+07:00", "progression_stage": "normal",
+                      "diem_ngua_nrs": 6, "diem_dau_nrs": 7, "diem_bong_rat_nrs": 8, "wheal_count": 9,
+                      "local_auas_index": 10, "photo_url": "https://a.test/2" }
                     """)
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.thoi_diem_chup").value("2026-01-02T03:00:00Z"))
+                    .andExpect(jsonPath("$.data.captured_at").value("2026-01-02T03:00:00Z"))
                     .andExpect(jsonPath("$.data.diem_dau_nrs").value(7));
 
             Map<String, Object> edited = row(id);
@@ -550,7 +550,7 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-8
         @Test
-        @DisplayName("[Exception Path] Không có token trả 401")
+        @DisplayName("[Exception Path] Returns 401 when no token is supplied")
         void requiresToken() throws Exception {
             mockMvc.perform(put(BASE + "/1")).andExpect(status().isUnauthorized());
         }
@@ -562,7 +562,7 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-7
         @Test
-        @DisplayName("[Happy Path] Xóa ảnh, dòng tepdinhkem vẫn còn, xóa lần hai trả 7003")
+        @DisplayName("[Happy Path] Deletes the photo but retains its attachment")
         void deletesPhotoOnly() throws Exception {
             long id = createPhoto(atLocation(), past(1));
 
@@ -581,7 +581,7 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-7
         @Test
-        @DisplayName("[Exception Path] Người khác 3106, bác sĩ, admin, điều dưỡng 403, id sai 2003")
+        @DisplayName("[Exception Path] Denies foreign users and staff and rejects malformed photo ids")
         void enforcesRules() throws Exception {
             long id = createPhoto(inEpisode(), past(1));
 
@@ -595,7 +595,7 @@ class LesionPhotoApiIntegrationTest {
 
         // covers: AC-8
         @Test
-        @DisplayName("[Exception Path] Không có token trả 401")
+        @DisplayName("[Exception Path] Returns 401 when no token is supplied")
         void requiresToken() throws Exception {
             mockMvc.perform(delete(BASE + "/1")).andExpect(status().isUnauthorized());
         }

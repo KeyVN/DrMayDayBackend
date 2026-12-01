@@ -5,7 +5,6 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.entity.Attachment;
 import com.example.drmayday.entity.LesionLocation;
 import com.example.drmayday.entity.LesionPhoto;
-import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.SkinLesionEpisode;
 import com.example.drmayday.features.lesion.dto.CreateLesionPhotoRequest;
 import com.example.drmayday.features.lesion.dto.LesionPhotoResponse;
@@ -42,7 +41,7 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
     private static final BigDecimal MAX_WHEAL_COUNT = BigDecimal.valueOf(Integer.MAX_VALUE);
     private static final BigDecimal MAX_AUAS = new BigDecimal("999.99");
     private static final int AUAS_SCALE = 2;
-    private static final String LOCATION_NOT_IN_EPISODE = "location_id không thuộc episode_id";
+    private static final String LOCATION_NOT_IN_EPISODE = "location_id does not belong to episode_id";
 
     private final LesionPhotoRepository lesionPhotoRepository;
     private final AttachmentRepository attachmentRepository;
@@ -68,13 +67,14 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
         this.clock = clock;
     }
 
+    /** LESION_CREATE_LESION_PHOTO - Links an uploaded image to an accessible episode or location. */
     @Override
     @Transactional
     public LesionPhotoResponse createLesionPhoto(CreateLesionPhotoRequest request) {
         // Both required fields are checked before any id is parsed
         requirePresent(request.getAttachmentId(), "attachment_id");
         if (request.getPhotographedAt() == null) {
-            throw missing("thoi_diem_chup");
+            throw missing("captured_at");
         }
         Long attachmentId = parsePositiveId(request.getAttachmentId(), "attachment_id");
         Long episodeId = optionalId(request.getEpisodeId(), "episode_id");
@@ -111,11 +111,12 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
         return toResponse(save(photo), attachment);
     }
 
+    /** LESION_GET_LESION_PHOTOS - Lists photos filtered by an accessible episode and/or location. */
     @Override
     @Transactional(readOnly = true)
     public List<LesionPhotoResponse> getLesionPhotos(String rawLocationId, String rawEpisodeId) {
         if (isBlank(rawLocationId) && isBlank(rawEpisodeId)) {
-            throw missing("location_id hoặc episode_id");
+            throw missing("location_id or episode_id");
         }
         Long locationId = optionalId(rawLocationId, "location_id");
         Long requestedEpisodeId = optionalId(rawEpisodeId, "episode_id");
@@ -126,8 +127,12 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
             assertLocationInEpisode(location, requestedEpisodeId);
         }
         if (!lesionOwnerCheck.isDoctorOrAdmin()) {
-            lesionOwnerCheck.assertCurrentPatientOwns(
-                    episode != null ? episode : requireEpisode(location.getSkinLesionEpisodeId()));
+            if (episode != null) {
+                lesionOwnerCheck.assertCurrentPatientOwns(episode);
+            } else if (location != null) {
+                lesionOwnerCheck.assertCurrentPatientOwns(
+                        requireEpisode(location.getSkinLesionEpisodeId()));
+            }
         }
 
         List<LesionPhoto> photos = locationId != null
@@ -139,6 +144,7 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
                 .toList();
     }
 
+    /** LESION_EDIT_LESION_PHOTO - Updates clinical fields without changing the file or parent links. */
     @Override
     @Transactional
     public LesionPhotoResponse editLesionPhoto(String rawId, UpdateLesionPhotoRequest request) {
@@ -183,6 +189,7 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
         return toResponse(saved, saved.getAttachment());
     }
 
+    /** LESION_DELETE_LESION_PHOTO - Deletes clinical metadata without deleting the attachment file. */
     @Override
     @Transactional
     public void deleteLesionPhoto(String rawId) {
@@ -227,11 +234,11 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
         Attachment attachment = attachmentRepository.findById(attachmentId)
                 .orElseThrow(() -> new AppException(ErrorCode.ATTACHMENT_NOT_FOUND));
         Long ownerId = medicalRecordRepository.findById(attachment.getMedicalRecordId())
-                .map(MedicalRecord::getPatientId)
+            .map(record -> record.getPatientId())
                 .orElseThrow(() -> new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA));
         lesionOwnerCheck.assertCurrentPatientIs(ownerId);
         if (!IMAGE_MEDIA_TYPE.equals(attachment.getMediaType())) {
-            throw new AppException(ErrorCode.IMAGE_FILE_REQUIRED, "Tệp đính kèm phải là hình ảnh");
+            throw new AppException(ErrorCode.IMAGE_FILE_REQUIRED, "attachment must be an image");
         }
         return attachment;
     }
@@ -288,7 +295,7 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
     }
 
     private static AppException missing(String field) {
-        return new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: " + field);
+        return new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Missing required parameter: " + field);
     }
 
     private static AppException invalid(String message) {
@@ -307,10 +314,10 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
         try {
             id = Long.parseLong(raw.trim());
         } catch (NumberFormatException ex) {
-            throw invalid(field + " phải là số nguyên dương");
+            throw invalid(field + " must be a positive integer");
         }
         if (id <= 0) {
-            throw invalid(field + " phải là số nguyên dương");
+            throw invalid(field + " must be a positive integer");
         }
         return id;
     }
@@ -346,7 +353,7 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
             return null;
         }
         if (value.isAfter(now.plusMinutes(MAX_FUTURE_SKEW_MINUTES))) {
-            throw invalid("thoi_diem_chup không được ở tương lai");
+            throw invalid("captured_at must not be in the future");
         }
         return toStored(value);
     }
@@ -368,10 +375,10 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
             return null;
         }
         if (value.signum() < 0 || value.compareTo(MAX_NRS) > 0) {
-            throw new AppException(ErrorCode.SYMPTOM_SCORE_OUT_OF_RANGE, field + " phải nằm trong khoảng 0 đến 10");
+            throw new AppException(ErrorCode.SYMPTOM_SCORE_OUT_OF_RANGE, field + " must be between 0 and 10");
         }
         if (!isInteger(value)) {
-            throw invalid(field + " phải là số nguyên");
+            throw invalid(field + " must be an integer");
         }
         return value.shortValueExact();
     }
@@ -381,13 +388,13 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
             return null;
         }
         if (value.signum() < 0) {
-            throw new AppException(ErrorCode.SYMPTOM_SCORE_OUT_OF_RANGE, "so_luong_not_san không được âm");
+            throw new AppException(ErrorCode.SYMPTOM_SCORE_OUT_OF_RANGE, "wheal_count must not be negative");
         }
         if (value.compareTo(MAX_WHEAL_COUNT) > 0) {
-            throw invalid("so_luong_not_san không được vượt quá " + Integer.MAX_VALUE);
+            throw invalid("wheal_count must not exceed " + Integer.MAX_VALUE);
         }
         if (!isInteger(value)) {
-            throw invalid("so_luong_not_san phải là số nguyên");
+            throw invalid("wheal_count must be an integer");
         }
         return value.intValueExact();
     }
@@ -397,10 +404,10 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
             return null;
         }
         if (value.signum() < 0 || value.compareTo(MAX_AUAS) > 0) {
-            throw invalid("chi_so_auas_cuc_bo phải nằm trong khoảng 0 đến " + MAX_AUAS);
+            throw invalid("local_auas_index must be between 0 and " + MAX_AUAS);
         }
         if (value.stripTrailingZeros().scale() > AUAS_SCALE) {
-            throw invalid("chi_so_auas_cuc_bo chỉ được có tối đa 2 chữ số thập phân");
+            throw invalid("local_auas_index supports at most 2 decimal places");
         }
         return value.setScale(AUAS_SCALE);
     }
@@ -415,10 +422,10 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
         }
         String value = raw.trim();
         if (value.length() > MAX_IMAGE_URL) {
-            throw invalid("url_anh không được vượt quá " + MAX_IMAGE_URL + " ký tự");
+            throw invalid("photo_url must not exceed " + MAX_IMAGE_URL + " characters");
         }
         if (!isHttpUrl(value)) {
-            throw invalid("url_anh phải là đường dẫn http hoặc https đầy đủ");
+            throw invalid("photo_url must be a full HTTP or HTTPS URL");
         }
         return value;
     }
@@ -447,10 +454,10 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
 
     private static LesionPhotoResponse toResponse(LesionPhoto photo, Attachment attachment) {
         return LesionPhotoResponse.builder()
-                .photoId(String.valueOf(photo.getPhotoId()))
-                .attachmentId(String.valueOf(photo.getAttachmentId()))
-                .episodeId(asString(photo.getSkinLesionEpisodeId()))
-                .locationId(asString(photo.getLesionLocationId()))
+                .photoId(photo.getPhotoId())
+                .attachmentId(photo.getAttachmentId())
+                .episodeId(photo.getSkinLesionEpisodeId())
+                .locationId(photo.getLesionLocationId())
                 .photographedAt(photo.getPhotographedAt())
                 .progressionMilestone(photo.getProgressionMilestone())
                 .itchNrsScore(photo.getItchNrsScore())
@@ -461,12 +468,8 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
                 .imageUrl(photo.getImageUrl())
                 .createdAt(photo.getCreatedAt())
                 .attachment(new LesionPhotoResponse.AttachmentLink(
-                        String.valueOf(photo.getAttachmentId()), attachment.getUrl()))
+                        photo.getAttachmentId(), attachment.getUrl()))
                 .build();
-    }
-
-    private static String asString(Long id) {
-        return id == null ? null : String.valueOf(id);
     }
 
     private record RawFields(OffsetDateTime photographedAt, String progressionMilestone, BigDecimal itchNrsScore,

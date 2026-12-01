@@ -17,32 +17,32 @@ import java.time.OffsetDateTime;
 public class LesionLocationResponse {
 
     @JsonProperty("location_id")
-    private String locationId;
+    private Long locationId;
 
     @JsonProperty("episode_id")
-    private String episodeId;
+    private Long episodeId;
 
-    @JsonProperty("vi_tri_co_the")
+    @JsonProperty("body_location")
     private String bodyLocation;
 
-    @JsonProperty("thoi_diem_xuat_hien")
+    @JsonProperty("onset_at")
     private OffsetDateTime onsetAt;
 
-    @JsonProperty("ten_thuoc_lien_quan")
+    @JsonProperty("related_medicine_name")
     private String relatedMedicationName;
 
-    @JsonProperty("thoi_gian_dung_thuoc_truoc_khi_xuat_hien")
+    @JsonProperty("medication_duration_before_onset")
     private String medicationUseDurationBeforeOnset;
 
-    @JsonProperty("hoan_canh_xuat_hien")
+    @JsonProperty("occurrence_context")
     private String onsetContext;
 
-    @JsonProperty("hoan_canh_xuat_hien_khac")
+    @JsonProperty("other_occurrence_context")
     private String otherOnsetContext;
 
-    @JsonProperty("don_vi_thoi_gian")
+    @JsonProperty("time_unit")
     private String durationUnit;
 
-    @JsonProperty("thoi_diem_tao")
+    @JsonProperty("created_at")
     private OffsetDateTime createdAt;
 }

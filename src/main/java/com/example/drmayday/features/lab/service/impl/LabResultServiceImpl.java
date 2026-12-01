@@ -58,8 +58,7 @@ public class LabResultServiceImpl implements LabResultService {
         this.chronicRepository = chronicRepository;
     }
 
-    // ── LAB_UPSERT_LAB_RESULTS ──
-
+    /** LAB_UPSERT_LAB_RESULTS - Saves common and CAP/MAN-specific laboratory results in one transaction. */
     @Override
     @Transactional
     public LabResultResponse upsertLabResults(UpsertLabResultsRequest req) {
@@ -67,7 +66,7 @@ public class LabResultServiceImpl implements LabResultService {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: record_id");
         }
         if (req.getPhienKhamId() == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: phien_kham_id");
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: exam_id");
         }
 
         medicalRecordRepository.findById(req.getRecordId())
@@ -140,13 +139,12 @@ public class LabResultServiceImpl implements LabResultService {
         return response;
     }
 
-    // ── LAB_GET_LAB_RESULTS ──
-
+    /** LAB_GET_LAB_RESULTS - Loads the common result and its matching CAP/MAN subtype. */
     @Override
     @Transactional(readOnly = true)
     public LabResultResponse getLabResults(Long examId) {
         if (examId == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: phien_kham_id");
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: exam_id");
         }
 
         ClinicalTestResult parent = clinicalTestResultRepository

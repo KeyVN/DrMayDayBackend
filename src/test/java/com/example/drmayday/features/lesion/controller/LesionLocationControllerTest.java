@@ -50,7 +50,7 @@ class LesionLocationControllerTest {
     }
 
     private static LesionLocationResponse sample() {
-        return LesionLocationResponse.builder().locationId("31").episodeId("11").bodyLocation("Canh tay").build();
+        return LesionLocationResponse.builder().locationId(31L).episodeId(11L).bodyLocation("Arm").build();
     }
 
     @Nested
@@ -58,22 +58,22 @@ class LesionLocationControllerTest {
     class Create {
 
         @Test
-        @DisplayName("[Happy Path] Trả 201, mã 1001 và bỏ trường null")
-        void returnsCreated() throws Exception {
+        @DisplayName("[Happy Path] Creates a location and omits optional null fields")
+        void createLesionLocation_validRequest_returnsCreated() throws Exception {
             when(service.createLesionLocation(any())).thenReturn(sample());
 
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"episode_id\":\"11\",\"vi_tri_co_the\":\"Canh tay\"}"))
+                            .content("{\"episode_id\":\"11\",\"body_location\":\"Arm\"}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
-                    .andExpect(jsonPath("$.data.location_id").value("31"))
-                    .andExpect(jsonPath("$.data.episode_id").value("11"))
-                    .andExpect(jsonPath("$.data.ten_thuoc_lien_quan").doesNotExist());
+                    .andExpect(jsonPath("$.data.location_id").value(31))
+                    .andExpect(jsonPath("$.data.episode_id").value(11))
+                    .andExpect(jsonPath("$.data.related_medicine_name").doesNotExist());
         }
 
         @Test
-        @DisplayName("[Alternate Path] Không có body thì service nhận DTO rỗng")
-        void passesEmptyRequest() throws Exception {
+        @DisplayName("[Alternate Path] Delegates an empty body as an empty request DTO")
+        void createLesionLocation_emptyBody_delegatesEmptyRequest() throws Exception {
             when(service.createLesionLocation(any()))
                     .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu episode_id"));
 
@@ -85,22 +85,22 @@ class LesionLocationControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] JSON hỏng trả 2003")
-        void rejectsMalformedJson() throws Exception {
+        @DisplayName("[Unhappy Path] Rejects malformed JSON")
+        void createLesionLocation_malformedJson_returnsBadRequest() throws Exception {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("{bad"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2003"));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thời điểm sai định dạng trả 2002 và nêu tên trường")
-        void rejectsBadTimestamp() throws Exception {
+        @DisplayName("[Unhappy Path] Rejects a timestamp with an invalid format")
+        void createLesionLocation_invalidTimestamp_returnsInvalidType() throws Exception {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"episode_id\":\"11\",\"thoi_diem_xuat_hien\":\"hom qua\"}"))
+                            .content("{\"episode_id\":\"11\",\"onset_at\":\"yesterday\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2002"))
                     .andExpect(jsonPath("$.message")
-                            .value("Giá trị của trường thoi_diem_xuat_hien không đúng kiểu dữ liệu"));
+                            .value("Giá trị của trường onset_at không đúng kiểu dữ liệu"));
         }
     }
 
@@ -109,19 +109,19 @@ class LesionLocationControllerTest {
     class GetList {
 
         @Test
-        @DisplayName("[Happy Path] Trả 1000 và mảng vị trí")
-        void returnsList() throws Exception {
+        @DisplayName("[Happy Path] Returns locations for an accessible episode")
+        void getLesionLocations_accessibleEpisode_returnsList() throws Exception {
             when(service.getLesionLocations("11")).thenReturn(List.of(sample()));
 
             mockMvc.perform(get(BASE).param("episode_id", "11"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data[0].location_id").value("31"));
+                    .andExpect(jsonPath("$.data[0].location_id").value(31));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu episode_id vẫn vào service để trả 2001")
-        void delegatesMissingParameter() throws Exception {
+        @DisplayName("[Unhappy Path] Delegates a missing episode ID for required-parameter validation")
+        void getLesionLocations_missingEpisodeId_returnsBadRequest() throws Exception {
             when(service.getLesionLocations(isNull()))
                     .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu episode_id"));
 
@@ -136,21 +136,21 @@ class LesionLocationControllerTest {
     class Edit {
 
         @Test
-        @DisplayName("[Happy Path] Trả 1000 và vị trí sau khi sửa")
-        void returnsUpdated() throws Exception {
+        @DisplayName("[Happy Path] Returns the updated location")
+        void editLesionLocation_validRequest_returnsUpdated() throws Exception {
             when(service.editLesionLocation(eq("31"), any())).thenReturn(sample());
 
             mockMvc.perform(put(BASE + "/31").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"vi_tri_co_the\":\"Canh tay\"}"))
+                            .content("{\"body_location\":\"Arm\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.location_id").value("31"));
+                    .andExpect(jsonPath("$.data.location_id").value(31));
         }
 
         // covers: AC-5
         @Test
-        @DisplayName("[Alternate Path] Không có body thì service nhận DTO rỗng, không phải null")
-        void passesEmptyRequest() throws Exception {
+        @DisplayName("[Alternate Path] Delegates an empty body as an empty request DTO")
+        void editLesionLocation_emptyBody_delegatesEmptyRequest() throws Exception {
             when(service.editLesionLocation(eq("31"), any())).thenReturn(sample());
 
             mockMvc.perform(put(BASE + "/31").contentType(MediaType.APPLICATION_JSON))
@@ -161,16 +161,16 @@ class LesionLocationControllerTest {
 
         // covers: AC-2
         @Test
-        @DisplayName("[Unhappy Path] JSON hỏng trả 2003")
-        void rejectsMalformedJson() throws Exception {
+        @DisplayName("[Unhappy Path] Rejects malformed JSON")
+        void editLesionLocation_malformedJson_returnsBadRequest() throws Exception {
             mockMvc.perform(put(BASE + "/31").contentType(MediaType.APPLICATION_JSON).content("{bad"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2003"));
         }
 
         @Test
-        @DisplayName("[Exception Path] Vị trí không có trả 404 7002")
-        void returnsNotFound() throws Exception {
+        @DisplayName("[Exception Path] Returns not found when the location does not exist")
+        void editLesionLocation_missingLocation_returnsNotFound() throws Exception {
             when(service.editLesionLocation(eq("31"), any()))
                     .thenThrow(new AppException(ErrorCode.LESION_LOCATION_NOT_FOUND));
 
@@ -185,8 +185,8 @@ class LesionLocationControllerTest {
     class Delete {
 
         @Test
-        @DisplayName("[Happy Path] Trả 1000 với thông báo xóa thành công")
-        void returnsSuccess() throws Exception {
+        @DisplayName("[Happy Path] Deletes a location and returns success")
+        void deleteLesionLocation_existingLocation_returnsSuccess() throws Exception {
             mockMvc.perform(delete(BASE + "/31"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
@@ -196,8 +196,8 @@ class LesionLocationControllerTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Còn ảnh trả 409 7009")
-        void returnsConflict() throws Exception {
+        @DisplayName("[Exception Path] Returns conflict when photos still reference the location")
+        void deleteLesionLocation_locationHasPhotos_returnsConflict() throws Exception {
             doThrow(new AppException(ErrorCode.EPISODE_HAS_CHILD_DATA, "Vị trí tổn thương vẫn còn ảnh đính kèm"))
                     .when(service).deleteLesionLocation("31");
 

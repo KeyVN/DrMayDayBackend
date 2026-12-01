@@ -13,22 +13,22 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class PrescriptionItemResponse {
 
-    @JsonProperty("chi_tiet_id")
+    @JsonProperty("prescription_item_id")
     private String chiTietId;
 
-    @JsonProperty("ma_thuoc")
+    @JsonProperty("medicine_id")
     private String maThuoc;
 
-    @JsonProperty("ten_thuoc_bo_sung")
+    @JsonProperty("custom_medicine_name")
     private String tenThuocBoSung;
 
-    @JsonProperty("lieu_dung")
+    @JsonProperty("dosage")
     private String lieuDung;
 
-    @JsonProperty("thoi_gian_dung")
+    @JsonProperty("duration")
     private String thoiGianDung;
 
-    @JsonProperty("ma_ke_hoach_dieu_tri")
+    @JsonProperty("treatment_plan_id")
     private String maKeHoachDieuTri;
 
     public static PrescriptionItemResponse from(PrescriptionItem item) {

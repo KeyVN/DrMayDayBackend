@@ -21,6 +21,7 @@ public enum ErrorCode {
     INVALID_PHONE_NUMBER_FORMAT("2004", "Định dạng số điện thoại không hợp lệ", HttpStatus.BAD_REQUEST),
     BAD_REQUEST("2005", "Yêu cầu không hợp lệ", HttpStatus.BAD_REQUEST),
     RESOURCE_NOT_FOUND("2006", "Không tìm thấy tài nguyên", HttpStatus.NOT_FOUND),
+    RESOURCE_CONFLICT("409", "Resource conflict", HttpStatus.CONFLICT),
 
     // 21xx - Facility business errors (branches and clinics)
     BRANCH_HAS_DEPENDENCIES("2102", "Chi nhánh vẫn còn phòng khám hoặc nhân viên", HttpStatus.CONFLICT),

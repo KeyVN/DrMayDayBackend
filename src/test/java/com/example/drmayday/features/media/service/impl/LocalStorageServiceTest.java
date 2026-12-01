@@ -87,4 +87,14 @@ class LocalStorageServiceTest {
         assertDoesNotThrow(() -> service.delete("   "));
         assertDoesNotThrow(() -> service.delete("attachments/does-not-exist.png"));
     }
+
+    @Test
+    @DisplayName("[Unhappy Path] Rejects a storage path without a file name")
+    void delete_rootPath_throwsInvalidParameterError() {
+        LocalStorageService service = new LocalStorageService(tempDir.toString(), "http://localhost:9000/drmayday/attachments");
+
+        AppException error = assertThrows(AppException.class, () -> service.delete("/"));
+
+        assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, error.getErrorCode());
+    }
 }

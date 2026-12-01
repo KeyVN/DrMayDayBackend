@@ -55,12 +55,12 @@ class AttachmentControllerTest {
     class Api_MEDIA_CREATE_ATTACHMENT_Tests {
 
         @Test
-        @DisplayName("[Happy Path] Exercises the attachment operation for a valid file")
+        @DisplayName("[Happy Path] Uploads a file and returns attachment metadata")
         void createAttachment_validFile_returnsCreated() throws Exception {
             MockMultipartFile file = new MockMultipartFile("file", "lesion.jpg", "image/jpeg", new byte[]{1, 2, 3});
             AttachmentResponse response = AttachmentResponse.builder()
-                    .attachmentId("101")
-                    .recordId("10")
+                    .attachmentId(101L)
+                    .recordId(10L)
                     .originalFileName("lesion.jpg")
                     .url("http://localhost:9000/drmayday/attachments/lesion.jpg")
                     .fileFormat("jpg")
@@ -77,17 +77,23 @@ class AttachmentControllerTest {
             mockMvc.perform(multipart("/api/v1/attachments")
                             .file(file)
                             .param("record_id", "10")
-                            .param("phan_loai_muc_dich", "Tổn thương da")
-                            .param("mo_ta_tep", "Ảnh cận cảnh"))
+                            .param("purpose_category", "Tổn thương da")
+                            .param("file_description", "Ảnh cận cảnh"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
-                    .andExpect(jsonPath("$.data.attachment_id").value("101"))
-                    .andExpect(jsonPath("$.data.record_id").value("10"))
-                    .andExpect(jsonPath("$.data.ten_tep_goc").value("lesion.jpg"));
+                    .andExpect(jsonPath("$.data.attachment_id").value(101))
+                    .andExpect(jsonPath("$.data.record_id").value(10))
+                    .andExpect(jsonPath("$.data.original_file_name").value("lesion.jpg"))
+                    .andExpect(jsonPath("$.data.file_url").value("http://localhost:9000/drmayday/attachments/lesion.jpg"))
+                    .andExpect(jsonPath("$.data.file_format").value("jpg"))
+                    .andExpect(jsonPath("$.data.media_type").value("IMAGE"))
+                    .andExpect(jsonPath("$.data.file_size_bytes").value(3))
+                    .andExpect(jsonPath("$.data.purpose_category").value("Tổn thương da"))
+                    .andExpect(jsonPath("$.data.file_description").value("Ảnh cận cảnh"));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for a missing file")
+        @DisplayName("[Unhappy Path] Returns the required-file error when file is missing")
         void createAttachment_missingFile_returnsBadRequest() throws Exception {
             when(attachmentService.createAttachment(eq(null), eq("10"), any(), any()))
                     .thenThrow(new AppException(ErrorCode.IMAGE_FILE_REQUIRED, "Tệp hình ảnh là bắt buộc"));
@@ -98,7 +104,7 @@ class AttachmentControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for a missing record ID")
+        @DisplayName("[Unhappy Path] Returns the required-parameter error when record ID is missing")
         void createAttachment_missingRecordId_returnsBadRequest() throws Exception {
             MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", new byte[]{1});
             when(attachmentService.createAttachment(any(), eq(null), any(), any()))
@@ -110,7 +116,7 @@ class AttachmentControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for a foreign record")
+        @DisplayName("[Unhappy Path] Forbids a patient from uploading to another record")
         void createAttachment_foreignRecord_returnsForbidden() throws Exception {
             MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", new byte[]{1});
             when(attachmentService.createAttachment(any(), eq("99"), any(), any()))
@@ -122,7 +128,7 @@ class AttachmentControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for a missing record")
+        @DisplayName("[Exception Path] Returns not found when the record does not exist")
         void createAttachment_missingRecord_returnsNotFound() throws Exception {
             MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", new byte[]{1});
             when(attachmentService.createAttachment(any(), eq("999"), any(), any()))
@@ -134,7 +140,7 @@ class AttachmentControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachment operation for an oversized file")
+        @DisplayName("[Unhappy Path] Returns payload too large when upload exceeds the limit")
         void createAttachment_oversizedFile_returnsPayloadTooLarge() throws Exception {
             MockMultipartFile file = new MockMultipartFile("file", "large.jpg", "image/jpeg", new byte[]{1});
             when(attachmentService.createAttachment(any(), eq("10"), any(), any()))
@@ -151,21 +157,21 @@ class AttachmentControllerTest {
     class Api_MEDIA_GET_ATTACHMENTS_Tests {
 
         @Test
-        @DisplayName("[Happy Path] Exercises the attachments operation for a valid record")
+        @DisplayName("[Happy Path] Returns attachment metadata for an accessible record")
         void getAttachments_validRecord_returnsList() throws Exception {
             AttachmentResponse a = AttachmentResponse.builder()
-                    .attachmentId("1").recordId("10").originalFileName("img1.jpg").build();
+                    .attachmentId(1L).recordId(10L).originalFileName("img1.jpg").build();
             when(attachmentService.getAttachments("10")).thenReturn(List.of(a));
 
             mockMvc.perform(get("/api/v1/attachments").param("record_id", "10"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data[0].attachment_id").value("1"))
-                    .andExpect(jsonPath("$.data[0].ten_tep_goc").value("img1.jpg"));
+                    .andExpect(jsonPath("$.data[0].attachment_id").value(1))
+                    .andExpect(jsonPath("$.data[0].original_file_name").value("img1.jpg"));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Exercises the attachments operation for an invalid record")
+        @DisplayName("[Unhappy Path] Rejects missing, inaccessible, or unknown records")
         void getAttachments_invalidRecord_returnsExpectedErrors() throws Exception {
             when(attachmentService.getAttachments(null))
                     .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER));
@@ -192,7 +198,7 @@ class AttachmentControllerTest {
     class Api_MEDIA_DELETE_ATTACHMENT_Tests {
 
         @Test
-        @DisplayName("[Alternate Path] Exercises the attachment operation for valid and invalid IDs")
+        @DisplayName("[Alternate Path] Deletes an attachment or returns its corresponding error")
         void deleteAttachment_validAndInvalidIds_returnsExpectedStatuses() throws Exception {
             mockMvc.perform(delete("/api/v1/attachments/101"))
                     .andExpect(status().isOk())

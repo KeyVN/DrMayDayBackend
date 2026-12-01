@@ -1,6 +1,5 @@
 package com.example.drmayday.features.stimulation.dto;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -13,23 +12,15 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class UpsertStimulationTestSessionRequest {
 
-    @JsonProperty("phien_kham_id")
-    @JsonAlias({"ma_phien_kham", "exam_id", "phienKhamId", "maPhienKham", "examId"})
-    private Long phienKhamId;
+    @JsonProperty("antihistamine_discontinued")
+    private Boolean antihistamineDiscontinued;
 
-    @JsonProperty("ngung_khang_histamine")
-    @JsonAlias({"ngungKhangHistamine", "stoppedAntihistamines"})
-    private Boolean ngungKhangHistamine;
+    @JsonProperty("antihistamine_discontinuation_days")
+    private Integer antihistamineDiscontinuationDays;
 
-    @JsonProperty("thoi_gian_ngung_histamine")
-    @JsonAlias({"thoiGianNgungHistamine", "histamineDiscontinuationDays"})
-    private Integer thoiGianNgungHistamine;
+    @JsonProperty("corticosteroid_discontinued")
+    private Boolean corticosteroidDiscontinued;
 
-    @JsonProperty("ngung_corticoid")
-    @JsonAlias({"ngungCorticoid", "stoppedCorticosteroids"})
-    private Boolean ngungCorticoid;
-
-    @JsonProperty("thoi_gian_ngung_corticoid")
-    @JsonAlias({"thoiGianNgungCorticoid", "corticosteroidDiscontinuationDays"})
-    private Integer thoiGianNgungCorticoid;
+    @JsonProperty("corticosteroid_discontinuation_days")
+    private Integer corticosteroidDiscontinuationDays;
 }

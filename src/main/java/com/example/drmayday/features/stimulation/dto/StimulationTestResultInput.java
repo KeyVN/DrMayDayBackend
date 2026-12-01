@@ -1,6 +1,5 @@
 package com.example.drmayday.features.stimulation.dto;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -15,43 +14,30 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 public class StimulationTestResultInput {
 
-    @JsonProperty("ma_nghiem_phap")
-    @JsonAlias({"maNghiemPhap", "provocationTestTypeId"})
-    private Long maNghiemPhap;
+    @JsonProperty("test_type_id")
+    private Long testTypeId;
 
-    @JsonProperty("la_can_nguyen_khac")
-    @JsonAlias({"laCanNguyenKhac", "otherCause"})
-    private Boolean laCanNguyenKhac;
+    @JsonProperty("result")
+    private String result;
 
-    @JsonProperty("can_nguyen_khac_ten")
-    @JsonAlias({"canNguyenKhacTen", "otherCauseName"})
-    private String canNguyenKhacTen;
+    @JsonProperty("other_trigger_name")
+    private String otherTriggerName;
 
-    @JsonProperty("ket_qua")
-    @JsonAlias({"ketQua", "testResult"})
-    private String ketQua;
+    @JsonProperty("numeric_threshold")
+    private BigDecimal numericThreshold;
 
-    @JsonProperty("nguong_gia_tri_so")
-    @JsonAlias({"nguongGiaTriSo", "numericThreshold"})
-    private BigDecimal nguongGiaTriSo;
+    @JsonProperty("text_threshold")
+    private String textThreshold;
 
-    @JsonProperty("nguong_gia_tri_chu")
-    @JsonAlias({"nguongGiaTriChu", "textThreshold"})
-    private String nguongGiaTriChu;
+    @JsonProperty("unit")
+    private String unit;
 
-    @JsonProperty("don_vi_do")
-    @JsonAlias({"donViDo", "measurementUnit"})
-    private String donViDo;
+    @JsonProperty("itch_nrs_score")
+    private Integer itchNrsScore;
 
-    @JsonProperty("diem_ngua_nrs")
-    @JsonAlias({"diemNguaNrs", "itchNrsScore"})
-    private Integer diemNguaNrs;
+    @JsonProperty("pain_nrs_score")
+    private Integer painNrsScore;
 
-    @JsonProperty("diem_dau_nrs")
-    @JsonAlias({"diemDauNrs", "painNrsScore"})
-    private Integer diemDauNrs;
-
-    @JsonProperty("diem_bong_rat_nrs")
-    @JsonAlias({"diemBongRatNrs", "burningNrsScore"})
-    private Integer diemBongRatNrs;
+    @JsonProperty("burning_nrs_score")
+    private Integer burningNrsScore;
 }

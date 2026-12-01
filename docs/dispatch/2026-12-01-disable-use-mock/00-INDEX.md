@@ -11,7 +11,7 @@ total_briefs: 11
 exported_briefs: 11
 planned_briefs: 0
 waves: 5
-status: in-progress
+status: completed
 ---
 
 # Dispatch Index: Lộ trình hoàn thiện DrMayDayBackend để tắt dần 11 cờ USE_MOCK trên DrMayDayMobile
@@ -43,7 +43,7 @@ status: in-progress
 | [x] | [08-lesion-three-tier-tracking.md](./08-lesion-three-tier-tracking.md) | Điều chỉnh Tầng 1 `/api/v1/lesions` (`mr-active-001`) và xây mới Tầng 2–3 `/api/v1/lesion-locations*`, `/api/v1/lesion-photos*` (`USE_MOCK.lesion`) | P1 | `combo-feature` | M | [02](./02-media-image-attachments-compat.md), [04](./04-template-dynamic-form-and-ddl.md), [06](./06-medical-record-and-doctor-case-bridge.md) | 4 | `feat/lesion-three-tier-api` |
 | [x] | [09-prescription-slide-adapter.md](./09-prescription-slide-adapter.md) | Điều chỉnh `PrescriptionController` (`GET .../medical-record/:id`, DTO `frequency`/`instruction`, tự gắn `phienkham`) (`USE_MOCK.clinical` phần 1) | P1 | `combo-adjust` | M | [04](./04-template-dynamic-form-and-ddl.md), [06](./06-medical-record-and-doctor-case-bridge.md) | 4 | `feat/prescription-slide-compat` |
 | [x] | [10-lab-request-module.md](./10-lab-request-module.md) | Xây mới `LabRequestController` (`/api/v1/lab-requests*`, `PUT .../items/:id/result` + `LabResultRecordedEvent`) tách biệt `LabResultController` (`USE_MOCK.clinical` phần 2) | P1 | `combo-feature` | M | [04](./04-template-dynamic-form-and-ddl.md), [06](./06-medical-record-and-doctor-case-bridge.md) | 4 | `feat/lab-request-module` |
-| [ ] | [11-notifications-and-device-tokens.md](./11-notifications-and-device-tokens.md) | Xây mới module Thông báo & FCM Token (`/api/v1/device-tokens`, `/api/v1/notifications*` + listener `patient_lab:`) (`USE_MOCK.notifications`) | P2 | `combo-feature` | M | [10](./10-lab-request-module.md) | 5 | `feat/notifications-fcm-inbox` |
+| [x] | [11-notifications-and-device-tokens.md](./11-notifications-and-device-tokens.md) | Xây mới module Thông báo & FCM Token (`/api/v1/device-tokens`, `/api/v1/notifications*` + listener `patient_lab:`) (`USE_MOCK.notifications`) | P2 | `combo-feature` | M | [10](./10-lab-request-module.md) | 5 | `feat/notifications-fcm-inbox` |
 
 ### Các mục đã loại trừ / gộp / thủ công (Không xuất file)
 

@@ -532,51 +532,98 @@ Authorization: Bearer {{adminToken}}
 
 
 ### =====================================================================
-### PHẦN 7: ĐÁNH GIÁ THANG ĐIỂM MỀ ĐAY UAS7 (APIs 58 - 64)
+### PHẦN 13: DANH MỤC LOẠI NGHIỆM PHÁP (APIs 104 - 108)
 ### =====================================================================
 
-### API 58: USA7_SCORE_GET_USA7SCORES_ELIGIBILITY - Kiểm tra điều kiện chấm UAS7 (200 OK - Mã 1000)
-GET {{baseUrl}}/api/v1/uas7-scores/eligibility
-Authorization: Bearer {{patientToken}}
-
-### API 59: USA7_SCORE_CREATE_USA7SCORES - Chấm điểm UAS7 trong ngày (201 Created - Mã 1001)
-POST {{baseUrl}}/api/v1/uas7-scores
-Authorization: Bearer {{patientToken}}
+### API 104: TEST_TYPE_CREATE - Tạo loại nghiệm pháp kích thích mới (201 Created - Mã 1001)
+POST {{baseUrl}}/api/v1/test-types
+Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
-  "record_id": 2,
-  "hss_score": 2,
-  "iss_score": 3,
-  "trang_thai_dung_thuoc": "DUNG_DEU"
+  "ten_nghiem_phap": "Test áp lực chậm tùy chỉnh",
+  "phuong_phap_thuc_hien": "Treo tạ 7kg trong 15 phút",
+  "thoi_gian_chuan": 15,
+  "la_can_nguyen_khac": false
 }
 
-### API 60: USA7_SCORE_GET_USA7SCORES_PATIENT - Lịch sử điểm UAS7 của bệnh nhân (200 OK - Mã 1000)
-GET {{baseUrl}}/api/v1/uas7-scores/patient/2
-Authorization: Bearer {{patientToken}}
+### API 105: TEST_TYPE_LIST - Lấy danh sách loại nghiệm pháp (200 OK - Mã 1000)
+GET {{baseUrl}}/api/v1/test-types
+Authorization: Bearer {{adminToken}}
 
-### API 61: USA7_SCORE_CREATE_USA7_CYCLE - Tạo chu kỳ theo dõi UAS7 mới (201 Created - Mã 1001)
-POST {{baseUrl}}/api/v1/patients/2/uas7-cycles
-Authorization: Bearer {{patientToken}}
+### API 106: TEST_TYPE_GET - Xem chi tiết loại nghiệm pháp (200 OK - Mã 1000)
+GET {{baseUrl}}/api/v1/test-types/1
+Authorization: Bearer {{adminToken}}
+
+### API 107: TEST_TYPE_UPDATE - Cập nhật loại nghiệm pháp (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/test-types/10
+Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
-  "ngay_bat_dau": "2026-11-26"
+  "ten_nghiem_phap": "Test áp lực chậm (cập nhật)",
+  "phuong_phap_thuc_hien": "Treo tạ 7kg",
+  "thoi_gian_chuan": 20
 }
 
-### API 62: USA7_SCORE_GET_LIST_USA7_CYCLES - Danh sách chu kỳ theo dõi UAS7 của bệnh nhân (200 OK - Mã 1000)
-GET {{baseUrl}}/api/v1/patients/2/uas7-cycles
-Authorization: Bearer {{patientToken}}
+### API 108: TEST_TYPE_DELETE - Xóa loại nghiệm pháp (200 OK - Mã 1000)
+DELETE {{baseUrl}}/api/v1/test-types/10
+Authorization: Bearer {{adminToken}}
 
-### API 63: USA7_SCORE_GET_USA7_CYCLE_DETAIL - Chi tiết chu kỳ theo dõi UAS7 (200 OK - Mã 1000)
-GET {{baseUrl}}/api/v1/uas7-cycles/1
-Authorization: Bearer {{patientToken}}
 
-### API 64: USA7_SCORE_UPDATE_USA7_CYCLE_STATUS - Cập nhật trạng thái chu kỳ UAS7 (200 OK - Mã 1000)
-PUT {{baseUrl}}/api/v1/uas7-cycles/1
-Authorization: Bearer {{patientToken}}
+### =====================================================================
+### PHẦN 14: TEST KÍCH THÍCH ĐẶC HIỆU CIndU (APIs 109 - 113)
+### =====================================================================
+
+### API 109: STIM_TEST_SESSION_UPSERT - Tạo/cập nhật ngừng thuốc trước test CIndU (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/stimulation-test-session
+Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
-  "trang_thai_chu_ky": "HOAN_THANH"
+  "phien_kham_id": 1,
+  "ngung_khang_histamine": true,
+  "thoi_gian_ngung_histamine": 7,
+  "ngung_corticoid": false,
+  "thoi_gian_ngung_corticoid": null
 }
+
+### API 110: STIM_TEST_SESSION_GET - Lấy phiên test CIndU kèm danh sách kết quả (200 OK - Mã 1000)
+GET {{baseUrl}}/api/v1/stimulation-test-session?phien_kham_id=1
+Authorization: Bearer {{adminToken}}
+
+### API 111: STIM_TEST_RESULTS_BULK_CREATE - Nhập hàng loạt kết quả test CIndU (201 Created - Mã 1001)
+POST {{baseUrl}}/api/v1/stimulation-test-session/1/results
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+[
+  {
+    "ma_nghiem_phap": 1,
+    "la_can_nguyen_khac": false,
+    "ket_qua": "Duong tinh",
+    "nguong_gia_tri_so": 2,
+    "don_vi_do": "diem",
+    "diem_ngua_nrs": 6,
+    "diem_dau_nrs": 1,
+    "diem_bong_rat_nrs": 2
+  }
+]
+
+### API 112: STIM_TEST_RESULT_UPDATE - Sửa 1 dòng kết quả test CIndU (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/stimulation-test-results/1
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "ma_nghiem_phap": 1,
+  "la_can_nguyen_khac": false,
+  "ket_qua": "Am tinh",
+  "diem_ngua_nrs": 0,
+  "diem_dau_nrs": 0,
+  "diem_bong_rat_nrs": 0
+}
+
+### API 113: STIM_TEST_RESULT_DELETE - Xóa 1 dòng kết quả test CIndU (200 OK - Mã 1000)
+DELETE {{baseUrl}}/api/v1/stimulation-test-results/1
+Authorization: Bearer {{adminToken}}

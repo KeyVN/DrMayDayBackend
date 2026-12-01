@@ -22,18 +22,18 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
             SELECT pt FROM Patient pt
             JOIN FETCH pt.person p
             WHERE (:keyword IS NULL
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%')
-                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', CAST(:keyword AS string), '%')
+                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
               AND (:occupation IS NULL OR pt.occupation = :occupation)
             """,
             countQuery = """
             SELECT COUNT(pt) FROM Patient pt
             JOIN pt.person p
             WHERE (:keyword IS NULL
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%')
-                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', CAST(:keyword AS string), '%')
+                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
               AND (:occupation IS NULL OR pt.occupation = :occupation)
             """)
     Page<Patient> searchAdminPatients(
@@ -45,10 +45,10 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
             SELECT pt FROM Patient pt
             JOIN FETCH pt.person p
             WHERE (:keyword IS NULL
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%')
-                OR LOWER(pt.healthInsuranceNumber) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', CAST(:keyword AS string), '%')
+                OR LOWER(pt.healthInsuranceNumber) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
               AND (:gender IS NULL
                 OR (:gender = 'OTHER' AND p.gender IS NULL)
                 OR (:gender <> 'OTHER' AND p.gender = :gender))
@@ -59,10 +59,10 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
             SELECT COUNT(pt) FROM Patient pt
             JOIN pt.person p
             WHERE (:keyword IS NULL
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%')
-                OR LOWER(pt.healthInsuranceNumber) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', CAST(:keyword AS string), '%')
+                OR LOWER(pt.healthInsuranceNumber) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
               AND (:gender IS NULL
                 OR (:gender = 'OTHER' AND p.gender IS NULL)
                 OR (:gender <> 'OTHER' AND p.gender = :gender))

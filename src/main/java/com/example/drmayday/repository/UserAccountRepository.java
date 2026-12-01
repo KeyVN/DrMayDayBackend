@@ -48,9 +48,9 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
             JOIN FETCH u.person p
             JOIN FETCH u.role r
             WHERE (:keyword IS NULL
-                OR LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
+                OR LOWER(u.username) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', CAST(:keyword AS string), '%'))
               AND (:roleId IS NULL OR r.roleId = :roleId)
               AND (:active IS NULL OR u.active = :active)
             """,
@@ -59,9 +59,9 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
             JOIN u.person p
             JOIN u.role r
             WHERE (:keyword IS NULL
-                OR LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
+                OR LOWER(u.username) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', CAST(:keyword AS string), '%'))
               AND (:roleId IS NULL OR r.roleId = :roleId)
               AND (:active IS NULL OR u.active = :active)
             """)

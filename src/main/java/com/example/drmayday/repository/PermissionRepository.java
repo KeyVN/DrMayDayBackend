@@ -16,10 +16,10 @@ public interface PermissionRepository extends JpaRepository<Permission, Long> {
 
     @Query("""
             SELECT permission FROM Permission permission
-            WHERE (:permissionGroup IS NULL OR LOWER(permission.permissionGroup) = LOWER(:permissionGroup))
+            WHERE (:permissionGroup IS NULL OR LOWER(permission.permissionGroup) = LOWER(CAST(:permissionGroup AS string)))
               AND (:keyword IS NULL
-                   OR LOWER(permission.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(COALESCE(permission.description, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                   OR LOWER(permission.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                   OR LOWER(COALESCE(permission.description, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
             """)
     Page<Permission> searchPermissions(
             @Param("permissionGroup") String permissionGroup,

@@ -16,8 +16,8 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
             JOIN FETCH e.branch b
             WHERE (:branchId IS NULL OR e.branchId = :branchId)
               AND (:keyword IS NULL
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', CAST(:keyword AS string), '%'))
             """,
             countQuery = """
             SELECT COUNT(e) FROM Employee e
@@ -25,8 +25,8 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
             JOIN e.branch b
             WHERE (:branchId IS NULL OR e.branchId = :branchId)
               AND (:keyword IS NULL
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', CAST(:keyword AS string), '%'))
             """)
     Page<Employee> searchAdminEmployees(
             @Param("branchId") Long branchId,

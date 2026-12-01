@@ -66,7 +66,7 @@ public interface MedicalRecordRepository extends JpaRepository<MedicalRecord, Lo
             WHERE (:status IS NULL OR m.status = :status)
               AND (:assignedDoctorId IS NULL OR m.assignedDoctorId = :assignedDoctorId)
               AND (:patientKeyword IS NULL
-                   OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :patientKeyword, '%'))
+                   OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', CAST(:patientKeyword AS string), '%'))
                    OR (:resolvedPatientId IS NOT NULL AND m.patientId = :resolvedPatientId))
             ORDER BY m.createdAt DESC, m.medicalRecordId DESC
             """,
@@ -77,7 +77,7 @@ public interface MedicalRecordRepository extends JpaRepository<MedicalRecord, Lo
             WHERE (:status IS NULL OR m.status = :status)
               AND (:assignedDoctorId IS NULL OR m.assignedDoctorId = :assignedDoctorId)
               AND (:patientKeyword IS NULL
-                   OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :patientKeyword, '%'))
+                   OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', CAST(:patientKeyword AS string), '%'))
                    OR (:resolvedPatientId IS NOT NULL AND m.patientId = :resolvedPatientId))
             """)
     Page<MedicalRecord> findQueueForSlide(@Param("status") String status,

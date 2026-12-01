@@ -179,6 +179,25 @@ class ProfileControllerTest {
         }
 
         @Test
+        @DisplayName("[Alternate Path] Address alias — accepts address_line for street_address")
+        void updatePersonProfile_addressLineAlias_mapsToStreetAddress() throws Exception {
+            when(profileService.updatePersonProfile(eq(ACCOUNT_ID), any(UpdatePersonProfileRequest.class)))
+                    .thenReturn(personResponse());
+
+            mockMvc.perform(put(BASE_URL + "/person")
+                            .with(user(testUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"address_line\":\"Số 99 Đường Láng\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+
+            ArgumentCaptor<UpdatePersonProfileRequest> requestCaptor =
+                    ArgumentCaptor.forClass(UpdatePersonProfileRequest.class);
+            verify(profileService).updatePersonProfile(eq(ACCOUNT_ID), requestCaptor.capture());
+            assertThat(requestCaptor.getValue().getStreetAddress()).isEqualTo("Số 99 Đường Láng");
+        }
+
+        @Test
         @DisplayName("[Unhappy Path] Invalid phone format — returns validation error without service call")
         void updatePersonProfile_invalidPhone_returnsBadRequest() throws Exception {
             mockMvc.perform(put(BASE_URL + "/person")
@@ -254,7 +273,8 @@ class ProfileControllerTest {
                     .andExpect(jsonPath("$.data.health_insurance_number").value("BHYT-1"))
                     .andExpect(jsonPath("$.data.health_insurance_valid_until").value("2030-01-01"))
                     .andExpect(jsonPath("$.data.emergency_contact_name_and_address").value("Contact, Address"))
-                    .andExpect(jsonPath("$.data.emergency_contact_phone_number").value("0987654321"));
+                    .andExpect(jsonPath("$.data.emergency_contact_phone_number").value("0987654321"))
+                    .andExpect(jsonPath("$.data.work_place").value("Công ty Xây dựng Sông Đà"));
 
             verify(profileService).getPatientProfile(ACCOUNT_ID);
         }
@@ -303,7 +323,8 @@ class ProfileControllerTest {
                                       "health_insurance_number":"BHYT-NEW",
                                       "health_insurance_valid_until":"2032-05-06",
                                       "emergency_contact_name_and_address":"New Contact, Address",
-                                      "emergency_contact_phone_number":"0900000000"
+                                      "emergency_contact_phone_number":"0900000000",
+                                      "work_place":"Bệnh viện Bạch Mai"
                                     }
                                     """))
                     .andExpect(status().isOk())
@@ -316,6 +337,52 @@ class ProfileControllerTest {
             assertThat(requestCaptor.getValue().getPersonId()).isEqualTo(PERSON_ID);
             assertThat(requestCaptor.getValue().getOccupation()).isEqualTo("Khac");
             assertThat(requestCaptor.getValue().getEmergencyContactPhoneNumber()).isEqualTo("0900000000");
+            assertThat(requestCaptor.getValue().getWorkPlace()).isEqualTo("Bệnh viện Bạch Mai");
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Emergency contact aliases and work_place — maps aliases cleanly")
+        void updatePatientProfile_emergencyContactAliases_mapsFields() throws Exception {
+            when(profileService.updatePatientProfile(eq(ACCOUNT_ID), any(UpdatePatientProfileRequest.class)))
+                    .thenReturn(patientResponse());
+
+            mockMvc.perform(put(BASE_URL + "/patient")
+                            .with(user(testUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "person_id":9,
+                                      "emergency_contact_name_address":"Alias Contact, HN",
+                                      "emergency_contact_phone":"0911223344",
+                                      "work_place":"Công ty ABC"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+
+            ArgumentCaptor<UpdatePatientProfileRequest> requestCaptor =
+                    ArgumentCaptor.forClass(UpdatePatientProfileRequest.class);
+            verify(profileService).updatePatientProfile(eq(ACCOUNT_ID), requestCaptor.capture());
+            assertThat(requestCaptor.getValue().getEmergencyContactNameAndAddress()).isEqualTo("Alias Contact, HN");
+            assertThat(requestCaptor.getValue().getEmergencyContactPhoneNumber()).isEqualTo("0911223344");
+            assertThat(requestCaptor.getValue().getWorkPlace()).isEqualTo("Công ty ABC");
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] work_place over 255 chars — returns validation error 2003 without service call")
+        void updatePatientProfile_workPlaceTooLong_returnsBadRequest() throws Exception {
+            String tooLong = "A".repeat(256);
+            mockMvc.perform(put(BASE_URL + "/patient")
+                            .with(user(testUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"person_id":9,"work_place":"%s"}
+                                    """.formatted(tooLong)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"));
+
+            verify(profileService, never()).updatePatientProfile(
+                    any(), any(UpdatePatientProfileRequest.class));
         }
 
         @Test
@@ -515,7 +582,8 @@ class ProfileControllerTest {
                 "BHYT-1",
                 LocalDate.of(2030, 1, 1),
                 "Contact, Address",
-                "0987654321");
+                "0987654321",
+                "Công ty Xây dựng Sông Đà");
     }
 
     private static EmployeeProfileResponse employeeResponse() {

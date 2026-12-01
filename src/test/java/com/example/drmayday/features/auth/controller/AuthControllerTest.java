@@ -366,6 +366,24 @@ class AuthControllerTest {
         }
 
         @Test
+        @DisplayName("[Alternate Path] Phone alias — accepts {\"phone\":...} for login")
+        void login_phoneAlias_acceptsRequest() throws Exception {
+            when(authService.login(new LoginRequest(PHONE, "Password123!")))
+                    .thenReturn(new LoginResponse("signed-token", "Bearer", 3600, null));
+
+            mockMvc.perform(post(BASE_URL + "/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"phone":"0912345678","password":"Password123!"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.access_token").value("signed-token"));
+
+            verify(authService).login(new LoginRequest(PHONE, "Password123!"));
+        }
+
+        @Test
         @DisplayName("[Unhappy Path] Missing login identifier — returns required parameter error")
         void login_missingIdentifier_returnsRequiredParameterError() throws Exception {
             mockMvc.perform(post(BASE_URL + "/login")
@@ -495,6 +513,22 @@ class AuthControllerTest {
         }
 
         @Test
+        @DisplayName("[Alternate Path] Phone alias — accepts {\"phone\":...} for forgot-password")
+        void forgotPassword_phoneAlias_returnsRecoveryConfirmation() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"phone":"0912345678"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.message").value("Đã gửi hướng dẫn khôi phục mật khẩu"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+
+            verify(authService).forgotPassword(new ForgotPasswordRequest(PHONE));
+        }
+
+        @Test
         @DisplayName("[Unhappy Path] Invalid phone — returns validation error without service call")
         void forgotPassword_invalidPhone_returnsValidationErrorWithoutServiceCall() throws Exception {
             mockMvc.perform(post(BASE_URL + "/forgot-password")
@@ -552,6 +586,29 @@ class AuthControllerTest {
                             .content("""
                                     {
                                       "phone_number":"0912345678",
+                                      "reset_token":"123456",
+                                      "new_password":"NewPassword123!",
+                                      "confirm_password":"NewPassword123!"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.message").value("Đặt lại mật khẩu thành công"))
+                    .andExpect(jsonPath("$.data").isMap())
+                    .andExpect(jsonPath("$.data").isEmpty());
+
+            verify(authService).resetPassword(new ResetPasswordRequest(
+                    PHONE, "123456", "NewPassword123!", "NewPassword123!"));
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Phone alias — accepts {\"phone\":...} for reset-password")
+        void resetPassword_phoneAlias_returnsResetConfirmation() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "phone":"0912345678",
                                       "reset_token":"123456",
                                       "new_password":"NewPassword123!",
                                       "confirm_password":"NewPassword123!"

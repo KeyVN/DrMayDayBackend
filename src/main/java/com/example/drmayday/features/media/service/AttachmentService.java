@@ -30,6 +30,8 @@ public interface AttachmentService {
 
     ImageContentResource loadImageAttachmentContent(String attachmentId);
 
+    ImageContentResource loadSignedImageAttachmentContent(String attachmentId, Long exp, String sig);
+
     record ImageContentResource(
             Resource resource,
             MediaType contentType,

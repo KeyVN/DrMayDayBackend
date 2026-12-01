@@ -57,11 +57,14 @@ public class ImageAttachmentController {
     }
 
     @GetMapping("/{id}/content")
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<Resource> getImageAttachmentContent(
-            @PathVariable("id") String id) {
+            @PathVariable("id") String id,
+            @RequestParam(value = "exp", required = false) Long exp,
+            @RequestParam(value = "sig", required = false) String sig) {
 
-        AttachmentService.ImageContentResource content = attachmentService.loadImageAttachmentContent(id);
+        AttachmentService.ImageContentResource content = (exp != null || sig != null)
+                ? attachmentService.loadSignedImageAttachmentContent(id, exp, sig)
+                : attachmentService.loadImageAttachmentContent(id);
         ContentDisposition disposition = ContentDisposition.inline()
                 .filename(content.fileName(), StandardCharsets.UTF_8)
                 .build();

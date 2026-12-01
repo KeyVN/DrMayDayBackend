@@ -54,5 +54,6 @@ app:
   storage:
     upload-dir: ${STORAGE_UPLOAD_DIR:${java.io.tmpdir}/drmayday-uploads/attachments}
     url-prefix: ${STORAGE_URL_PREFIX:http://localhost:9000/drmayday/attachments}
+    signed-url-ttl-seconds: ${STORAGE_SIGNED_URL_TTL_SECONDS:3600}
   fcm:
     enabled: ${FCM_ENABLED:false}

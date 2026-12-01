@@ -10,6 +10,7 @@ import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.media.dto.AttachmentResponse;
 import com.example.drmayday.features.media.dto.ImageAttachmentResponse;
 import com.example.drmayday.features.media.service.impl.AttachmentServiceImpl;
+import com.example.drmayday.features.media.service.impl.AttachmentUrlSigner;
 import com.example.drmayday.repository.AttachmentRepository;
 import com.example.drmayday.repository.LesionPhotoRepository;
 import com.example.drmayday.repository.MedicalRecordRepository;
@@ -48,6 +49,7 @@ class AttachmentServiceImplTest {
     @Mock private LesionPhotoRepository lesionPhotoRepository;
     @Mock private UserAccountRepository userAccountRepository;
     @Mock private StorageService storageService;
+    @Mock private AttachmentUrlSigner attachmentUrlSigner;
 
     @InjectMocks
     private AttachmentServiceImpl attachmentService;
@@ -640,6 +642,72 @@ class AttachmentServiceImplTest {
             mockUserAccount(OTHER_PATIENT_ID, OTHER_PATIENT_ID);
             assertEquals(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, assertThrows(AppException.class, () ->
                     attachmentService.loadImageAttachmentContent("88")).getErrorCode());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Rejects unauthenticated (3003) and disallowed role (1009) before DB lookup")
+        void loadImageAttachmentContent_checksAuthAndRoleBeforeQueryingDb() {
+            SecurityContextHolder.clearContext();
+            assertEquals(ErrorCode.USER_NOT_AUTHENTICATED, assertThrows(AppException.class, () ->
+                    attachmentService.loadImageAttachmentContent("88")).getErrorCode());
+
+            setSecurityUser(77L, "0900000077", "dieu_duong");
+            assertEquals(ErrorCode.SLIDE_FORBIDDEN, assertThrows(AppException.class, () ->
+                    attachmentService.loadImageAttachmentContent("88")).getErrorCode());
+
+            verifyNoInteractions(attachmentRepository, storageService);
+        }
+
+        @Test
+        @DisplayName("[Happy & Unhappy Path] Loads signed image content without auth and verifies signature before DB query")
+        void loadSignedImageAttachmentContent_verifiesSignatureBeforeDbAndStreamsResource() {
+            SecurityContextHolder.clearContext();
+            Attachment attachment = Attachment.builder()
+                    .attachmentId(88L)
+                    .medicalRecordId(RECORD_ID)
+                    .originalFileName("signed.jpg")
+                    .storagePath("attachments/88.jpg")
+                    .fileFormat("jpg")
+                    .build();
+            Resource bytesResource = new ByteArrayResource(new byte[]{4, 5, 6});
+            when(attachmentRepository.findById(88L)).thenReturn(Optional.of(attachment));
+            when(storageService.loadAsResource("attachments/88.jpg")).thenReturn(bytesResource);
+
+            AttachmentService.ImageContentResource content =
+                    attachmentService.loadSignedImageAttachmentContent("88", 1800000000L, "valid-sig");
+            assertSame(bytesResource, content.resource());
+            assertEquals(MediaType.IMAGE_JPEG, content.contentType());
+            assertEquals("signed.jpg", content.fileName());
+
+            InOrder inOrder = inOrder(attachmentUrlSigner, attachmentRepository, storageService);
+            inOrder.verify(attachmentUrlSigner).verify(88L, 1800000000L, "valid-sig");
+            inOrder.verify(attachmentRepository).findById(88L);
+            inOrder.verify(storageService).loadAsResource("attachments/88.jpg");
+
+            reset(attachmentRepository, storageService);
+            doThrow(new AppException(ErrorCode.TOKEN_INVALID, "Chữ ký URL đính kèm không hợp lệ"))
+                    .when(attachmentUrlSigner).verify(88L, 1800000000L, "bad-sig");
+            assertEquals(ErrorCode.TOKEN_INVALID, assertThrows(AppException.class, () ->
+                    attachmentService.loadSignedImageAttachmentContent("88", 1800000000L, "bad-sig")).getErrorCode());
+            verifyNoInteractions(attachmentRepository, storageService);
+
+            doThrow(new AppException(ErrorCode.TOKEN_EXPIRED, "URL đính kèm đã hết hạn"))
+                    .when(attachmentUrlSigner).verify(88L, 1000L, "expired-sig");
+            assertEquals(ErrorCode.TOKEN_EXPIRED, assertThrows(AppException.class, () ->
+                    attachmentService.loadSignedImageAttachmentContent("88", 1000L, "expired-sig")).getErrorCode());
+            verifyNoInteractions(attachmentRepository, storageService);
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Throws 500 when signed content is requested without AttachmentUrlSigner bean")
+        void loadSignedImageAttachmentContent_missingSigner_throwsInternalServerError() {
+            AttachmentServiceImpl serviceWithoutSigner = new AttachmentServiceImpl(
+                    attachmentRepository, medicalRecordRepository, lesionPhotoRepository,
+                    userAccountRepository, storageService);
+
+            assertEquals(ErrorCode.INTERNAL_SERVER_ERROR, assertThrows(AppException.class, () ->
+                    serviceWithoutSigner.loadSignedImageAttachmentContent("88", 1800000000L, "sig")).getErrorCode());
+            verifyNoInteractions(attachmentRepository, storageService);
         }
     }
 

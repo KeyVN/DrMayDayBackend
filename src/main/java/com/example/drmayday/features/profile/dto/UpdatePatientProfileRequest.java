@@ -1,5 +1,6 @@
 package com.example.drmayday.features.profile.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -34,11 +35,17 @@ public class UpdatePatientProfileRequest {
     private LocalDate healthInsuranceValidUntil;
 
     @JsonProperty("emergency_contact_name_and_address")
+    @JsonAlias("emergency_contact_name_address")
     private String emergencyContactNameAndAddress;
 
     @JsonProperty("emergency_contact_phone_number")
+    @JsonAlias("emergency_contact_phone")
     @Pattern(regexp = "^[0-9]{10}$", message = "2004")
     private String emergencyContactPhoneNumber;
+
+    @JsonProperty("work_place")
+    @Size(max = 255, message = "2003")
+    private String workPlace;
 
     public Long getPersonId() {
         return personId;
@@ -102,6 +109,14 @@ public class UpdatePatientProfileRequest {
 
     public void setEmergencyContactPhoneNumber(String emergencyContactPhoneNumber) {
         this.emergencyContactPhoneNumber = emergencyContactPhoneNumber;
+    }
+
+    public String getWorkPlace() {
+        return workPlace;
+    }
+
+    public void setWorkPlace(String workPlace) {
+        this.workPlace = workPlace;
     }
 
 }

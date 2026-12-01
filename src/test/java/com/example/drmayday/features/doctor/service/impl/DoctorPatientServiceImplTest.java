@@ -82,6 +82,7 @@ class DoctorPatientServiceImplTest {
                     .person(person)
                     .occupation("Khac")
                     .ethnicity("Kinh")
+                    .workPlace("Công ty Xây dựng Sông Đà")
                     .healthInsuranceNumber("DN4012345678901")
                     .healthInsuranceValidUntil(LocalDate.of(2027, 12, 31))
                     .emergencyContactNameAndAddress("Nguyễn Thị Lan")
@@ -114,7 +115,7 @@ class DoctorPatientServiceImplTest {
             assertThat(item.hamletAddress()).isEqualTo("12 Lý Thường Kiệt");
             assertThat(item.communeAddress()).isEqualTo("Phường Hàng Bài");
             assertThat(item.cityAddress()).isEqualTo("Hà Nội");
-            assertThat(item.workPlace()).isNull();
+            assertThat(item.workPlace()).isEqualTo("Công ty Xây dựng Sông Đà");
             assertThat(item.healthInsuranceNumber()).isEqualTo("DN4012345678901");
             assertThat(item.healthInsuranceValidate()).isEqualTo(LocalDate.of(2027, 12, 31));
             assertThat(item.nextOfKinName()).isEqualTo("Nguyễn Thị Lan");
@@ -232,7 +233,7 @@ class DoctorPatientServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Free-text career maps to Khac, birthDate uses Jan 1, and work_place returns null")
+        @DisplayName("[Happy Path] Free-text career maps to Khac, birthDate uses Jan 1, and work_place persists trimmed value")
         void createPatient_freeTextCareer_createsPersonAndPatient() {
             when(patientRepository.existsByPerson_PhoneNumber("0901234501")).thenReturn(false);
             when(patientRepository.existsByHealthInsuranceNumberIgnoreCase("DN4012345678901")).thenReturn(false);
@@ -256,6 +257,7 @@ class DoctorPatientServiceImplTest {
             Patient savedPatient = patientCaptor.getValue();
             assertThat(savedPatient.getOccupation()).isEqualTo("Khac");
             assertThat(savedPatient.getEthnicity()).isEqualTo("Kinh");
+            assertThat(savedPatient.getWorkPlace()).isEqualTo("Công ty Xây dựng Sông Đà");
             assertThat(savedPatient.getHealthInsuranceNumber()).isEqualTo("DN4012345678901");
             assertThat(savedPatient.getHealthInsuranceValidUntil()).isEqualTo(LocalDate.of(2027, 12, 31));
             assertThat(savedPatient.getEmergencyContactNameAndAddress()).isEqualTo("Nguyễn Thị Lan");
@@ -265,7 +267,7 @@ class DoctorPatientServiceImplTest {
             assertThat(response.gender()).isEqualTo("male");
             assertThat(response.yearOfBirth()).isEqualTo(1985);
             assertThat(response.career()).isEqualTo("Khac");
-            assertThat(response.workPlace()).isNull();
+            assertThat(response.workPlace()).isEqualTo("Công ty Xây dựng Sông Đà");
             assertThat(response.firstVisit()).isTrue();
             assertThat(response.createdAt()).isNotNull();
         }
@@ -337,6 +339,41 @@ class DoctorPatientServiceImplTest {
 
             verify(personRepository, never()).saveAndFlush(any());
             verify(patientRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] work_place over 255 chars throws 2003")
+        void createPatient_workPlaceOver255Chars_throws2003() {
+            String tooLongWorkPlace = "W".repeat(256);
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE, () -> service.createPatient(
+                    new CreateDoctorPatientRequest(
+                            "Test", "0901234501", null, "male", 1990,
+                            null, null, null, null, null, tooLongWorkPlace,
+                            null, null, null, null, null)));
+
+            verify(personRepository, never()).saveAndFlush(any());
+            verify(patientRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Null or blank work_place normalizes to null")
+        void createPatient_nullOrBlankWorkPlace_normalizesToNull() {
+            when(patientRepository.existsByPerson_PhoneNumber(any())).thenReturn(false);
+            stubSuccessfulSave(32L);
+
+            DoctorPatientResponse nullWorkPlaceResponse = service.createPatient(
+                    new CreateDoctorPatientRequest(
+                            "Test Null", "0901234502", null, "male", 1990,
+                            null, null, null, null, null, null,
+                            null, null, null, null, null));
+            assertThat(nullWorkPlaceResponse.workPlace()).isNull();
+
+            DoctorPatientResponse blankWorkPlaceResponse = service.createPatient(
+                    new CreateDoctorPatientRequest(
+                            "Test Blank", "0901234503", null, "female", 1992,
+                            null, null, null, null, null, "   ",
+                            null, null, null, null, null));
+            assertThat(blankWorkPlaceResponse.workPlace()).isNull();
         }
     }
 

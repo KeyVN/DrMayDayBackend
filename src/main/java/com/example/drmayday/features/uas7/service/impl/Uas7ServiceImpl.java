@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
@@ -43,6 +44,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class Uas7ServiceImpl implements Uas7Service {
 
+    private static final ZoneId CLINIC_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final String RECORD_TYPE_ACUTE = "CAP";
     private static final String RECORD_TYPE_CHRONIC = "MAN";
     private static final Set<String> TERMINAL_RECORD_STATUSES = Set.of("completed", "cancelled");
@@ -71,7 +73,7 @@ public class Uas7ServiceImpl implements Uas7Service {
                 .filter(record -> chronicUrticariaRecordRepository.existsById(record.getMedicalRecordId()))
                 .orElseThrow(() -> new AppException(ErrorCode.UAS7_NO_ACTIVE_RECORD));
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = todayInClinicZone();
         Uas7TrackingCycle activeCycle = cycleRepository
                 .findFirstByPatientIdAndCycleStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDesc(
                         patientId, CYCLE_STATUS_ACTIVE, today, today)
@@ -363,7 +365,7 @@ public class Uas7ServiceImpl implements Uas7Service {
         }
 
         LocalDate scoreDate = request.getScoreDate();
-        if (scoreDate.isAfter(LocalDate.now())) {
+        if (scoreDate.isAfter(todayInClinicZone())) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
                     "Ngày chấm điểm không được lớn hơn ngày hiện tại");
         }
@@ -685,6 +687,10 @@ public class Uas7ServiceImpl implements Uas7Service {
         } catch (NumberFormatException ex) {
             throw new AppException(errorCode);
         }
+    }
+
+    LocalDate todayInClinicZone() {
+        return LocalDate.now(CLINIC_ZONE);
     }
 
     private String trimToNull(String value) {

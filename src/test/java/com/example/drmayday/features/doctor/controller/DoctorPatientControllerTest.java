@@ -31,7 +31,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -101,7 +100,7 @@ class DoctorPatientControllerTest {
                 "12 Lý Thường Kiệt",
                 "Phường Hàng Bài",
                 "Hà Nội",
-                null,
+                "Công ty Xây dựng Sông Đà",
                 "DN4012345678901",
                 LocalDate.of(2027, 12, 31),
                 "Nguyễn Thị Lan",
@@ -143,7 +142,7 @@ class DoctorPatientControllerTest {
                     .andExpect(jsonPath("$.data.items[0].hamlet_address").value("12 Lý Thường Kiệt"))
                     .andExpect(jsonPath("$.data.items[0].commune_address").value("Phường Hàng Bài"))
                     .andExpect(jsonPath("$.data.items[0].city_address").value("Hà Nội"))
-                    .andExpect(jsonPath("$.data.items[0].work_place").value(nullValue()))
+                    .andExpect(jsonPath("$.data.items[0].work_place").value("Công ty Xây dựng Sông Đà"))
                     .andExpect(jsonPath("$.data.items[0].health_insurance_number").value("DN4012345678901"))
                     .andExpect(jsonPath("$.data.items[0].health_insurance_validate").value("2027-12-31"))
                     .andExpect(jsonPath("$.data.items[0].next_of_kin_name").value("Nguyễn Thị Lan"))
@@ -237,12 +236,13 @@ class DoctorPatientControllerTest {
                     .andExpect(jsonPath("$.data.id").value("15"))
                     .andExpect(jsonPath("$.data.full_name").value("Nguyễn Văn An"))
                     .andExpect(jsonPath("$.data.year_of_birth").value(1985))
-                    .andExpect(jsonPath("$.data.work_place").value(nullValue()))
+                    .andExpect(jsonPath("$.data.work_place").value("Công ty Xây dựng Sông Đà"))
                     .andExpect(jsonPath("$.data.first_visit").value(true));
 
             ArgumentCaptor<CreateDoctorPatientRequest> captor = ArgumentCaptor.forClass(CreateDoctorPatientRequest.class);
             verify(doctorPatientService).createPatient(captor.capture());
             assertThat(captor.getValue().career()).isEqualTo("Kỹ sư xây dựng");
+            assertThat(captor.getValue().workPlace()).isEqualTo("Công ty Xây dựng Sông Đà");
             assertThat(captor.getValue().yearOfBirth()).isEqualTo(1985);
         }
 

@@ -103,6 +103,7 @@ class ProfileServiceImplTest {
                 .healthInsuranceValidUntil(LocalDate.of(2030, 1, 1))
                 .emergencyContactNameAndAddress("Contact, Address")
                 .emergencyContactPhone("0987654321")
+                .workPlace("Công ty Xây dựng Sông Đà")
                 .build();
     }
 
@@ -276,6 +277,7 @@ class ProfileServiceImplTest {
             assertThat(response.healthInsuranceValidUntil()).isEqualTo(LocalDate.of(2030, 1, 1));
             assertThat(response.emergencyContactNameAndAddress()).isEqualTo("Contact, Address");
             assertThat(response.emergencyContactPhoneNumber()).isEqualTo("0987654321");
+            assertThat(response.workPlace()).isEqualTo("Công ty Xây dựng Sông Đà");
         }
 
         @Test
@@ -319,6 +321,7 @@ class ProfileServiceImplTest {
             request.setHealthInsuranceValidUntil(LocalDate.of(2032, 5, 6));
             request.setEmergencyContactNameAndAddress(" New Contact ");
             request.setEmergencyContactPhoneNumber("0900000000");
+            request.setWorkPlace("  Bệnh viện Bạch Mai  ");
 
             PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
 
@@ -329,6 +332,26 @@ class ProfileServiceImplTest {
             assertThat(response.healthInsuranceValidUntil()).isEqualTo(LocalDate.of(2032, 5, 6));
             assertThat(response.emergencyContactNameAndAddress()).isEqualTo("New Contact");
             assertThat(response.emergencyContactPhoneNumber()).isEqualTo("0900000000");
+            assertThat(response.workPlace()).isEqualTo("Bệnh viện Bạch Mai");
+            verify(patientRepository).save(patient);
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Update patient profile blank work_place clears stored workPlace to null")
+        void updatePatientProfile_blankWorkPlace_setsNull() {
+            Person person = person();
+            Patient patient = patient(person);
+            givenAccount(person);
+            when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.of(patient));
+            when(patientRepository.save(patient)).thenReturn(patient);
+            UpdatePatientProfileRequest request = new UpdatePatientProfileRequest();
+            request.setPersonId(PERSON_ID);
+            request.setWorkPlace("   ");
+
+            PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
+
+            assertThat(response.workPlace()).isNull();
+            assertThat(patient.getWorkPlace()).isNull();
             verify(patientRepository).save(patient);
         }
 
@@ -350,6 +373,7 @@ class ProfileServiceImplTest {
             assertThat(response.hisCode()).isEqualTo("HIS-1");
             assertThat(response.occupation()).isEqualTo("Nong dan");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-1");
+            assertThat(response.workPlace()).isEqualTo("Công ty Xây dựng Sông Đà");
         }
 
         @Test

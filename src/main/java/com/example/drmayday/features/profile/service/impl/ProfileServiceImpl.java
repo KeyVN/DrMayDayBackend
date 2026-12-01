@@ -137,6 +137,10 @@ public class ProfileServiceImpl implements ProfileService {
         if (request.getEmergencyContactPhoneNumber() != null) {
             patient.setEmergencyContactPhone(request.getEmergencyContactPhoneNumber().trim());
         }
+        if (request.getWorkPlace() != null) {
+            String trimmedWorkPlace = request.getWorkPlace().trim();
+            patient.setWorkPlace(trimmedWorkPlace.isEmpty() ? null : trimmedWorkPlace);
+        }
 
         return PatientProfileResponse.from(patientRepository.save(patient));
     }

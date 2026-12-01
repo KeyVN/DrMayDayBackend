@@ -39,6 +39,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -59,6 +60,7 @@ class Uas7ServiceImplTest {
     private static final long OTHER_PATIENT_ID = 99L;
     private static final long RECORD_ID = 20L;
     private static final long CYCLE_ID = 30L;
+    private static final ZoneId CLINIC_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     @Mock
     private MedicalRecordRepository medicalRecordRepository;
@@ -139,7 +141,7 @@ class Uas7ServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Active MAN record and cycle covering today, not scored today")
         void checkEligibility_eligible_with_cycle_not_scored_today() {
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(CLINIC_ZONE);
             LocalDate cycleStart = today.minusDays(2);
             when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
                     eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
@@ -161,7 +163,7 @@ class Uas7ServiceImplTest {
         @Test
         @DisplayName("[Alternate Path] Eligible already scored today")
         void checkEligibility_eligible_already_scored_today() {
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(CLINIC_ZONE);
             when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
                     eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
             when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
@@ -181,7 +183,7 @@ class Uas7ServiceImplTest {
         @Test
         @DisplayName("[Alternate Path] Eligible without cycle")
         void checkEligibility_eligible_without_cycle() {
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(CLINIC_ZONE);
             when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
                     eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "draft")));
             when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
@@ -747,8 +749,8 @@ class Uas7ServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Submits score with note and attaches active cycle without auto-creating")
         void submitSlideScore_withActiveCycleAndNote_persistsAndMapsAllFields() {
-            LocalDate cycleStart = LocalDate.now().minusDays(2);
-            LocalDate scoreDate = LocalDate.now();
+            LocalDate cycleStart = LocalDate.now(CLINIC_ZONE).minusDays(2);
+            LocalDate scoreDate = LocalDate.now(CLINIC_ZONE);
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
             when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
             when(dailyUasLogRepository.existsByPatientIdAndScoreDate(PATIENT_ID, scoreDate)).thenReturn(false);
@@ -792,7 +794,7 @@ class Uas7ServiceImplTest {
         @Test
         @DisplayName("[Alternate Path] Submits score without active cycle (soft null) and computes daily_total fallback")
         void submitSlideScore_withoutActiveCycleAndNullGeneratedScore_attachesNullCycleAndComputesFallback() {
-            LocalDate pastDate = LocalDate.now().minusDays(3);
+            LocalDate pastDate = LocalDate.now(CLINIC_ZONE).minusDays(3);
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "draft")));
             when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
             when(dailyUasLogRepository.existsByPatientIdAndScoreDate(PATIENT_ID, pastDate)).thenReturn(false);
@@ -827,7 +829,7 @@ class Uas7ServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Future score_date or out-of-range hss7/iss7 throws 2003; missing required throws 2001")
         void submitSlideScore_validationErrors_throwExpectedCodes() {
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(CLINIC_ZONE);
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.submitSlideScore(null));
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
                     () -> service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
@@ -856,7 +858,7 @@ class Uas7ServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Record missing or CAP throws 9994; foreign patient throws 1009; closed throws 1010")
         void submitSlideScore_recordErrors_throwCanonicalSlideCodes() {
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(CLINIC_ZONE);
             SlideSubmitUas7ScoreRequest req = SlideSubmitUas7ScoreRequest.builder()
                     .medicalRecordId(String.valueOf(RECORD_ID))
                     .scoreDate(today)
@@ -894,7 +896,7 @@ class Uas7ServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Duplicate score_date or constraint violation throws 1010 SLIDE_CONFLICT")
         void submitSlideScore_duplicateSameDay_throws1010() {
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(CLINIC_ZONE);
             SlideSubmitUas7ScoreRequest req = SlideSubmitUas7ScoreRequest.builder()
                     .medicalRecordId(String.valueOf(RECORD_ID))
                     .scoreDate(today)
@@ -915,6 +917,40 @@ class Uas7ServiceImplTest {
                             "ERROR: duplicate key value violates unique constraint \"uq_nhatkyuas_benhnhan_ngay\""));
 
             assertError(ErrorCode.SLIDE_CONFLICT, () -> service.submitSlideScore(req));
+        }
+
+        @Test
+        @DisplayName("[Timezone] Clinic zone Asia/Ho_Chi_Minh accepts today and rejects plusDays(1) with 2003")
+        void submitSlideScore_clinicZoneAsiaHoChiMinh_acceptsTodayAndRejectsTomorrow() {
+            LocalDate clinicToday = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+            assertThat(service.todayInClinicZone()).isEqualTo(clinicToday);
+
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
+            when(dailyUasLogRepository.existsByPatientIdAndScoreDate(PATIENT_ID, clinicToday)).thenReturn(false);
+            when(cycleRepository.findFirstByPatientIdAndCycleStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDesc(
+                    PATIENT_ID, "DANG_THEO_DOI", clinicToday, clinicToday)).thenReturn(Optional.empty());
+            when(dailyUasLogRepository.saveAndFlush(any(DailyUasLog.class))).thenAnswer(inv -> {
+                DailyUasLog log = inv.getArgument(0);
+                log.setDailyUasLogId(77L);
+                return log;
+            });
+
+            SlideUas7HistoryEntryResponse accepted = service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                    .medicalRecordId(String.valueOf(RECORD_ID))
+                    .scoreDate(clinicToday)
+                    .hss7(1)
+                    .iss7(2)
+                    .build());
+            assertThat(accepted.getScoreDate()).isEqualTo(clinicToday);
+
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.submitSlideScore(SlideSubmitUas7ScoreRequest.builder()
+                            .medicalRecordId(String.valueOf(RECORD_ID))
+                            .scoreDate(clinicToday.plusDays(1))
+                            .hss7(1)
+                            .iss7(2)
+                            .build()));
         }
     }
 

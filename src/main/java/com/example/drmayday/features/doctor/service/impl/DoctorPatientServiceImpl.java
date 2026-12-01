@@ -113,6 +113,7 @@ public class DoctorPatientServiceImpl implements DoctorPatientService {
         String streetAddress = trimAndCheckMaxLength(request.hamletAddress(), 255, "Địa chỉ xóm/thôn không được vượt quá 255 ký tự");
         String communeWard = trimAndCheckMaxLength(request.communeAddress(), 100, "Địa chỉ xã/phường không được vượt quá 100 ký tự");
         String provinceCity = trimAndCheckMaxLength(request.cityAddress(), 100, "Địa chỉ tỉnh/thành phố không được vượt quá 100 ký tự");
+        String workPlace = trimAndCheckMaxLength(request.workPlace(), 255, "Nơi làm việc không được vượt quá 255 ký tự");
         String healthInsuranceNumber = trimAndCheckMaxLength(request.healthInsuranceNumber(), 30, "Số thẻ BHYT không được vượt quá 30 ký tự");
         LocalDate healthInsuranceValidUntil = parseOptionalDate(request.healthInsuranceValidate());
         String nextOfKinName = trimToNull(request.nextOfKinName());
@@ -143,6 +144,7 @@ public class DoctorPatientServiceImpl implements DoctorPatientService {
                 .person(savedPerson)
                 .occupation(career)
                 .ethnicity(ethnic)
+                .workPlace(workPlace)
                 .healthInsuranceNumber(healthInsuranceNumber)
                 .healthInsuranceValidUntil(healthInsuranceValidUntil)
                 .emergencyContactNameAndAddress(nextOfKinName)
@@ -302,7 +304,7 @@ public class DoctorPatientServiceImpl implements DoctorPatientService {
                 person != null ? person.getStreetAddress() : null,
                 person != null ? person.getCommuneWard() : null,
                 person != null ? person.getProvinceCity() : null,
-                null,
+                patient.getWorkPlace(),
                 patient.getHealthInsuranceNumber(),
                 patient.getHealthInsuranceValidUntil(),
                 patient.getEmergencyContactNameAndAddress(),

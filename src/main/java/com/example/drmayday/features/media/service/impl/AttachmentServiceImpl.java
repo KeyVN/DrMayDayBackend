@@ -14,6 +14,7 @@ import com.example.drmayday.repository.AttachmentRepository;
 import com.example.drmayday.repository.LesionPhotoRepository;
 import com.example.drmayday.repository.MedicalRecordRepository;
 import com.example.drmayday.repository.UserAccountRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.InvalidMediaTypeException;
@@ -46,17 +47,30 @@ public class AttachmentServiceImpl implements AttachmentService {
     private final LesionPhotoRepository lesionPhotoRepository;
     private final UserAccountRepository userAccountRepository;
     private final StorageService storageService;
+    private final AttachmentUrlSigner attachmentUrlSigner;
 
     public AttachmentServiceImpl(AttachmentRepository attachmentRepository,
                                  MedicalRecordRepository medicalRecordRepository,
                                  LesionPhotoRepository lesionPhotoRepository,
                                  UserAccountRepository userAccountRepository,
                                  StorageService storageService) {
+        this(attachmentRepository, medicalRecordRepository, lesionPhotoRepository,
+                userAccountRepository, storageService, null);
+    }
+
+    @Autowired
+    public AttachmentServiceImpl(AttachmentRepository attachmentRepository,
+                                 MedicalRecordRepository medicalRecordRepository,
+                                 LesionPhotoRepository lesionPhotoRepository,
+                                 UserAccountRepository userAccountRepository,
+                                 StorageService storageService,
+                                 AttachmentUrlSigner attachmentUrlSigner) {
         this.attachmentRepository = attachmentRepository;
         this.medicalRecordRepository = medicalRecordRepository;
         this.lesionPhotoRepository = lesionPhotoRepository;
         this.userAccountRepository = userAccountRepository;
         this.storageService = storageService;
+        this.attachmentUrlSigner = attachmentUrlSigner;
     }
 
     @Override
@@ -185,7 +199,33 @@ public class AttachmentServiceImpl implements AttachmentService {
     @Override
     @Transactional(readOnly = true)
     public ImageContentResource loadImageAttachmentContent(String attachmentIdStr) {
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        if (currentUserId == null) {
+            throw new AppException(ErrorCode.USER_NOT_AUTHENTICATED);
+        }
+        if (!hasAttachmentContentReadRole()) {
+            throw new AppException(ErrorCode.SLIDE_FORBIDDEN);
+        }
         Attachment attachment = findAuthorizedAttachment(attachmentIdStr);
+        return toImageContentResource(attachment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ImageContentResource loadSignedImageAttachmentContent(String attachmentIdStr, Long exp, String sig) {
+        Long attachmentId = parsePositiveId(attachmentIdStr, "attachment_id");
+        if (attachmentUrlSigner == null) {
+            throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR,
+                    "Dịch vụ ký URL đính kèm chưa được cấu hình");
+        }
+        attachmentUrlSigner.verify(attachmentId, exp, sig);
+        Attachment attachment = attachmentRepository.findById(attachmentId)
+                .orElseThrow(() -> new AppException(ErrorCode.ATTACHMENT_NOT_FOUND,
+                        "Không tìm thấy tệp đính kèm: " + attachmentId));
+        return toImageContentResource(attachment);
+    }
+
+    private ImageContentResource toImageContentResource(Attachment attachment) {
         Resource resource = storageService.loadAsResource(attachment.getStoragePath());
         MediaType contentType = parseMediaTypeSafely(resolveMimeType(attachment));
         String rawName = attachment.getOriginalFileName();
@@ -193,6 +233,12 @@ public class AttachmentServiceImpl implements AttachmentService {
                 ? rawName.replaceAll("[\\r\\n\\x00]", "")
                 : ("attachment-" + attachment.getAttachmentId());
         return new ImageContentResource(resource, contentType, safeFileName);
+    }
+
+    private boolean hasAttachmentContentReadRole() {
+        return SecurityUtils.hasRole("PATIENT") || SecurityUtils.hasRole("BENH_NHAN")
+                || SecurityUtils.hasRole("DOCTOR") || SecurityUtils.hasRole("BAC_SI")
+                || SecurityUtils.hasRole("ADMIN") || SecurityUtils.hasRole("QUAN_TRI");
     }
 
     private Attachment persistAttachment(MultipartFile file,

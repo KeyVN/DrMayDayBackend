@@ -103,6 +103,7 @@ CREATE TABLE public.benhnhan (
     bhyt_gia_tri_den          DATE,
     nguoi_nha_ho_ten_dia_chi  TEXT,
     nguoi_nha_so_dien_thoai   VARCHAR(10),
+    noi_lam_viec              VARCHAR(255),
 
     CONSTRAINT pk_benh_nhan PRIMARY KEY (ma_benh_nhan),
     CONSTRAINT fk_benh_nhan_nguoi FOREIGN KEY (ma_benh_nhan)

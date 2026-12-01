@@ -13,8 +13,11 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -140,5 +143,46 @@ class LocalStorageServiceTest {
                 tempDir.toString(), "https://cdn.drmayday.vn/attachments");
         assertEquals("https://cdn.drmayday.vn/attachments/abc.jpg",
                 customCdnService.resolvePublicUrl(12L, "https://cdn.drmayday.vn/attachments/abc.jpg", "attachments/abc.jpg"));
+    }
+
+    @Test
+    @DisplayName("Gan chu ky HMAC vao endpoint content khi co AttachmentUrlSigner va giu nguyen CDN custom")
+    void resolvePublicUrl_withSigner_appendsValidSignatureForLocalContentEndpoint() {
+        AttachmentUrlSigner signer = new AttachmentUrlSigner("local-storage-test-secret-2026", 3600);
+        LocalStorageService signedLocalService = new LocalStorageService(
+                tempDir.toString(), "http://localhost:9000/drmayday/attachments", signer);
+
+        String relativeSigned = signedLocalService.resolvePublicUrl(
+                12L, "http://localhost:9000/drmayday/attachments/abc.jpg", "attachments/abc.jpg");
+        assertTrue(relativeSigned.startsWith("/api/v1/image-attachments/12/content?exp="));
+        Map<String, String> relParams = parseQueryParams(relativeSigned);
+        assertDoesNotThrow(() -> signer.verify(12L, Long.parseLong(relParams.get("exp")), relParams.get("sig")));
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setScheme("http");
+        request.setServerName("10.0.2.2");
+        request.setServerPort(8080);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+
+        String absoluteSigned = signedLocalService.resolvePublicUrl(
+                12L, "http://localhost:9000/drmayday/attachments/abc.jpg", "attachments/abc.jpg");
+        assertTrue(absoluteSigned.startsWith("http://10.0.2.2:8080/api/v1/image-attachments/12/content?exp="));
+        Map<String, String> absParams = parseQueryParams(absoluteSigned);
+        assertDoesNotThrow(() -> signer.verify(12L, Long.parseLong(absParams.get("exp")), absParams.get("sig")));
+
+        assertEquals("https://cdn.drmayday.vn/attachments/abc.jpg",
+                signedLocalService.resolvePublicUrl(12L, "https://cdn.drmayday.vn/attachments/abc.jpg", "attachments/abc.jpg"));
+    }
+
+    private Map<String, String> parseQueryParams(String url) {
+        String query = URI.create(url).getRawQuery();
+        Map<String, String> map = new HashMap<>();
+        for (String pair : query.split("&")) {
+            int idx = pair.indexOf('=');
+            if (idx > 0) {
+                map.put(pair.substring(0, idx), pair.substring(idx + 1));
+            }
+        }
+        return map;
     }
 }

@@ -38,6 +38,9 @@ public class Patient {
     @Column(name = "nguoi_nha_so_dien_thoai", length = 10)
     private String emergencyContactPhone;
 
+    @Column(name = "noi_lam_viec", length = 255)
+    private String workPlace;
+
     @OneToOne(fetch = FetchType.LAZY)
     @MapsId
     @JoinColumn(name = "ma_benh_nhan", referencedColumnName = "ma_nguoi")

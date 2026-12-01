@@ -28,6 +28,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -223,6 +225,49 @@ class ImageAttachmentControllerTest {
             mockMvc.perform(get("/api/v1/image-attachments/99/content"))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("3106"));
+
+            when(attachmentService.loadImageAttachmentContent("13"))
+                    .thenThrow(new AppException(ErrorCode.USER_NOT_AUTHENTICATED));
+            mockMvc.perform(get("/api/v1/image-attachments/13/content"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("3003"));
+        }
+
+        @Test
+        @DisplayName("[Happy & Unhappy Path] Routes signed content requests to loadSignedImageAttachmentContent and maps 3001/3002")
+        void getImageAttachmentContent_withSignedParams_routesToSignedLoader() throws Exception {
+            byte[] imageBytes = new byte[]{7, 8, 9};
+            when(attachmentService.loadSignedImageAttachmentContent("12", 1800000000L, "valid-sig"))
+                    .thenReturn(new AttachmentService.ImageContentResource(
+                            new ByteArrayResource(imageBytes),
+                            MediaType.IMAGE_PNG,
+                            "signed.png"
+                    ));
+
+            mockMvc.perform(get("/api/v1/image-attachments/12/content")
+                            .param("exp", "1800000000")
+                            .param("sig", "valid-sig"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.IMAGE_PNG_VALUE))
+                    .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("inline")))
+                    .andExpect(content().bytes(imageBytes));
+
+            verify(attachmentService, never()).loadImageAttachmentContent("12");
+
+            when(attachmentService.loadSignedImageAttachmentContent("12", 1000L, "expired-sig"))
+                    .thenThrow(new AppException(ErrorCode.TOKEN_EXPIRED, "URL đính kèm đã hết hạn"));
+            mockMvc.perform(get("/api/v1/image-attachments/12/content")
+                            .param("exp", "1000")
+                            .param("sig", "expired-sig"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("3002"));
+
+            when(attachmentService.loadSignedImageAttachmentContent("12", 1800000000L, null))
+                    .thenThrow(new AppException(ErrorCode.TOKEN_INVALID, "Chữ ký URL đính kèm không hợp lệ"));
+            mockMvc.perform(get("/api/v1/image-attachments/12/content")
+                            .param("exp", "1800000000"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("3001"));
         }
     }
 

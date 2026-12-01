@@ -1,5 +1,6 @@
 package com.example.drmayday.features.profile.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Pattern;
@@ -36,6 +37,7 @@ public class UpdatePersonProfileRequest {
     private String wardCommune;
 
     @JsonProperty("street_address")
+    @JsonAlias("address_line")
     @Size(max = 255, message = "2003")
     private String streetAddress;
 

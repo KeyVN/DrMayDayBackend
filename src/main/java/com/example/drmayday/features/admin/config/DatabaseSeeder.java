@@ -70,6 +70,7 @@ public class DatabaseSeeder implements CommandLineRunner {
             ensureRoles();
             ensurePermissions();
             ensureAdminAccount(defaultBranch);
+            ensureDoctorAccount(defaultBranch);
             ensurePatientAccount();
             ensureDynamicFormSeedData();
             ensureSampleClinicalData();
@@ -154,6 +155,50 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .build();
             userAccountRepository.save(taiKhoan);
             log.info("Initialized the default admin account: {}", adminPhone);
+        }
+    }
+
+    private void ensureDoctorAccount(Branch defaultBranch) {
+        String doctorPhone = "0987654321";
+        if (!userAccountRepository.existsByUsername(doctorPhone)) {
+            OffsetDateTime now = OffsetDateTime.now();
+            Person nguoi = personRepository.findByPhoneNumber(doctorPhone).orElseGet(() -> {
+                Person n = Person.builder()
+                        .fullName("Bác sĩ Nguyễn Văn B")
+                        .phoneNumber(doctorPhone)
+                        .birthDate(LocalDate.of(1985, 5, 15))
+                        .gender("Nam")
+                        .streetAddress("123 Đường Giải Phóng")
+                        .communeWard("Phường Đồng Tâm")
+                        .provinceCity("Hà Nội")
+                        .createdAt(now)
+                        .updatedAt(now)
+                        .build();
+                return personRepository.save(n);
+            });
+
+            if (!employeeRepository.existsById(nguoi.getPersonId())) {
+                Employee staff = Employee.builder()
+                        .branchId(defaultBranch.getBranchId())
+                        .person(nguoi)
+                        .build();
+                employeeRepository.save(staff);
+            }
+
+            Role doctorRole = roleRepository.findByName("bac_si")
+                    .orElseGet(() -> roleRepository.findById(2L).orElse(null));
+
+            UserAccount taiKhoan = UserAccount.builder()
+                    .person(nguoi)
+                    .role(doctorRole)
+                    .username(doctorPhone)
+                    .passwordHash(passwordEncoder.encode("Doctor@123"))
+                    .active(true)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build();
+            userAccountRepository.save(taiKhoan);
+            log.info("Initialized the default doctor account: {}", doctorPhone);
         }
     }
 

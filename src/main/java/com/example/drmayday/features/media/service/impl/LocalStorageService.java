@@ -5,6 +5,7 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.features.media.service.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -33,13 +34,21 @@ public class LocalStorageService implements StorageService {
 
     private final Path rootLocation;
     private final String urlPrefix;
+    private final AttachmentUrlSigner attachmentUrlSigner;
 
+    public LocalStorageService(String uploadDir, String urlPrefix) {
+        this(uploadDir, urlPrefix, null);
+    }
+
+    @Autowired
     public LocalStorageService(
             @Value("${app.storage.upload-dir:${java.io.tmpdir}/drmayday-uploads/attachments}") String uploadDir,
-            @Value("${app.storage.url-prefix:http://localhost:9000/drmayday/attachments}") String urlPrefix) {
+            @Value("${app.storage.url-prefix:http://localhost:9000/drmayday/attachments}") String urlPrefix,
+            AttachmentUrlSigner attachmentUrlSigner) {
         this.rootLocation = Paths.get(uploadDir).toAbsolutePath().normalize();
         String trimmed = urlPrefix == null ? "" : urlPrefix.trim();
         this.urlPrefix = trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+        this.attachmentUrlSigner = attachmentUrlSigner;
         try {
             Files.createDirectories(this.rootLocation);
         } catch (IOException e) {
@@ -147,12 +156,17 @@ public class LocalStorageService implements StorageService {
 
     private String buildContentEndpointUrl(Long attachmentId) {
         String contentPath = "/api/v1/image-attachments/" + attachmentId + "/content";
+        String url;
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes) {
-            return ServletUriComponentsBuilder.fromCurrentContextPath()
+            url = ServletUriComponentsBuilder.fromCurrentContextPath()
                     .path(contentPath)
                     .toUriString();
+        } else {
+            url = contentPath;
         }
-        return contentPath;
+        return attachmentUrlSigner != null
+                ? attachmentUrlSigner.appendSignature(url, attachmentId)
+                : url;
     }
 
     private String sanitizeFilename(String rawName) {

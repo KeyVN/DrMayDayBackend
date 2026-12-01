@@ -88,7 +88,7 @@ class LesionPhotoControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] JSON hỏng hoặc thời điểm không có offset trả 2003")
+        @DisplayName("[Unhappy Path] JSON hỏng trả 2003, thời điểm không có offset (sai kiểu) trả 2002")
         void rejectsMalformedInput() throws Exception {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("{bad"))
                     .andExpect(status().isBadRequest())
@@ -96,7 +96,7 @@ class LesionPhotoControllerTest {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"thoi_diem_chup\":\"2026-11-29T10:00:00\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"));
+                    .andExpect(jsonPath("$.code").value("2002"));
         }
     }
 

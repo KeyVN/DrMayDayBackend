@@ -93,12 +93,12 @@ class LesionLocationControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thời điểm sai định dạng trả 2003 và nêu tên trường")
+        @DisplayName("[Unhappy Path] Thời điểm sai định dạng trả 2002 và nêu tên trường")
         void rejectsBadTimestamp() throws Exception {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"episode_id\":\"11\",\"thoi_diem_xuat_hien\":\"hom qua\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"))
+                    .andExpect(jsonPath("$.code").value("2002"))
                     .andExpect(jsonPath("$.message")
                             .value("Giá trị của trường thoi_diem_xuat_hien không đúng kiểu dữ liệu"));
         }

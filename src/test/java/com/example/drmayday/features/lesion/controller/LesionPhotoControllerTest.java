@@ -50,10 +50,10 @@ class LesionPhotoControllerTest {
 
     private static LesionPhotoResponse sample() {
         return LesionPhotoResponse.builder()
-                .photoId("71")
-                .attachmentId("41")
-                .episodeId("11")
-                .attachment(new LesionPhotoResponse.AttachmentLink("41", null))
+                .photoId(71L)
+                .attachmentId(41L)
+                .episodeId(11L)
+                .attachment(new LesionPhotoResponse.AttachmentLink(41L, null))
                 .build();
     }
 
@@ -62,23 +62,23 @@ class LesionPhotoControllerTest {
     class Create {
 
         @Test
-        @DisplayName("[Happy Path] Trả 201, mã 1001 và bỏ trường null cả trong attachment")
-        void returnsCreated() throws Exception {
+        @DisplayName("[Happy Path] Creates a photo and omits optional null fields")
+        void createLesionPhoto_validRequest_returnsCreated() throws Exception {
             when(service.createLesionPhoto(any())).thenReturn(sample());
 
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"attachment_id\":\"41\",\"episode_id\":\"11\"}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
-                    .andExpect(jsonPath("$.data.photo_id").value("71"))
+                    .andExpect(jsonPath("$.data.photo_id").value(71))
                     .andExpect(jsonPath("$.data.location_id").doesNotExist())
-                    .andExpect(jsonPath("$.data.attachment.attachment_id").value("41"))
-                    .andExpect(jsonPath("$.data.attachment.duong_dan_url").doesNotExist());
+                    .andExpect(jsonPath("$.data.attachment.attachment_id").value(41))
+                    .andExpect(jsonPath("$.data.attachment.file_url").doesNotExist());
         }
 
         @Test
-        @DisplayName("[Alternate Path] Không có body thì service nhận DTO rỗng")
-        void passesEmptyRequest() throws Exception {
+        @DisplayName("[Alternate Path] Delegates an empty body as an empty request DTO")
+        void createLesionPhoto_emptyBody_delegatesEmptyRequest() throws Exception {
             when(service.createLesionPhoto(any())).thenReturn(sample());
 
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON))
@@ -88,13 +88,13 @@ class LesionPhotoControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] JSON hỏng trả 2003, thời điểm không có offset (sai kiểu) trả 2002")
-        void rejectsMalformedInput() throws Exception {
+        @DisplayName("[Unhappy Path] Rejects malformed JSON and timestamps without offsets")
+        void createLesionPhoto_invalidJsonOrTimestamp_returnsBadRequest() throws Exception {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("{bad"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2003"));
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"thoi_diem_chup\":\"2026-11-29T10:00:00\"}"))
+                            .content("{\"captured_at\":\"2026-11-29T10:00:00\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2002"));
         }
@@ -105,19 +105,19 @@ class LesionPhotoControllerTest {
     class GetList {
 
         @Test
-        @DisplayName("[Happy Path] Chuyển location_id và episode_id vào service, trả 1000")
-        void returnsList() throws Exception {
+        @DisplayName("[Happy Path] Returns photos filtered by location and episode")
+        void getLesionPhotos_validFilters_returnsList() throws Exception {
             when(service.getLesionPhotos("31", "11")).thenReturn(List.of(sample()));
 
             mockMvc.perform(get(BASE).param("location_id", "31").param("episode_id", "11"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data[0].photo_id").value("71"));
+                    .andExpect(jsonPath("$.data[0].photo_id").value(71));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Không có query vẫn vào service để trả 2001")
-        void delegatesMissingFilters() throws Exception {
+        @DisplayName("[Unhappy Path] Delegates missing filters for required-parameter validation")
+        void getLesionPhotos_missingFilters_returnsBadRequest() throws Exception {
             when(service.getLesionPhotos(null, null))
                     .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu bộ lọc"));
 
@@ -132,20 +132,20 @@ class LesionPhotoControllerTest {
     class Edit {
 
         @Test
-        @DisplayName("[Happy Path] Trả 1000 và ảnh sau khi sửa")
-        void returnsUpdated() throws Exception {
+        @DisplayName("[Happy Path] Returns the updated photo")
+        void editLesionPhoto_validRequest_returnsUpdated() throws Exception {
             when(service.editLesionPhoto(eq("71"), any())).thenReturn(sample());
 
             mockMvc.perform(put(BASE + "/71").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"moc_tien_trien\":\"peak\"}"))
+                            .content("{\"progression_stage\":\"peak\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.photo_id").value("71"));
+                    .andExpect(jsonPath("$.data.photo_id").value(71));
         }
 
         @Test
-        @DisplayName("[Alternate Path] Không có body thì service nhận DTO rỗng")
-        void passesEmptyRequest() throws Exception {
+        @DisplayName("[Alternate Path] Delegates an empty body as an empty request DTO")
+        void editLesionPhoto_emptyBody_delegatesEmptyRequest() throws Exception {
             when(service.editLesionPhoto(eq("71"), any())).thenReturn(sample());
 
             mockMvc.perform(put(BASE + "/71").contentType(MediaType.APPLICATION_JSON))
@@ -155,8 +155,8 @@ class LesionPhotoControllerTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Ảnh không có trả 404 7003")
-        void returnsNotFound() throws Exception {
+        @DisplayName("[Exception Path] Returns not found when the photo does not exist")
+        void editLesionPhoto_missingPhoto_returnsNotFound() throws Exception {
             when(service.editLesionPhoto(eq("71"), any()))
                     .thenThrow(new AppException(ErrorCode.LESION_PHOTO_NOT_FOUND));
 
@@ -171,8 +171,8 @@ class LesionPhotoControllerTest {
     class Delete {
 
         @Test
-        @DisplayName("[Happy Path] Trả 1000 với thông báo xóa thành công")
-        void returnsSuccess() throws Exception {
+        @DisplayName("[Happy Path] Deletes photo metadata and returns success")
+        void deleteLesionPhoto_existingPhoto_returnsSuccess() throws Exception {
             mockMvc.perform(delete(BASE + "/71"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
@@ -182,8 +182,8 @@ class LesionPhotoControllerTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Không phải chủ trả 403 3106")
-        void returnsForbidden() throws Exception {
+        @DisplayName("[Exception Path] Forbids deleting another patient's photo")
+        void deleteLesionPhoto_foreignPatient_returnsForbidden() throws Exception {
             doThrow(new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA))
                     .when(service).deleteLesionPhoto("71");
 

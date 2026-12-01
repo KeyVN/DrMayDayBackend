@@ -17,38 +17,38 @@ import java.time.OffsetDateTime;
 public class LesionEpisodeResponse {
 
     @JsonProperty("episode_id")
-    private String episodeId;
+    private Long episodeId;
 
     @JsonProperty("patient_id")
-    private String patientId;
+    private Long patientId;
 
-    @JsonProperty("ho_so_man_id")
-    private String hoSoManId;
+    @JsonProperty("chronic_record_id")
+    private Long hoSoManId;
 
-    @JsonProperty("ten_dot_ton_thuong_da")
+    @JsonProperty("lesion_episode_name")
     private String tenDotTonThuongDa;
 
-    @JsonProperty("thoi_diem_xuat_hien")
+    @JsonProperty("onset_at")
     private OffsetDateTime thoiDiemXuatHien;
 
-    @JsonProperty("hoan_canh_xuat_hien")
+    @JsonProperty("occurrence_context")
     private String hoanCanhXuatHien;
 
-    @JsonProperty("hoan_canh_xuat_hien_khac")
+    @JsonProperty("other_occurrence_context")
     private String hoanCanhXuatHienKhac;
 
-    @JsonProperty("ten_thuoc_dung_gan_thoi_diem_xuat_hien")
+    @JsonProperty("medication_used_near_onset")
     private String tenThuocDungGanThoiDiemXuatHien;
 
-    @JsonProperty("thoi_gian_dung_thuoc_truoc_khi_xuat_hien")
+    @JsonProperty("medication_duration_before_onset")
     private String thoiGianDungThuocTruocKhiXuatHien;
 
-    @JsonProperty("don_vi_thoi_gian")
+    @JsonProperty("time_unit")
     private String donViThoiGian;
 
-    @JsonProperty("chi_tiet_dot_ton_thuong")
+    @JsonProperty("episode_details")
     private String chiTietDotTonThuong;
 
-    @JsonProperty("thoi_diem_tao")
+    @JsonProperty("created_at")
     private OffsetDateTime thoiDiemTao;
 }

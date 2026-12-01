@@ -145,11 +145,11 @@ class LesionLocationServiceImplTest {
     }
 
     @Nested
-    @DisplayName("createLesionLocation")
+    @DisplayName("LESION_CREATE_LESION_LOCATION")
     class Create {
 
         @Test
-        @DisplayName("[Happy Path] Trim, chuẩn hóa Khác thành Khac, đơn vị chữ thường, chuỗi rỗng thành NULL")
+        @DisplayName("[Happy Path] Trims values, normalizes Khac and time unit, and maps blank optional text to null")
         void createsNormalizedLocation() {
             givenOwnedEpisode();
             givenSaveSucceeds();
@@ -163,8 +163,8 @@ class LesionLocationServiceImplTest {
                     .durationUnit("HOUR")
                     .build());
 
-            assertEquals(String.valueOf(LOCATION_ID), response.getLocationId());
-            assertEquals(String.valueOf(EPISODE_ID), response.getEpisodeId());
+            assertEquals(LOCATION_ID, response.getLocationId());
+            assertEquals(EPISODE_ID, response.getEpisodeId());
             assertEquals("Canh tay", response.getBodyLocation());
             assertNull(response.getRelatedMedicationName());
             assertEquals("Khac", response.getOnsetContext());
@@ -173,7 +173,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Thời điểm tạo theo UTC, làm tròn xuống micro giây như cột TIMESTAMPTZ")
+        @DisplayName("[Happy Path] Stores created_at in UTC with database microsecond precision")
         void setsCreatedAtAsStored() {
             givenOwnedEpisode();
             givenSaveSucceeds();
@@ -191,7 +191,7 @@ class LesionLocationServiceImplTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"", "   "})
-        @DisplayName("[Unhappy Path] Thiếu episode_id trả 2001")
+        @DisplayName("[Unhappy Path] Rejects a missing episode_id with 2001")
         void rejectsBlankEpisodeId(String episodeId) {
             assertCode(ErrorCode.MISSING_REQUIRED_PARAMETER,
                     () -> service.createLesionLocation(validCreate().episodeId(episodeId).build()));
@@ -199,21 +199,21 @@ class LesionLocationServiceImplTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"abc", "0", "-1", "99999999999999999999"})
-        @DisplayName("[Unhappy Path] episode_id không phải số nguyên dương trả 2003")
+        @DisplayName("[Unhappy Path] Rejects a non-positive or malformed episode_id with 2003")
         void rejectsInvalidEpisodeId(String episodeId) {
             assertCode(ErrorCode.INVALID_PARAMETER_VALUE,
                     () -> service.createLesionLocation(validCreate().episodeId(episodeId).build()));
         }
 
         @Test
-        @DisplayName("[Exception Path] Đợt không có trả 7001")
+        @DisplayName("[Exception Path] Returns 7001 when the episode does not exist")
         void rejectsMissingEpisode() {
             assertCode(ErrorCode.LESION_EPISODE_NOT_FOUND,
                     () -> service.createLesionLocation(validCreate().build()));
         }
 
         @Test
-        @DisplayName("[Exception Path] Đợt của người khác trả 3106, kiểm trước vi_tri_co_the")
+        @DisplayName("[Exception Path] Denies a foreign episode before validating body_location")
         void rejectsForeignEpisode() {
             givenEpisode();
             givenCaller(999L);
@@ -223,7 +223,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Không có UserAccount trả 3106, không rơi về account id")
+        @DisplayName("[Exception Path] Denies access when the account is missing instead of falling back to its id")
         void rejectsMissingAccount() {
             when(episodeRepository.findById(EPISODE_ID)).thenReturn(Optional.of(SkinLesionEpisode.builder()
                     .skinLesionEpisodeId(EPISODE_ID)
@@ -235,7 +235,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Tài khoản không có Person trả 3106")
+        @DisplayName("[Exception Path] Denies access when the account has no person identity")
         void rejectsAccountWithoutPerson() {
             givenEpisode();
             when(userAccountRepository.findById(ACCOUNT_ID))
@@ -247,7 +247,7 @@ class LesionLocationServiceImplTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"", "   "})
-        @DisplayName("[Unhappy Path] vi_tri_co_the rỗng trả 7005")
+        @DisplayName("[Unhappy Path] Rejects a blank body_location with 7005")
         void rejectsBlankBodyLocation(String bodyLocation) {
             givenOwnedEpisode();
 
@@ -262,7 +262,7 @@ class LesionLocationServiceImplTest {
                 "1,1,101,1",
                 "1,1,1,256"
         })
-        @DisplayName("[Unhappy Path] Chuỗi vượt độ dài cột trả 2003")
+        @DisplayName("[Unhappy Path] Rejects text that exceeds the database column length")
         void rejectsTooLongText(int body, int medication, int duration, int context) {
             givenOwnedEpisode();
             CreateLesionLocationRequest request = validCreate()
@@ -283,7 +283,7 @@ class LesionLocationServiceImplTest {
                 "NULL,Chi tiet,NULL",
                 "NULL,NULL,week"
         }, nullValues = "NULL")
-        @DisplayName("[Unhappy Path] Cặp hoàn cảnh sai hoặc đơn vị lạ trả 2003")
+        @DisplayName("[Unhappy Path] Rejects inconsistent occurrence context or an unsupported time unit")
         void rejectsInvalidContextOrUnit(String context, String other, String unit) {
             givenOwnedEpisode();
             CreateLesionLocationRequest request = validCreate()
@@ -302,7 +302,7 @@ class LesionLocationServiceImplTest {
                 "23514,INVALID_PARAMETER_VALUE",
                 "22021,INVALID_PARAMETER_VALUE"
         })
-        @DisplayName("[Exception Path] Lỗi database đổi thành mã rõ ràng, không phải 9999")
+        @DisplayName("[Exception Path] Maps database constraints to specific application errors")
         void translatesDatabaseErrors(String sqlState, ErrorCode expected) {
             givenOwnedEpisode();
             when(locationRepository.saveAndFlush(any())).thenThrow(sqlError(sqlState));
@@ -312,7 +312,7 @@ class LesionLocationServiceImplTest {
 
         // covers: AC-3
         @Test
-        @DisplayName("[Alternate Path] Chuỗi dài đúng bằng giới hạn cột, đo sau khi trim, được chấp nhận")
+        @DisplayName("[Alternate Path] Accepts trimmed text exactly at the database column limit")
         void acceptsTextAtColumnLimit() {
             givenOwnedEpisode();
             givenSaveSucceeds();
@@ -332,7 +332,7 @@ class LesionLocationServiceImplTest {
 
         // covers: AC-3
         @Test
-        @DisplayName("[Alternate Path] Trường không bắt buộc chỉ có khoảng trắng được lưu là NULL")
+        @DisplayName("[Alternate Path] Stores whitespace-only optional fields as null")
         void storesBlankOptionalFieldsAsNull() {
             givenOwnedEpisode();
             givenSaveSucceeds();
@@ -354,11 +354,11 @@ class LesionLocationServiceImplTest {
     }
 
     @Nested
-    @DisplayName("getLesionLocations")
+    @DisplayName("LESION_GET_LESION_LOCATIONS")
     class GetList {
 
         @Test
-        @DisplayName("[Happy Path] Chủ đợt nhận danh sách theo thứ tự của repository")
+        @DisplayName("[Happy Path] Returns the owner's locations in repository order")
         void listsForOwner() {
             givenOwnedEpisode();
             when(locationRepository.findByEpisodeOrdered(EPISODE_ID)).thenReturn(List.of(
@@ -367,12 +367,12 @@ class LesionLocationServiceImplTest {
 
             List<LesionLocationResponse> result = service.getLesionLocations("11");
 
-            assertEquals(List.of("2", "1"), result.stream().map(LesionLocationResponse::getLocationId).toList());
+            assertEquals(List.of(2L, 1L), result.stream().map(response -> response.getLocationId()).toList());
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"bac_si", "admin"})
-        @DisplayName("[Alternate Path] Bác sĩ và admin xem mọi đợt, không cần UserAccount")
+        @DisplayName("[Alternate Path] Allows doctors and admins to list locations without an account lookup")
         void listsForStaff(String role) {
             logIn(role);
             givenEpisode();
@@ -384,7 +384,7 @@ class LesionLocationServiceImplTest {
 
         // covers: AC-4
         @Test
-        @DisplayName("[Unhappy Path] episode_id sai dạng trả 2003, bác sĩ hỏi đợt không có vẫn nhận 7001")
+        @DisplayName("[Unhappy Path] Rejects malformed episode_id and returns 7001 for a missing episode")
         void rejectsInvalidIdAndMissingEpisodeForStaff() {
             assertCode(ErrorCode.INVALID_PARAMETER_VALUE, () -> service.getLesionLocations("abc"));
 
@@ -393,7 +393,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Bệnh nhân khác trả 3106")
+        @DisplayName("[Exception Path] Denies a patient who does not own the episode")
         void rejectsForeignPatient() {
             givenEpisode();
             givenCaller(999L);
@@ -402,7 +402,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] episode_id thiếu trả 2001, đợt không có trả 7001")
+        @DisplayName("[Unhappy Path] Returns 2001 for a missing episode_id and 7001 for an unknown episode")
         void rejectsBadEpisode() {
             assertCode(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.getLesionLocations(null));
             assertCode(ErrorCode.LESION_EPISODE_NOT_FOUND, () -> service.getLesionLocations("11"));
@@ -410,7 +410,7 @@ class LesionLocationServiceImplTest {
     }
 
     @Nested
-    @DisplayName("editLesionLocation")
+    @DisplayName("LESION_EDIT_LESION_LOCATION")
     class Edit {
 
         private LesionLocationResponse edit(UpdateLesionLocationRequest request) {
@@ -418,7 +418,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Trường null giữ nguyên, chuỗi rỗng xóa trường chữ")
+        @DisplayName("[Happy Path] Preserves null fields and clears text fields sent as blank")
         void keepsNullAndClearsBlank() {
             givenOwnedLocation();
             givenSaveSucceeds();
@@ -441,7 +441,7 @@ class LesionLocationServiceImplTest {
                 "'',NULL,NULL,NULL",
                 "Khác,NULL,Khac,Stress"
         }, nullValues = "NULL")
-        @DisplayName("[Alternate Path] Ghép hoàn cảnh gửi lên với giá trị đang lưu")
+        @DisplayName("[Alternate Path] Combines the supplied occurrence context with the stored value")
         void mergesOnsetContext(String context, String other, String expectedContext, String expectedOther) {
             givenOwnedLocation();
             givenSaveSucceeds();
@@ -456,7 +456,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Không gửi trường nào thì không ghi database")
+        @DisplayName("[Alternate Path] Performs no database write when no fields are supplied")
         void skipsWriteWhenEmpty() {
             givenOwnedLocation();
 
@@ -467,7 +467,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] vi_tri_co_the gửi rỗng trả 7005")
+        @DisplayName("[Unhappy Path] Rejects a blank body_location with 7005")
         void rejectsBlankBodyLocation() {
             givenOwnedLocation();
 
@@ -476,7 +476,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] id rỗng trả 2001, sai dạng trả 2003, không có trả 7002")
+        @DisplayName("[Unhappy Path] Returns 2001 for a blank id, 2003 for an invalid id, and 7002 when absent")
         void rejectsBadId() {
             UpdateLesionLocationRequest request = new UpdateLesionLocationRequest();
 
@@ -486,7 +486,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Vị trí của người khác trả 3106 dù body rỗng")
+        @DisplayName("[Exception Path] Denies access to a foreign location before validating the request body")
         void rejectsForeignLocation() {
             givenLocation();
             givenEpisode();
@@ -497,7 +497,7 @@ class LesionLocationServiceImplTest {
 
         // covers: AC-3, AC-5
         @Test
-        @DisplayName("[Happy Path] Cập nhật từng trường theo giá trị gửi lên, đã trim và chuẩn hóa")
+        @DisplayName("[Happy Path] Updates supplied fields after trimming and normalization")
         void updatesEverySentField() {
             givenOwnedLocation();
             givenSaveSucceeds();
@@ -520,7 +520,7 @@ class LesionLocationServiceImplTest {
 
         // covers: AC-5
         @Test
-        @DisplayName("[Alternate Path] Gửi lại đúng giá trị cũ vẫn ghi và đổi thời điểm cập nhật, giữ thời điểm tạo")
+        @DisplayName("[Alternate Path] Updates the modified timestamp when resending unchanged values")
         void writesWhenValueUnchanged() {
             LesionLocation location = givenLocation();
             givenEpisode();
@@ -542,7 +542,7 @@ class LesionLocationServiceImplTest {
                 "An uong,Chi tiet,NULL",
                 "NULL,NULL,week"
         }, nullValues = "NULL")
-        @DisplayName("[Unhappy Path] Cặp hoàn cảnh đích sai hoặc đơn vị lạ trả 2003 và không ghi")
+        @DisplayName("[Unhappy Path] Rejects invalid occurrence context or time unit without writing")
         void rejectsInvalidContextOrUnit(String context, String other, String unit) {
             givenOwnedLocation();
             UpdateLesionLocationRequest request = UpdateLesionLocationRequest.builder()
@@ -557,7 +557,7 @@ class LesionLocationServiceImplTest {
 
         // covers: AC-3, AC-5
         @Test
-        @DisplayName("[Unhappy Path] Gửi _khac khi hoàn cảnh đang lưu không phải Khac trả 2003")
+        @DisplayName("[Unhappy Path] Rejects other_occurrence_context unless occurrence_context is Khac")
         void rejectsDetailWhenStoredContextIsNotOther() {
             LesionLocation location = givenLocation();
             location.setOnsetContext("An uong");
@@ -576,7 +576,7 @@ class LesionLocationServiceImplTest {
                 "1,256,1",
                 "1,1,101"
         })
-        @DisplayName("[Unhappy Path] Sửa với chuỗi vượt độ dài cột trả 2003")
+        @DisplayName("[Unhappy Path] Rejects updated text that exceeds the database column length")
         void rejectsTooLongText(int body, int medication, int duration) {
             givenOwnedLocation();
             UpdateLesionLocationRequest request = UpdateLesionLocationRequest.builder()
@@ -590,7 +590,7 @@ class LesionLocationServiceImplTest {
 
         // covers: AC-5
         @Test
-        @DisplayName("[Exception Path] Kiểm chủ sở hữu trước các trường: vị trí người khác trả 3106, không phải 7005")
+        @DisplayName("[Exception Path] Checks ownership before fields and returns 3106 for a foreign location")
         void checksOwnerBeforeFields() {
             givenLocation();
             givenEpisode();
@@ -602,7 +602,7 @@ class LesionLocationServiceImplTest {
 
         // covers: AC-3
         @Test
-        @DisplayName("[Exception Path] Database từ chối vì CHECK khi sửa trả 2003")
+        @DisplayName("[Exception Path] Maps a database CHECK violation during update to 2003")
         void translatesCheckViolation() {
             givenOwnedLocation();
             when(locationRepository.saveAndFlush(any())).thenThrow(sqlError("23514"));
@@ -612,7 +612,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Vị trí bị xóa song song trả 7002")
+        @DisplayName("[Exception Path] Returns 7002 when the location is concurrently deleted")
         void translatesConcurrentDelete() {
             givenOwnedLocation();
             when(locationRepository.saveAndFlush(any()))
@@ -624,7 +624,7 @@ class LesionLocationServiceImplTest {
     }
 
     @Nested
-    @DisplayName("deleteLesionLocation")
+    @DisplayName("LESION_DELETE_LESION_LOCATION")
     class Delete {
 
         private void delete() {
@@ -632,7 +632,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Xóa vị trí không có ảnh")
+        @DisplayName("[Happy Path] Deletes a location without photos")
         void deletesLocation() {
             givenOwnedLocation();
 
@@ -643,7 +643,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Vị trí còn ảnh trả 7009 với thông báo về vị trí")
+        @DisplayName("[Unhappy Path] Rejects deletion when photos still reference the location")
         void rejectsLocationWithPhotos() {
             givenOwnedLocation();
             when(photoRepository.existsByLesionLocationId(LOCATION_ID)).thenReturn(true);
@@ -656,7 +656,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Ảnh gắn vào đúng lúc xóa (23503) trả 7009")
+        @DisplayName("[Exception Path] Maps a concurrent photo attachment to 7009")
         void translatesForeignKeyViolation() {
             givenOwnedLocation();
             org.mockito.Mockito.doThrow(sqlError("23503")).when(locationRepository).flush();
@@ -665,7 +665,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Xóa song song, lệnh thua nhận 7002")
+        @DisplayName("[Exception Path] Returns 7002 when a concurrent delete wins")
         void translatesConcurrentDelete() {
             givenOwnedLocation();
             org.mockito.Mockito.doThrow(new ObjectOptimisticLockingFailureException(LesionLocation.class, LOCATION_ID))
@@ -676,7 +676,7 @@ class LesionLocationServiceImplTest {
 
         // covers: AC-6
         @Test
-        @DisplayName("[Unhappy Path] id rỗng trả 2001, sai dạng trả 2003")
+        @DisplayName("[Unhappy Path] Returns 2001 for a blank id and 2003 for an invalid id")
         void rejectsBadId() {
             assertCode(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.deleteLesionLocation(" "));
             assertCode(ErrorCode.INVALID_PARAMETER_VALUE, () -> service.deleteLesionLocation("abc"));
@@ -684,7 +684,7 @@ class LesionLocationServiceImplTest {
 
         // covers: AC-6
         @Test
-        @DisplayName("[Exception Path] Lỗi database không phải khóa ngoại được ném tiếp, không đổi thành 7009")
+        @DisplayName("[Exception Path] Rethrows unrelated database errors without mapping them to 7009")
         void rethrowsOtherDatabaseErrors() {
             givenOwnedLocation();
             DataIntegrityViolationException error = sqlError("23514");
@@ -694,7 +694,7 @@ class LesionLocationServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Vị trí không có trả 7002, của người khác trả 3106")
+        @DisplayName("[Exception Path] Returns 7002 for a missing location and denies a foreign location")
         void rejectsMissingOrForeign() {
             assertCode(ErrorCode.LESION_LOCATION_NOT_FOUND, this::delete);
 

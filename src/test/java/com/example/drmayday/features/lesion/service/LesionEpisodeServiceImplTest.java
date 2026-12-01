@@ -112,8 +112,8 @@ class LesionEpisodeServiceImplTest {
             });
 
             LesionEpisodeResponse res = lesionEpisodeService.createLesionEpisode(req);
-            assertEquals("201", res.getEpisodeId());
-            assertEquals("2", res.getPatientId());
+            assertEquals(201L, res.getEpisodeId());
+            assertEquals(2L, res.getPatientId());
             assertNull(res.getHoSoManId());
             assertNull(res.getThoiDiemXuatHien());
             assertEquals("Đợt bùng phát sau ăn hải sản", res.getTenDotTonThuongDa());
@@ -146,8 +146,8 @@ class LesionEpisodeServiceImplTest {
             });
 
             LesionEpisodeResponse res = lesionEpisodeService.createLesionEpisode(req);
-            assertEquals("202", res.getEpisodeId());
-            assertEquals("10", res.getHoSoManId());
+            assertEquals(202L, res.getEpisodeId());
+            assertEquals(10L, res.getHoSoManId());
             assertEquals("Khac", res.getHoanCanhXuatHien());
             assertEquals("Đổi thời tiết", res.getHoanCanhXuatHienKhac());
             assertEquals(onset, res.getThoiDiemXuatHien());
@@ -249,7 +249,6 @@ class LesionEpisodeServiceImplTest {
 
             // Doctor/Admin bypasses patient restriction
             setSecurityUser(3L, "0912345679", "bac_si");
-            when(userAccountRepository.findById(3L)).thenReturn(Optional.empty());
             when(skinLesionEpisodeRepository.findByChronicMedicalRecordIdOrderByOnsetAtDesc(CHRONIC_RECORD_ID))
                     .thenReturn(List.of(ep1));
             assertEquals(1, lesionEpisodeService.getMyLesionEpisodes("10").size());
@@ -275,6 +274,14 @@ class LesionEpisodeServiceImplTest {
             assertEquals(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, assertThrows(AppException.class, () ->
                     lesionEpisodeService.getMyLesionEpisodes("10")).getErrorCode());
         }
+
+        @Test
+        @DisplayName("[Exception Path] Rejects a missing account even when its id matches a patient id")
+        void getMyLesionEpisodes_missingAccount_rejectsInsteadOfFallingBackToAccountId() {
+            assertEquals(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, assertThrows(AppException.class, () ->
+                    lesionEpisodeService.getMyLesionEpisodes(null)).getErrorCode());
+            verify(skinLesionEpisodeRepository, never()).findByPatientIdOrderByOnsetAtDesc(any());
+        }
     }
 
     @Nested
@@ -287,10 +294,10 @@ class LesionEpisodeServiceImplTest {
             SkinLesionEpisode ep = SkinLesionEpisode.builder().skinLesionEpisodeId(200L).patientId(PATIENT_ID).episodeName("A").build();
             when(skinLesionEpisodeRepository.findById(200L)).thenReturn(Optional.of(ep));
             mockUserAccount(PATIENT_ID, PATIENT_ID);
-            assertEquals("200", lesionEpisodeService.getLesionEpisode("200").getEpisodeId());
+            assertEquals(200L, lesionEpisodeService.getLesionEpisode("200").getEpisodeId());
 
             setSecurityUser(3L, "0912345679", "bac_si");
-            assertEquals("200", lesionEpisodeService.getLesionEpisode("200").getEpisodeId());
+            assertEquals(200L, lesionEpisodeService.getLesionEpisode("200").getEpisodeId());
 
             setSecurityUser(OTHER_PATIENT_ID, "0912000099", "patient");
             when(userAccountRepository.findById(OTHER_PATIENT_ID)).thenReturn(Optional.empty());

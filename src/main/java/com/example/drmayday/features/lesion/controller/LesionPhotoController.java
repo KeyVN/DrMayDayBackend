@@ -31,7 +31,7 @@ public class LesionPhotoController {
         this.lesionPhotoService = lesionPhotoService;
     }
 
-    /** LESION_CREATE_LESION_PHOTO */
+    /** LESION_CREATE_LESION_PHOTO - Links an uploaded image to its episode or location. */
     @PostMapping
     @PreAuthorize("hasAnyRole('PATIENT')")
     public ResponseEntity<BaseResponse<LesionPhotoResponse>> createLesionPhoto(
@@ -42,7 +42,7 @@ public class LesionPhotoController {
                 .body(BaseResponse.created(response));
     }
 
-    /** LESION_GET_LESION_PHOTOS */
+    /** LESION_GET_LESION_PHOTOS - Lists photos filtered by episode and/or location. */
     @GetMapping
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<List<LesionPhotoResponse>>> getLesionPhotos(
@@ -51,22 +51,22 @@ public class LesionPhotoController {
         return ResponseEntity.ok(BaseResponse.ok(lesionPhotoService.getLesionPhotos(locationId, episodeId)));
     }
 
-    /** LESION_EDIT_LESION_PHOTO */
-    @PutMapping("/{id}")
+    /** LESION_EDIT_LESION_PHOTO - Updates clinical photo fields without changing its file or parents. */
+    @PutMapping("/{photo_id}")
     @PreAuthorize("hasAnyRole('PATIENT')")
     public ResponseEntity<BaseResponse<LesionPhotoResponse>> editLesionPhoto(
-            @PathVariable("id") String id,
+            @PathVariable("photo_id") String photoId,
             @Valid @RequestBody(required = false) UpdateLesionPhotoRequest request) {
         LesionPhotoResponse response = lesionPhotoService.editLesionPhoto(
-                id, request != null ? request : new UpdateLesionPhotoRequest());
+                photoId, request != null ? request : new UpdateLesionPhotoRequest());
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
 
-    /** LESION_DELETE_LESION_PHOTO */
-    @DeleteMapping("/{id}")
+    /** LESION_DELETE_LESION_PHOTO - Deletes clinical metadata without removing the attachment. */
+    @DeleteMapping("/{photo_id}")
     @PreAuthorize("hasAnyRole('PATIENT')")
-    public ResponseEntity<BaseResponse<Void>> deleteLesionPhoto(@PathVariable("id") String id) {
-        lesionPhotoService.deleteLesionPhoto(id);
+    public ResponseEntity<BaseResponse<Void>> deleteLesionPhoto(@PathVariable("photo_id") String photoId) {
+        lesionPhotoService.deleteLesionPhoto(photoId);
         return ResponseEntity.ok(BaseResponse.success("Xóa ảnh tổn thương thành công", null));
     }
 }

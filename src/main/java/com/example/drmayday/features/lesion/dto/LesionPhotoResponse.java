@@ -18,21 +18,21 @@ import java.time.OffsetDateTime;
 public class LesionPhotoResponse {
 
     @JsonProperty("photo_id")
-    private String photoId;
+    private Long photoId;
 
     @JsonProperty("attachment_id")
-    private String attachmentId;
+    private Long attachmentId;
 
     @JsonProperty("episode_id")
-    private String episodeId;
+    private Long episodeId;
 
     @JsonProperty("location_id")
-    private String locationId;
+    private Long locationId;
 
-    @JsonProperty("thoi_diem_chup")
+    @JsonProperty("captured_at")
     private OffsetDateTime photographedAt;
 
-    @JsonProperty("moc_tien_trien")
+    @JsonProperty("progression_stage")
     private String progressionMilestone;
 
     @JsonProperty("diem_ngua_nrs")
@@ -44,16 +44,16 @@ public class LesionPhotoResponse {
     @JsonProperty("diem_bong_rat_nrs")
     private Short burningNrsScore;
 
-    @JsonProperty("so_luong_not_san")
+    @JsonProperty("wheal_count")
     private Integer whealCount;
 
-    @JsonProperty("chi_so_auas_cuc_bo")
+    @JsonProperty("local_auas_index")
     private BigDecimal localAuasIndex;
 
-    @JsonProperty("url_anh")
+    @JsonProperty("photo_url")
     private String imageUrl;
 
-    @JsonProperty("thoi_diem_tao")
+    @JsonProperty("created_at")
     private OffsetDateTime createdAt;
 
     @JsonProperty("attachment")
@@ -66,9 +66,9 @@ public class LesionPhotoResponse {
     public static class AttachmentLink {
 
         @JsonProperty("attachment_id")
-        private String attachmentId;
+        private Long attachmentId;
 
-        @JsonProperty("duong_dan_url")
+        @JsonProperty("file_url")
         private String url;
     }
 }

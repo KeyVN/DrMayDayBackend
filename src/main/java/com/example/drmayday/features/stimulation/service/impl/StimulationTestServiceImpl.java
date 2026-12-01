@@ -5,11 +5,9 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.SecurityUtils;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.MedicalVisit;
-import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.ProvocationTestResult;
 import com.example.drmayday.entity.ProvocationTestSession;
 import com.example.drmayday.entity.ProvocationTestType;
-import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.stimulation.dto.StimulationTestResultInput;
 import com.example.drmayday.features.stimulation.dto.StimulationTestResultResponse;
 import com.example.drmayday.features.stimulation.dto.StimulationTestSessionDetailResponse;
@@ -103,10 +101,10 @@ public class StimulationTestServiceImpl implements StimulationTestService {
                 .findByProvocationTestSessionIdOrderByProvocationTestResultIdAsc(session.getProvocationTestSessionId());
 
         Set<Long> typeIds = results.stream()
-                .map(ProvocationTestResult::getProvocationTestTypeId)
+            .map(result -> result.getProvocationTestTypeId())
                 .collect(Collectors.toSet());
         Map<Long, ProvocationTestType> typesById = testTypeRepository.findAllById(typeIds).stream()
-                .collect(Collectors.toMap(ProvocationTestType::getProvocationTestId, t -> t));
+                .collect(Collectors.toMap(t -> t.getProvocationTestId(), t -> t));
 
         List<StimulationTestResultResponse> resultResponses = results.stream()
                 .map(r -> toResultResponse(r, typesById.get(r.getProvocationTestTypeId())))
@@ -197,8 +195,8 @@ public class StimulationTestServiceImpl implements StimulationTestService {
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
         Long currentUserId = SecurityUtils.getCurrentUserId();
         Long currentPersonId = userAccountRepository.findById(currentUserId)
-                .map(UserAccount::getPerson)
-                .map(Person::getPersonId)
+            .map(account -> account.getPerson())
+                .map(person -> person.getPersonId())
                 .orElse(currentUserId);
         if (!record.getPatientId().equals(currentPersonId)) {
             throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);

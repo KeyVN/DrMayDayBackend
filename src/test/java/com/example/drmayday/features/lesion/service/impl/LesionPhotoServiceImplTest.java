@@ -215,32 +215,32 @@ class LesionPhotoServiceImplTest {
                 new Rejected("đau -1", range, "diem_dau_nrs", fields(null, null, "-1", null, null, null, null)),
                 new Rejected("rát 10.5", range, "diem_bong_rat_nrs", fields(null, null, null, "10.5", null, null, null)),
                 new Rejected("đau 3.5", bad, "diem_dau_nrs", fields(null, null, "3.5", null, null, null, null)),
-                new Rejected("nốt sẩn âm", range, "so_luong_not_san không được âm",
+                new Rejected("nốt sẩn âm", range, "wheal_count must not be negative",
                         fields(null, null, null, null, "-1", null, null)),
-                new Rejected("nốt sẩn tràn int", bad, "so_luong_not_san",
+                new Rejected("nốt sẩn tràn int", bad, "wheal_count",
                         fields(null, null, null, null, "2147483648", null, null)),
-                new Rejected("nốt sẩn số lẻ", bad, "so_luong_not_san", fields(null, null, null, null, "1.5", null, null)),
-                new Rejected("AUAS âm", bad, "chi_so_auas_cuc_bo", fields(null, null, null, null, null, "-0.01", null)),
-                new Rejected("AUAS 1000", bad, "chi_so_auas_cuc_bo", fields(null, null, null, null, null, "1000", null)),
-                new Rejected("AUAS 3 số lẻ", bad, "chi_so_auas_cuc_bo",
+                new Rejected("nốt sẩn số lẻ", bad, "wheal_count", fields(null, null, null, null, "1.5", null, null)),
+                new Rejected("AUAS âm", bad, "local_auas_index", fields(null, null, null, null, null, "-0.01", null)),
+                new Rejected("AUAS 1000", bad, "local_auas_index", fields(null, null, null, null, null, "1000", null)),
+                new Rejected("AUAS 3 số lẻ", bad, "local_auas_index",
                         fields(null, null, null, null, null, "1.234", null)),
-                new Rejected("url 501 ký tự", bad, "url_anh",
+                new Rejected("url 501 ký tự", bad, "photo_url",
                         fields(null, null, null, null, null, null, "http://a.test/" + "a".repeat(487))),
-                new Rejected("url không có host", bad, "url_anh",
+                new Rejected("url không có host", bad, "photo_url",
                         fields(null, null, null, null, null, null, "http:///a.jpg")),
-                new Rejected("url tương đối", bad, "url_anh", fields(null, null, null, null, null, null, "/a.jpg")),
-                new Rejected("url ftp", bad, "url_anh", fields(null, null, null, null, null, null, "ftp://a.test/x")),
-                new Rejected("url javascript", bad, "url_anh",
+                new Rejected("url tương đối", bad, "photo_url", fields(null, null, null, null, null, null, "/a.jpg")),
+                new Rejected("url ftp", bad, "photo_url", fields(null, null, null, null, null, null, "ftp://a.test/x")),
+                new Rejected("url javascript", bad, "photo_url",
                         fields(null, null, null, null, null, null, "javascript:alert(1)")),
-                new Rejected("url có khoảng trắng", bad, "url_anh",
+                new Rejected("url có khoảng trắng", bad, "photo_url",
                         fields(null, null, null, null, null, null, "http://a.test/a b")),
                 new Rejected("mốc lỗi báo trước điểm lỗi", stage, "Mốc tiến triển",
                         fields("end", "12", null, null, null, null, null)),
                 new Rejected("điểm lỗi báo trước nốt sẩn lỗi", range, "diem_ngua_nrs",
                         fields(null, "12", null, null, "1.5", null, null)),
-                new Rejected("nốt sẩn lỗi báo trước AUAS lỗi", range, "so_luong_not_san",
+                new Rejected("nốt sẩn lỗi báo trước AUAS lỗi", range, "wheal_count",
                         fields(null, null, null, null, "-1", "1000", null)),
-                new Rejected("AUAS lỗi báo trước url lỗi", bad, "chi_so_auas_cuc_bo",
+                new Rejected("AUAS lỗi báo trước url lỗi", bad, "local_auas_index",
                         fields(null, null, null, null, null, "1000", "ftp://a")));
     }
 
@@ -251,11 +251,11 @@ class LesionPhotoServiceImplTest {
     }
 
     @Nested
-    @DisplayName("createLesionPhoto")
+    @DisplayName("LESION_CREATE_LESION_PHOTO")
     class Create {
 
         @Test
-        @DisplayName("[Happy Path] Lưu thời điểm theo UTC micro giây và trả đường dẫn tệp")
+        @DisplayName("[Happy Path] Stores captured_at in UTC precision and returns the attachment URL")
         void createsPhoto() {
             givenOwnedEpisodeAndImage();
             when(photoRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
@@ -276,7 +276,7 @@ class LesionPhotoServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Chỉ có location_id thì ghi đợt của vị trí")
+        @DisplayName("[Alternate Path] Resolves episode_id from location_id when no episode is supplied")
         void fillsEpisodeFromLocation() {
             givenOwnedEpisodeAndImage();
             givenLocation(EPISODE_ID);
@@ -285,12 +285,12 @@ class LesionPhotoServiceImplTest {
             LesionPhotoResponse response = service.createLesionPhoto(
                     request().episodeId("").locationId(String.valueOf(LOCATION_ID)).build());
 
-            assertEquals(String.valueOf(EPISODE_ID), response.getEpisodeId());
-            assertEquals(String.valueOf(LOCATION_ID), response.getLocationId());
+            assertEquals(EPISODE_ID, response.getEpisodeId());
+            assertEquals(LOCATION_ID, response.getLocationId());
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu trường 2001, id sai 2003, thiếu đợt và vị trí 7008, đúng thứ tự")
+        @DisplayName("[Unhappy Path] Validates required fields and parent ids in the specified order")
         void rejectsInOrder() {
             assertEquals(ErrorCode.MISSING_REQUIRED_PARAMETER,
                     codeOf(() -> service.createLesionPhoto(new CreateLesionPhotoRequest())));
@@ -305,7 +305,7 @@ class LesionPhotoServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Tệp không có 6005, của người khác 3106, không phải ảnh 6001")
+        @DisplayName("[Exception Path] Rejects missing, foreign, or non-image attachments")
         void checksAttachment() {
             when(attachmentRepository.findById(ATTACHMENT_ID)).thenReturn(Optional.empty());
             assertEquals(ErrorCode.ATTACHMENT_NOT_FOUND,
@@ -330,7 +330,7 @@ class LesionPhotoServiceImplTest {
                 "fk_anh_vitri_cung_dot, INVALID_PARAMETER_VALUE",
                 ", INVALID_PARAMETER_VALUE",
         })
-        @DisplayName("[Exception Path] Lỗi khóa ngoại được đổi mã theo tên constraint")
+        @DisplayName("[Exception Path] Maps foreign-key violations by constraint name")
         void mapsForeignKeys(String constraint, ErrorCode expected) {
             givenOwnedEpisodeAndImage();
             when(photoRepository.saveAndFlush(any())).thenThrow(violation("23503", constraint));
@@ -339,7 +339,7 @@ class LesionPhotoServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] CHECK bị vi phạm ra 2003, không phải 9999")
+        @DisplayName("[Exception Path] Maps a database CHECK violation to 2003")
         void mapsCheckViolation() {
             givenOwnedEpisodeAndImage();
             when(photoRepository.saveAndFlush(any())).thenThrow(violation("23514", "ck_anh_so_luong"));
@@ -349,7 +349,7 @@ class LesionPhotoServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thời điểm quá 5 phút trong tương lai bị từ chối, đúng 5 phút thì nhận")
+        @DisplayName("[Unhappy Path] Rejects captured_at beyond the allowed future skew")
         void checksFutureWithClock() {
             givenOwnedEpisodeAndImage();
             when(photoRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
@@ -362,7 +362,7 @@ class LesionPhotoServiceImplTest {
         // covers: AC-4
         @ParameterizedTest(name = "{0}")
         @MethodSource("com.example.drmayday.features.lesion.service.impl.LesionPhotoServiceImplTest#rejectedFields")
-        @DisplayName("[Unhappy Path] Trường sai bị từ chối đúng mã, thông báo nêu trường, không ghi")
+        @DisplayName("[Unhappy Path] Rejects invalid fields with the expected code and field name without writing")
         void rejectsField(Rejected example) {
             givenOwnedEpisodeAndImage();
 
@@ -372,7 +372,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-1, AC-4
         @Test
-        @DisplayName("[Happy Path] Mỗi trường được ghi đúng cột, giá trị biên được nhận")
+        @DisplayName("[Happy Path] Persists every supplied field and accepts boundary values")
         void storesEveryField() {
             givenOwnedEpisodeAndImage();
             when(photoRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
@@ -397,15 +397,15 @@ class LesionPhotoServiceImplTest {
             assertEquals(longestUrl, photo.getImageUrl());
             assertEquals(NOW, photo.getCreatedAt());
             assertEquals(NOW, photo.getUpdatedAt());
-            assertEquals(String.valueOf(ATTACHMENT_ID), response.getAttachmentId());
-            assertEquals(String.valueOf(ATTACHMENT_ID), response.getAttachment().getAttachmentId());
+            assertEquals(ATTACHMENT_ID, response.getAttachmentId());
+            assertEquals(ATTACHMENT_ID, response.getAttachment().getAttachmentId());
             assertNull(response.getLocationId());
         }
 
         // covers: AC-4
         @ParameterizedTest
         @ValueSource(strings = {"start", "peak", "normal"})
-        @DisplayName("[Alternate Path] Cả ba mốc hợp lệ và url HTTPS viết hoa được nhận")
+        @DisplayName("[Alternate Path] Accepts every valid progression stage and uppercase HTTPS URLs")
         void acceptsMilestones(String milestone) {
             givenOwnedEpisodeAndImage();
             when(photoRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
@@ -418,7 +418,7 @@ class LesionPhotoServiceImplTest {
         // covers: AC-2
         @ParameterizedTest
         @ValueSource(strings = {"0", "-1", "abc", "1.5"})
-        @DisplayName("[Unhappy Path] episode_id hay location_id không phải số nguyên dương trả 2003, không phải 7008")
+        @DisplayName("[Unhappy Path] Rejects non-positive or malformed episode_id and location_id")
         void rejectsBadParentIds(String raw) {
             assertEquals(ErrorCode.INVALID_PARAMETER_VALUE,
                     codeOf(() -> service.createLesionPhoto(request().episodeId(raw).build())));
@@ -428,7 +428,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-2
         @Test
-        @DisplayName("[Unhappy Path] Lỗi của tệp được báo trước lỗi của đợt, lỗi của đợt trước lỗi trường")
+        @DisplayName("[Unhappy Path] Validates attachment, parent, and field errors in the specified order")
         void checksResourcesBeforeFields() {
             givenCaller();
             givenAttachment(PERSON_ID + 1, "IMAGE");
@@ -444,7 +444,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-8
         @Test
-        @DisplayName("[Exception Path] Hồ sơ của tệp không còn thì 3106")
+        @DisplayName("[Exception Path] Denies access when the attachment medical record is missing")
         void rejectsAttachmentWithoutRecord() {
             when(attachmentRepository.findById(ATTACHMENT_ID)).thenReturn(Optional.of(
                     Attachment.builder().medicalRecordId(RECORD_ID).mediaType("IMAGE").build()));
@@ -456,7 +456,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-9
         @Test
-        @DisplayName("[Exception Path] Lỗi dữ liệu khác của database ra 2003 kèm thông báo cụ thể")
+        @DisplayName("[Exception Path] Maps unrelated database write failures to 2003")
         void mapsOtherDataErrors() {
             givenOwnedEpisodeAndImage();
             when(photoRepository.saveAndFlush(any())).thenThrow(violation("22003", null));
@@ -470,11 +470,11 @@ class LesionPhotoServiceImplTest {
     }
 
     @Nested
-    @DisplayName("getLesionPhotos")
+    @DisplayName("LESION_GET_LESION_PHOTOS")
     class GetList {
 
         @Test
-        @DisplayName("[Happy Path] Bác sĩ xem theo đợt mà không cần là chủ")
+        @DisplayName("[Happy Path] Allows a doctor to list photos by episode without ownership")
         void listsByEpisodeForDoctor() {
             logIn("bac_si");
             givenEpisode();
@@ -485,7 +485,7 @@ class LesionPhotoServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Bệnh nhân lọc theo vị trí, chủ được tính qua đợt của vị trí")
+        @DisplayName("[Alternate Path] Allows the episode owner to list photos by location")
         void listsByLocationForOwner() {
             givenCaller();
             givenEpisode();
@@ -497,7 +497,7 @@ class LesionPhotoServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Không có bộ lọc 2001, vị trí lệch đợt 2003")
+        @DisplayName("[Exception Path] Rejects missing filters and a location outside the requested episode")
         void rejectsBadFilters() {
             assertEquals(ErrorCode.MISSING_REQUIRED_PARAMETER, codeOf(() -> service.getLesionPhotos(null, " ")));
 
@@ -509,7 +509,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-5
         @Test
-        @DisplayName("[Alternate Path] Admin gửi cả hai bộ lọc thì lấy theo vị trí, đủ trường")
+        @DisplayName("[Alternate Path] Uses location filtering when an admin supplies both filters")
         void filtersByLocationWhenBothSent() {
             logIn("admin");
             givenEpisode();
@@ -522,15 +522,15 @@ class LesionPhotoServiceImplTest {
             LesionPhotoResponse response = service.getLesionPhotos(
                     String.valueOf(LOCATION_ID), String.valueOf(EPISODE_ID)).get(0);
 
-            assertEquals(String.valueOf(PHOTO_ID), response.getPhotoId());
-            assertEquals(String.valueOf(LOCATION_ID), response.getLocationId());
+            assertEquals(PHOTO_ID, response.getPhotoId());
+            assertEquals(LOCATION_ID, response.getLocationId());
             assertEquals("http://files.test/a.jpg", response.getAttachment().getUrl());
             verify(userAccountRepository, never()).findById(any());
         }
 
         // covers: AC-5
         @Test
-        @DisplayName("[Exception Path] Đợt không có 7001, vị trí không có 7002, id sai 2003")
+        @DisplayName("[Exception Path] Returns the expected errors for missing parents and malformed ids")
         void rejectsMissingParents() {
             when(episodeRepository.findById(EPISODE_ID)).thenReturn(Optional.empty());
             when(locationRepository.findById(LOCATION_ID)).thenReturn(Optional.empty());
@@ -544,7 +544,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-5, AC-8
         @Test
-        @DisplayName("[Exception Path] Bệnh nhân không phải chủ đợt nhận 3106, không truy vấn ảnh")
+        @DisplayName("[Exception Path] Denies a non-owner before querying photos")
         void rejectsOtherPatient() {
             givenCaller();
             when(episodeRepository.findById(EPISODE_ID)).thenReturn(Optional.of(
@@ -557,11 +557,11 @@ class LesionPhotoServiceImplTest {
     }
 
     @Nested
-    @DisplayName("editLesionPhoto")
+    @DisplayName("LESION_EDIT_LESION_PHOTO")
     class Edit {
 
         @Test
-        @DisplayName("[Happy Path] Trường null giữ nguyên, chuỗi rỗng xóa chữ")
+        @DisplayName("[Happy Path] Preserves null fields and clears text fields sent as blank")
         void mergesFields() {
             givenCaller();
             givenEpisode();
@@ -579,7 +579,7 @@ class LesionPhotoServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Không có trường nào thì không ghi")
+        @DisplayName("[Alternate Path] Performs no database write when no fields are supplied")
         void skipsEmptyUpdate() {
             givenCaller();
             givenEpisode();
@@ -591,7 +591,7 @@ class LesionPhotoServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Một trường sai thì không trường nào bị đổi")
+        @DisplayName("[Unhappy Path] Leaves every field unchanged when one supplied field is invalid")
         void leavesEntityUntouchedOnError() {
             givenCaller();
             givenEpisode();
@@ -604,7 +604,7 @@ class LesionPhotoServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Không có 7003, ảnh không có đợt 3106, bị xóa đồng thời 7003")
+        @DisplayName("[Exception Path] Returns 7003 for a missing photo and denies photos without an episode")
         void handlesMissingAndConcurrentDelete() {
             when(photoRepository.findById(PHOTO_ID)).thenReturn(Optional.empty());
             assertEquals(ErrorCode.LESION_PHOTO_NOT_FOUND, codeOf(() -> service.editLesionPhoto(
@@ -626,7 +626,7 @@ class LesionPhotoServiceImplTest {
         // covers: AC-4, AC-6
         @ParameterizedTest(name = "{0}")
         @MethodSource("com.example.drmayday.features.lesion.service.impl.LesionPhotoServiceImplTest#rejectedFields")
-        @DisplayName("[Unhappy Path] Sửa áp cùng quy tắc trường như tạo, không ghi")
+        @DisplayName("[Unhappy Path] Applies create-time validation rules to updates without writing")
         void rejectsField(Rejected example) {
             givenCaller();
             givenEpisode();
@@ -639,7 +639,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-6
         @Test
-        @DisplayName("[Happy Path] Mỗi trường gửi lên được ghi đúng cột, tệp và đợt không đổi")
+        @DisplayName("[Happy Path] Persists every supplied field without changing attachment or episode links")
         void updatesEveryField() {
             givenCaller();
             givenEpisode();
@@ -667,7 +667,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-6
         @Test
-        @DisplayName("[Alternate Path] Chuỗi chỉ có khoảng trắng xóa moc_tien_trien và url_anh")
+        @DisplayName("[Alternate Path] Clears progression_stage and photo_url when sent as whitespace")
         void clearsBlankText() {
             givenCaller();
             givenEpisode();
@@ -684,7 +684,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-4, AC-6
         @Test
-        @DisplayName("[Unhappy Path] Thời điểm sửa ở tương lai bị từ chối")
+        @DisplayName("[Unhappy Path] Rejects captured_at values in the future")
         void rejectsFutureTime() {
             givenCaller();
             givenEpisode();
@@ -697,7 +697,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-6
         @Test
-        @DisplayName("[Unhappy Path] id rỗng 2001, id không dương 2003")
+        @DisplayName("[Unhappy Path] Returns 2001 for a blank id and 2003 for a non-positive id")
         void rejectsBadId() {
             assertEquals(ErrorCode.MISSING_REQUIRED_PARAMETER,
                     codeOf(() -> service.editLesionPhoto(" ", new UpdateLesionPhotoRequest())));
@@ -707,7 +707,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-6, AC-8
         @Test
-        @DisplayName("[Exception Path] Người khác nhận 3106 trước khi trường được kiểm, đợt không còn cũng 3106")
+        @DisplayName("[Exception Path] Checks ownership before fields and denies photos with missing episodes")
         void checksOwnerBeforeFields() {
             givenCaller();
             givenPhoto();
@@ -726,11 +726,11 @@ class LesionPhotoServiceImplTest {
     }
 
     @Nested
-    @DisplayName("deleteLesionPhoto")
+    @DisplayName("LESION_DELETE_LESION_PHOTO")
     class Delete {
 
         @Test
-        @DisplayName("[Happy Path] Chỉ xóa dòng ảnh, không đụng tệp")
+        @DisplayName("[Happy Path] Deletes photo metadata without deleting the attachment")
         void deletesPhotoOnly() {
             givenCaller();
             givenEpisode();
@@ -744,7 +744,7 @@ class LesionPhotoServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Lệnh xóa thua cuộc đua nhận 7003")
+        @DisplayName("[Exception Path] Returns 7003 when a concurrent delete wins")
         void mapsConcurrentDelete() {
             givenCaller();
             givenEpisode();
@@ -758,7 +758,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-7
         @Test
-        @DisplayName("[Unhappy Path] id rỗng 2001, id sai 2003, ảnh không có 7003")
+        @DisplayName("[Unhappy Path] Returns 2001 for a blank id, 2003 for an invalid id, and 7003 when absent")
         void rejectsBadId() {
             when(photoRepository.findById(PHOTO_ID)).thenReturn(Optional.empty());
 
@@ -770,7 +770,7 @@ class LesionPhotoServiceImplTest {
 
         // covers: AC-7, AC-8
         @Test
-        @DisplayName("[Exception Path] Người khác nhận 3106 và không có gì bị xóa")
+        @DisplayName("[Exception Path] Denies a foreign owner without deleting the photo")
         void rejectsOtherPatient() {
             givenCaller();
             givenPhoto();

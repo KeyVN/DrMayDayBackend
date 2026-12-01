@@ -7,7 +7,6 @@ import com.example.drmayday.features.stimulation.dto.StimulationTestResultInput;
 import com.example.drmayday.features.stimulation.dto.StimulationTestResultResponse;
 import com.example.drmayday.features.stimulation.dto.StimulationTestSessionDetailResponse;
 import com.example.drmayday.features.stimulation.dto.StimulationTestSessionResponse;
-import com.example.drmayday.features.stimulation.dto.UpsertStimulationTestSessionRequest;
 import com.example.drmayday.features.stimulation.service.StimulationTestService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

@@ -1,5 +1,6 @@
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${PORT:${SERVER_PORT:8080}}
+  forward-headers-strategy: framework
 
 spring:
   application:
@@ -32,7 +33,7 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
 jwt:
-  secret: ${JWT_SECRET:change-this-secret-in-production-please-use-env-var}
+  secret: ${JWT_SECRET}
   access-token-expiration-ms: ${JWT_ACCESS_EXP:3600000}
   refresh-token-expiration-ms: ${JWT_REFRESH_EXP:604800000}
 
@@ -57,3 +58,5 @@ app:
     signed-url-ttl-seconds: ${STORAGE_SIGNED_URL_TTL_SECONDS:3600}
   fcm:
     enabled: ${FCM_ENABLED:false}
+  seed:
+    enabled: ${APP_SEED_ENABLED:false}

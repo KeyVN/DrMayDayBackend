@@ -39,17 +39,17 @@ public class JwtTokenProviderImpl implements JwtTokenProvider {
     private final StringRedisTemplate redisTemplate;
 
     public JwtTokenProviderImpl(
-            @Value("${jwt.secret:default-secret-key-that-is-at-least-256-bits-long-for-hmac-sha-algorithm-safety}") String secret,
+            @Value("${jwt.secret}") String secret,
             @Value("${jwt.access-token-expiration-ms:3600000}") long accessTokenExpirationMs,
             StringRedisTemplate redisTemplate) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET must be configured and non-blank");
+        }
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < 32) {
-            byte[] padded = new byte[32];
-            System.arraycopy(keyBytes, 0, padded, 0, keyBytes.length);
-            this.key = Keys.hmacShaKeyFor(padded);
-        } else {
-            this.key = Keys.hmacShaKeyFor(keyBytes);
+            throw new IllegalStateException("JWT_SECRET must be at least 32 bytes (256 bits) long");
         }
+        this.key = Keys.hmacShaKeyFor(keyBytes);
         this.accessTokenExpirationMs = accessTokenExpirationMs;
         this.redisTemplate = redisTemplate;
     }

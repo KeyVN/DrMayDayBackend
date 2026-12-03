@@ -148,7 +148,7 @@ class LocalStorageServiceTest {
     @Test
     @DisplayName("Gan chu ky HMAC vao endpoint content khi co AttachmentUrlSigner va giu nguyen CDN custom")
     void resolvePublicUrl_withSigner_appendsValidSignatureForLocalContentEndpoint() {
-        AttachmentUrlSigner signer = new AttachmentUrlSigner("local-storage-test-secret-2026", 3600);
+        AttachmentUrlSigner signer = new AttachmentUrlSigner("local-storage-test-secret-2026-32b", 3600);
         LocalStorageService signedLocalService = new LocalStorageService(
                 tempDir.toString(), "http://localhost:9000/drmayday/attachments", signer);
 

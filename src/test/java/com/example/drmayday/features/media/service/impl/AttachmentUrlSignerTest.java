@@ -106,6 +106,14 @@ class AttachmentUrlSignerTest {
                 () -> signer.verify(12L, futureExp, "   ")).getErrorCode());
     }
 
+    @Test
+    @DisplayName("Tu choi khoi tao khi JWT_SECRET thieu, rong hoac ngan hon 32 bytes (fail-secure)")
+    void constructor_blankOrShortSecret_throwsIllegalStateException() {
+        assertThrows(IllegalStateException.class, () -> new AttachmentUrlSigner(null, 3600));
+        assertThrows(IllegalStateException.class, () -> new AttachmentUrlSigner("   ", 3600));
+        assertThrows(IllegalStateException.class, () -> new AttachmentUrlSigner("too-short-secret", 3600));
+    }
+
     private Map<String, String> parseQueryParams(String url) {
         String query = URI.create(url).getRawQuery();
         Map<String, String> map = new HashMap<>();

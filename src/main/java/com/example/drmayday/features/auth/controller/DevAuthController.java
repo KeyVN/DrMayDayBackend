@@ -3,6 +3,7 @@ package com.example.drmayday.features.auth.controller;
 import com.example.drmayday.common.dto.BaseResponse;
 import com.example.drmayday.features.security.JwtTokenProvider;
 
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,6 +17,7 @@ import java.util.Map;
  * PROFILE_EMPLOYEE_GET, PROFILE_EMPLOYEE_PUT, ADMIN_LIST_USERS, ADMIN_GET_USER,
  * ADMIN_CREATE_USER, and ADMIN_UPDATE_USER without using the login API.
  */
+@Profile("dev")
 @RestController
 @RequestMapping("/api/v1/auth")
 public class DevAuthController {

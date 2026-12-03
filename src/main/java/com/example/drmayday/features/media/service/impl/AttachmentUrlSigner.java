@@ -27,7 +27,14 @@ public class AttachmentUrlSigner {
     public AttachmentUrlSigner(
             @Value("${jwt.secret}") String secret,
             @Value("${app.storage.signed-url-ttl-seconds:3600}") long ttlSeconds) {
-        this.secretBytes = (secret == null ? "" : secret).getBytes(StandardCharsets.UTF_8);
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET must be configured and non-blank");
+        }
+        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < 32) {
+            throw new IllegalStateException("JWT_SECRET must be at least 32 bytes (256 bits) long");
+        }
+        this.secretBytes = bytes;
         this.ttlSeconds = Math.max(ttlSeconds, MIN_TTL_SECONDS);
     }
 

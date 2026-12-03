@@ -18,8 +18,12 @@ RUN mvn -B -q clean package -DskipTests
 FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app
 
-RUN addgroup -S drmayday && adduser -S drmayday -G drmayday
+RUN addgroup -S drmayday && adduser -S drmayday -G drmayday \
+    && mkdir -p /app/uploads/attachments \
+    && chown -R drmayday:drmayday /app/uploads
 USER drmayday
+
+ENV STORAGE_UPLOAD_DIR=/app/uploads/attachments
 
 COPY --from=build /workspace/target/drmayday-app.jar app.jar
 

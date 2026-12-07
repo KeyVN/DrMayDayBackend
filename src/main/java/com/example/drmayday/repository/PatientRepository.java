@@ -41,6 +41,22 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
             @Param("occupation") String occupation,
             Pageable pageable);
 
+    default Page<Patient> searchDoctorPatients(
+            String keyword,
+            String gender,
+            LocalDate minBirthDate,
+            LocalDate maxBirthDate,
+            Pageable pageable) {
+        return searchDoctorPatientsTyped(
+                keyword,
+                gender,
+                minBirthDate != null,
+                minBirthDate != null ? minBirthDate : LocalDate.of(1, 1, 1),
+                maxBirthDate != null,
+                maxBirthDate != null ? maxBirthDate : LocalDate.of(9999, 12, 31),
+                pageable);
+    }
+
     @Query(value = """
             SELECT pt FROM Patient pt
             JOIN FETCH pt.person p
@@ -52,8 +68,8 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
               AND (:gender IS NULL
                 OR (:gender = 'OTHER' AND p.gender IS NULL)
                 OR (:gender <> 'OTHER' AND p.gender = :gender))
-              AND (:minBirthDate IS NULL OR p.birthDate >= :minBirthDate)
-              AND (:maxBirthDate IS NULL OR p.birthDate <= :maxBirthDate)
+              AND (:applyMinBirthDate = false OR p.birthDate >= :minBirthDate)
+              AND (:applyMaxBirthDate = false OR p.birthDate <= :maxBirthDate)
             """,
             countQuery = """
             SELECT COUNT(pt) FROM Patient pt
@@ -66,13 +82,15 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
               AND (:gender IS NULL
                 OR (:gender = 'OTHER' AND p.gender IS NULL)
                 OR (:gender <> 'OTHER' AND p.gender = :gender))
-              AND (:minBirthDate IS NULL OR p.birthDate >= :minBirthDate)
-              AND (:maxBirthDate IS NULL OR p.birthDate <= :maxBirthDate)
+              AND (:applyMinBirthDate = false OR p.birthDate >= :minBirthDate)
+              AND (:applyMaxBirthDate = false OR p.birthDate <= :maxBirthDate)
             """)
-    Page<Patient> searchDoctorPatients(
+    Page<Patient> searchDoctorPatientsTyped(
             @Param("keyword") String keyword,
             @Param("gender") String gender,
+            @Param("applyMinBirthDate") boolean applyMinBirthDate,
             @Param("minBirthDate") LocalDate minBirthDate,
+            @Param("applyMaxBirthDate") boolean applyMaxBirthDate,
             @Param("maxBirthDate") LocalDate maxBirthDate,
             Pageable pageable);
 }

@@ -2,6 +2,8 @@
 
 -- Fresh database only; this file is not a migration.
 
+SET client_encoding = 'UTF8';
+
 BEGIN;
 
 SET LOCAL search_path = public;

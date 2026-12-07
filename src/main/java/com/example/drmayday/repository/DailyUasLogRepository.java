@@ -26,23 +26,53 @@ public interface DailyUasLogRepository extends JpaRepository<DailyUasLog, Long> 
     List<Object[]> countByTrackingCycleIdsAndDayStatus(@Param("cycleIds") Collection<Long> cycleIds,
                                                        @Param("dayStatus") String dayStatus);
 
+    default List<DailyUasLog> findByPatientIdFiltered(Long patientId,
+                                                      LocalDate fromDate,
+                                                      LocalDate toDate,
+                                                      Long cycleId) {
+        return findByPatientIdFilteredTyped(
+                patientId,
+                fromDate != null,
+                fromDate != null ? fromDate : LocalDate.of(1, 1, 1),
+                toDate != null,
+                toDate != null ? toDate : LocalDate.of(9999, 12, 31),
+                cycleId);
+    }
+
     @Query("SELECT d FROM DailyUasLog d WHERE d.patientId = :patientId "
-            + "AND (:fromDate IS NULL OR d.scoreDate >= :fromDate) "
-            + "AND (:toDate IS NULL OR d.scoreDate <= :toDate) "
+            + "AND (:applyFromDate = false OR d.scoreDate >= :fromDate) "
+            + "AND (:applyToDate = false OR d.scoreDate <= :toDate) "
             + "AND (:cycleId IS NULL OR d.trackingCycleId = :cycleId) "
             + "ORDER BY d.scoreDate DESC, d.dailyUasLogId DESC")
-    List<DailyUasLog> findByPatientIdFiltered(@Param("patientId") Long patientId,
-                                              @Param("fromDate") LocalDate fromDate,
-                                              @Param("toDate") LocalDate toDate,
-                                              @Param("cycleId") Long cycleId);
+    List<DailyUasLog> findByPatientIdFilteredTyped(@Param("patientId") Long patientId,
+                                                   @Param("applyFromDate") boolean applyFromDate,
+                                                   @Param("fromDate") LocalDate fromDate,
+                                                   @Param("applyToDate") boolean applyToDate,
+                                                   @Param("toDate") LocalDate toDate,
+                                                   @Param("cycleId") Long cycleId);
+
+    default List<DailyUasLog> findSlideHistoryFiltered(Long patientId,
+                                                       Long medicalRecordId,
+                                                       LocalDate fromDate,
+                                                       LocalDate toDate) {
+        return findSlideHistoryFilteredTyped(
+                patientId,
+                medicalRecordId,
+                fromDate != null,
+                fromDate != null ? fromDate : LocalDate.of(1, 1, 1),
+                toDate != null,
+                toDate != null ? toDate : LocalDate.of(9999, 12, 31));
+    }
 
     @Query("SELECT d FROM DailyUasLog d WHERE d.patientId = :patientId "
             + "AND (:medicalRecordId IS NULL OR d.chronicMedicalRecordId = :medicalRecordId) "
-            + "AND (:fromDate IS NULL OR d.scoreDate >= :fromDate) "
-            + "AND (:toDate IS NULL OR d.scoreDate <= :toDate) "
+            + "AND (:applyFromDate = false OR d.scoreDate >= :fromDate) "
+            + "AND (:applyToDate = false OR d.scoreDate <= :toDate) "
             + "ORDER BY d.scoreDate ASC, d.dailyUasLogId ASC")
-    List<DailyUasLog> findSlideHistoryFiltered(@Param("patientId") Long patientId,
-                                               @Param("medicalRecordId") Long medicalRecordId,
-                                               @Param("fromDate") LocalDate fromDate,
-                                               @Param("toDate") LocalDate toDate);
+    List<DailyUasLog> findSlideHistoryFilteredTyped(@Param("patientId") Long patientId,
+                                                    @Param("medicalRecordId") Long medicalRecordId,
+                                                    @Param("applyFromDate") boolean applyFromDate,
+                                                    @Param("fromDate") LocalDate fromDate,
+                                                    @Param("applyToDate") boolean applyToDate,
+                                                    @Param("toDate") LocalDate toDate);
 }

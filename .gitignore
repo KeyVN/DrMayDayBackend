@@ -82,6 +82,18 @@ SKILL.md
 skills-lock.json
 test-preferences.json
 
+# --- Archify Artifacts ---
+.archify/
+.archify-*
+*.archify.md
+*.delivery.json
+*.delivery-pending.json
+*.delivery-lock.json
+*.finalize.json
+*.finalize-summary.json
+*.browser-check.json
+repo.analysis.html
+
 # --- Prohibited Scratch / Postman Files ---
 api_conversion_plan-1.md
 BaiTapTuan1.drawio

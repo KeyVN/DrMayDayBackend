@@ -72,7 +72,7 @@ public class PrescriptionController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
+    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI','DOCTOR')")
     public ResponseEntity<BaseResponse<PrescriptionResponse>> updatePrescription(
             @PathVariable("id") Long id,
             @Valid @RequestBody UpdatePrescriptionRequest req) {
@@ -81,7 +81,7 @@ public class PrescriptionController {
     }
 
     @PutMapping("/stop-instructions")
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
+    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI','DOCTOR')")
     public ResponseEntity<BaseResponse<StopMedicationResponse>> upsertStopMedication(
             @Valid @RequestBody UpsertStopMedicationRequest req) {
         StopMedicationResponse data = prescriptionService.upsertStopMedication(req);

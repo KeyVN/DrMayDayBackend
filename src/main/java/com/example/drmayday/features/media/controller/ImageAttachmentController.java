@@ -32,7 +32,7 @@ public class ImageAttachmentController {
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<ImageAttachmentResponse>> uploadImageAttachment(
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "medical_record_id", required = false) String medicalRecordId,
@@ -48,7 +48,7 @@ public class ImageAttachmentController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<ImageAttachmentResponse>> getImageAttachment(
             @PathVariable("id") String id) {
 
@@ -75,7 +75,7 @@ public class ImageAttachmentController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<Void>> deleteImageAttachment(
             @PathVariable("id") String id) {
 

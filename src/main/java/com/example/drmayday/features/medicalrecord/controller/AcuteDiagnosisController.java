@@ -29,7 +29,7 @@ public class AcuteDiagnosisController {
      * @return The saved acute diagnosis
      */
     @PutMapping
-    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR','BAC_SI')")
     public ResponseEntity<BaseResponse<AcuteDiagnosisResponse>> upsertAcuteDiagnosis(
             @Valid @RequestBody UpsertAcuteDiagnosisRequest req) {
         return ResponseEntity.ok(BaseResponse.ok(service.upsertAcuteDiagnosis(req)));

@@ -30,7 +30,7 @@ public class LesionDetailsController {
      * @return The newly created lesion-detail entries
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<List<LesionDetailResponse>>> addLesionDetailsBulk(
             @Valid @RequestBody AddLesionDetailsBulkRequest req) {
         List<LesionDetailResponse> data = lesionDetailsService.addLesionDetailsBulk(req);
@@ -45,7 +45,7 @@ public class LesionDetailsController {
      * @return The matching lesion-detail entries
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<List<LesionDetailResponse>>> getListLesionDetails(
             @RequestParam(required = false) String exam_id) {
         List<LesionDetailResponse> data = lesionDetailsService.getListLesionDetails(exam_id);
@@ -61,7 +61,7 @@ public class LesionDetailsController {
      * @return The updated lesion-detail entry
      */
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<LesionDetailResponse>> updateLesionDetail(
             @PathVariable String id,
             @RequestParam(required = false) String loai_benh_an,
@@ -79,7 +79,7 @@ public class LesionDetailsController {
      * @return The updated lesion-detail entry
      */
     @PutMapping("/{record_type}/{lesion_detail_id}")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<LesionDetailResponse>> updateLesionDetailByType(
             @PathVariable("record_type") String recordType,
             @PathVariable("lesion_detail_id") String lesionDetailId,
@@ -96,7 +96,7 @@ public class LesionDetailsController {
      * @return A success response with no data
      */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<Void>> deleteLesionDetail(
             @PathVariable String id,
             @RequestParam(required = false) String loai_benh_an) {
@@ -112,7 +112,7 @@ public class LesionDetailsController {
      * @return A success response with no data
      */
     @DeleteMapping("/{record_type}/{lesion_detail_id}")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<Void>> deleteLesionDetailByType(
             @PathVariable("record_type") String recordType,
             @PathVariable("lesion_detail_id") String lesionDetailId) {

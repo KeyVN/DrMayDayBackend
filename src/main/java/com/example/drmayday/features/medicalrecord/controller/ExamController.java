@@ -27,7 +27,7 @@ public class ExamController {
      * @return The newly created exam
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<ExamResponse>> createExam(@Valid @RequestBody CreateExamRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(BaseResponse.created(examService.createExam(request)));
     }
@@ -41,7 +41,7 @@ public class ExamController {
      * @return The exam summaries, either as a complete list or a page of results
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<?>> getListExams(
             @RequestParam("record_id") Long recordId,
             @RequestParam(name = "page", required = false) Integer page,
@@ -61,7 +61,7 @@ public class ExamController {
      * @return The exam and its type-specific clinical details
      */
     @GetMapping("/{exam_id}")
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<ExamDetailResponse>> getExamDetails(@PathVariable("exam_id") Long examId) {
         return ResponseEntity.ok(BaseResponse.ok(examService.getExamDetails(examId)));
     }
@@ -74,7 +74,7 @@ public class ExamController {
      * @return The updated exam
      */
     @PutMapping("/{exam_id}")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<ExamResponse>> updateExam(
             @PathVariable("exam_id") Long examId,
             @Valid @RequestBody UpdateExamRequest request) {

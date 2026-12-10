@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1")
-@PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+@PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
 public class MedicalRecordContextController {
     private final MedicalRecordContextService contextService;
 

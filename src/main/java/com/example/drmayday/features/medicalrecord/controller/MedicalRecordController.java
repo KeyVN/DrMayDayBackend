@@ -122,7 +122,7 @@ public class MedicalRecordController {
      * @return The updated medical record
      */
     @PutMapping("/medical-records/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR','BAC_SI')")
     public ResponseEntity<BaseResponse<MedicalRecordResponse>> updateMedicalRecord(
             @PathVariable String id,
             @Valid @RequestBody UpdateMedicalRecordRequest req) {
@@ -136,7 +136,7 @@ public class MedicalRecordController {
      * @return A success response with no data
      */
     @DeleteMapping("/medical-records/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR','BAC_SI')")
     public ResponseEntity<BaseResponse<Void>> deleteMedicalRecord(@PathVariable String id) {
         service.deleteMedicalRecord(id);
         return ResponseEntity.ok(BaseResponse.ok());
@@ -149,7 +149,7 @@ public class MedicalRecordController {
      * @return The saved history and whether it was newly created
      */
     @PutMapping({"/self-history", "/medical-records/self-history"})
-    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR','BAC_SI')")
     public ResponseEntity<BaseResponse<SelfHistoryResponse>> upsertSelfHistory(
             @Valid @RequestBody UpsertSelfHistoryRequest req) {
         SelfHistoryResponse response = service.upsertSelfHistory(req);

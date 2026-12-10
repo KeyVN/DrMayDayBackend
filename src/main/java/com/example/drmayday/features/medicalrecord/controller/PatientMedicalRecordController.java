@@ -30,7 +30,7 @@ public class PatientMedicalRecordController {
      * @return The newly created medical record
      */
     @PostMapping("/{patient_id}/medical-records")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<MedicalRecordResponse>> createMedicalRecord(
             @PathVariable("patient_id") Long patientId,
             @Valid @RequestBody CreateMedicalRecordRequest request) {
@@ -46,7 +46,7 @@ public class PatientMedicalRecordController {
      * @return The patient's exam-history entries
      */
     @GetMapping("/{patient_id}/medical-records/history")
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<List<ExamHistoryResponse>>> getPatientRecordHistory(
             @PathVariable("patient_id") String patientId) {
         return ResponseEntity.ok(BaseResponse.ok(medicalRecordService.getPatientRecordHistory(patientId)));

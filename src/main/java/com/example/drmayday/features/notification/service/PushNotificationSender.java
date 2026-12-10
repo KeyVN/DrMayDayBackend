@@ -11,4 +11,8 @@ import java.util.List;
 public interface PushNotificationSender {
 
     void sendPush(Long accountId, List<DeviceToken> deviceTokens, Notification notification);
+
+    default void sendPush(Long accountId, List<DeviceToken> deviceTokens, Notification notification, boolean soundEnabled) {
+        sendPush(accountId, deviceTokens, notification);
+    }
 }

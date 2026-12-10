@@ -5,14 +5,21 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.SecurityUtils;
 import com.example.drmayday.entity.DeviceToken;
 import com.example.drmayday.entity.Notification;
+import com.example.drmayday.entity.UserAccount;
+import com.example.drmayday.entity.UserNotificationSetting;
+import com.example.drmayday.features.notification.dto.CreateNotificationRequest;
 import com.example.drmayday.features.notification.dto.DeviceTokenRequest;
 import com.example.drmayday.features.notification.dto.DeviceTokenResponse;
 import com.example.drmayday.features.notification.dto.NotificationItemResponse;
 import com.example.drmayday.features.notification.dto.NotificationPageResponse;
+import com.example.drmayday.features.notification.dto.NotificationSettingsRequest;
+import com.example.drmayday.features.notification.dto.NotificationSettingsResponse;
 import com.example.drmayday.features.notification.service.NotificationService;
 import com.example.drmayday.features.notification.service.PushNotificationSender;
 import com.example.drmayday.repository.DeviceTokenRepository;
 import com.example.drmayday.repository.NotificationRepository;
+import com.example.drmayday.repository.UserAccountRepository;
+import com.example.drmayday.repository.UserNotificationSettingRepository;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,28 +51,44 @@ public class NotificationServiceImpl implements NotificationService {
     private static final int MAX_TITLE_LENGTH = 255;
     private static final int MAX_REFERENCE_ID_LENGTH = 150;
     private static final int MAX_PAGE_LIMIT = 100;
+    private static final String UAS7_REFERENCE_PREFIX = "uas7:";
     private static final Set<String> VALID_DEVICE_TYPES = Set.of("android", "ios");
     private static final Set<String> VALID_NOTIFICATION_TYPES = Set.of("appointment", "lab_result", "general");
 
     private final DeviceTokenRepository deviceTokenRepository;
     private final NotificationRepository notificationRepository;
     private final PushNotificationSender pushNotificationSender;
+    private final @Nullable UserNotificationSettingRepository userNotificationSettingRepository;
+    private final @Nullable UserAccountRepository userAccountRepository;
     private final @Nullable TransactionTemplate requiresNewTx;
 
     public NotificationServiceImpl(DeviceTokenRepository deviceTokenRepository,
                                    NotificationRepository notificationRepository,
                                    PushNotificationSender pushNotificationSender) {
-        this(deviceTokenRepository, notificationRepository, pushNotificationSender, null);
+        this(deviceTokenRepository, notificationRepository, pushNotificationSender, null, null, null);
+    }
+
+    public NotificationServiceImpl(DeviceTokenRepository deviceTokenRepository,
+                                   NotificationRepository notificationRepository,
+                                   PushNotificationSender pushNotificationSender,
+                                   @Nullable UserNotificationSettingRepository userNotificationSettingRepository,
+                                   @Nullable UserAccountRepository userAccountRepository) {
+        this(deviceTokenRepository, notificationRepository, pushNotificationSender,
+                userNotificationSettingRepository, userAccountRepository, null);
     }
 
     @Autowired
     public NotificationServiceImpl(DeviceTokenRepository deviceTokenRepository,
                                    NotificationRepository notificationRepository,
                                    PushNotificationSender pushNotificationSender,
+                                   @Nullable UserNotificationSettingRepository userNotificationSettingRepository,
+                                   @Nullable UserAccountRepository userAccountRepository,
                                    @Nullable PlatformTransactionManager transactionManager) {
         this.deviceTokenRepository = deviceTokenRepository;
         this.notificationRepository = notificationRepository;
         this.pushNotificationSender = pushNotificationSender;
+        this.userNotificationSettingRepository = userNotificationSettingRepository;
+        this.userAccountRepository = userAccountRepository;
         if (transactionManager != null) {
             TransactionTemplate template = new TransactionTemplate(transactionManager);
             template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -158,7 +181,23 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    public NotificationItemResponse createAndDispatchNotification(
+    public NotificationItemResponse createNotification(CreateNotificationRequest request) {
+        if (request == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu thông tin tạo thông báo");
+        }
+
+        Long targetAccountId = resolveTargetAccountId(request);
+        return createAndPushNotification(
+                targetAccountId,
+                request.getTitle(),
+                request.getBody(),
+                request.getType(),
+                request.getReferenceId()
+        );
+    }
+
+    @Override
+    public NotificationItemResponse createAndPushNotification(
             Long accountId,
             String title,
             String body,
@@ -196,6 +235,13 @@ public class NotificationServiceImpl implements NotificationService {
                     "reference_id không được vượt quá " + MAX_REFERENCE_ID_LENGTH + " ký tự");
         }
 
+        UserNotificationSetting settings = loadSettingOrDefault(accountId);
+        if (isUas7Reminder(normalizedRef) && !Boolean.TRUE.equals(settings.getUas7ReminderEnabled())) {
+            log.debug("Skipping UAS7 reminder notification & push for accountId={} (uas7_reminder_enabled=false)",
+                    accountId);
+            return null;
+        }
+
         Notification saved = executeInNewTx(() -> {
             OffsetDateTime now = OffsetDateTime.now();
             return notificationRepository.saveAndFlush(Notification.builder()
@@ -210,16 +256,176 @@ public class NotificationServiceImpl implements NotificationService {
                     .build());
         });
 
-        List<DeviceToken> rawTokens = deviceTokenRepository.findByAccountId(accountId);
-        List<DeviceToken> safeTokens = rawTokens != null ? rawTokens : List.of();
-        try {
-            pushNotificationSender.sendPush(accountId, safeTokens, saved);
-        } catch (Exception ex) {
-            log.warn("Failed to dispatch push notification [notificationId={}, accountId={}]: {}",
-                    saved.getNotificationId(), accountId, ex.getMessage());
+        boolean pushAllowed = isPushAllowed(normalizedType, normalizedRef, settings);
+        if (pushAllowed) {
+            List<DeviceToken> rawTokens = deviceTokenRepository.findByAccountId(accountId);
+            List<DeviceToken> safeTokens = rawTokens != null ? rawTokens : List.of();
+            boolean soundEnabled = Boolean.TRUE.equals(settings.getSoundEnabled());
+            try {
+                pushNotificationSender.sendPush(accountId, safeTokens, saved, soundEnabled);
+            } catch (Exception ex) {
+                log.warn("Failed to dispatch push notification [notificationId={}, accountId={}]: {}",
+                        saved.getNotificationId(), accountId, ex.getMessage());
+            }
+        } else {
+            log.debug("Saved notificationId={} to inbox for accountId={}, skipped push (type={} disabled by user setting)",
+                    saved.getNotificationId(), accountId, normalizedType);
         }
 
         return toItemResponse(saved);
+    }
+
+    @Override
+    public NotificationItemResponse createAndDispatchNotification(
+            Long accountId,
+            String title,
+            String body,
+            String type,
+            String referenceId) {
+        return createAndPushNotification(accountId, title, body, type, referenceId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public NotificationSettingsResponse getNotificationSettings() {
+        Long accountId = SecurityUtils.getCurrentUserId();
+        return toSettingsResponse(loadSettingOrDefault(accountId));
+    }
+
+    @Override
+    public NotificationSettingsResponse updateNotificationSettings(NotificationSettingsRequest request) {
+        if (request == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu thông tin cài đặt thông báo");
+        }
+        Long accountId = SecurityUtils.getCurrentUserId();
+        UserNotificationSetting saved;
+        try {
+            saved = executeInNewTx(() -> upsertSettingOnce(accountId, request));
+        } catch (DataIntegrityViolationException ex) {
+            saved = executeInNewTx(() -> recoverFromSettingConflict(accountId, request, ex));
+        }
+        return toSettingsResponse(saved);
+    }
+
+    private Long resolveTargetAccountId(CreateNotificationRequest request) {
+        Long accountId = request.getAccountId();
+        Long userId = request.getUserId();
+        if (accountId != null && userId != null && !Objects.equals(accountId, userId)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "account_id và user_id không được xung đột nhau");
+        }
+
+        Long resolvedAccountId = accountId != null ? accountId : userId;
+        if (resolvedAccountId != null) {
+            if (resolvedAccountId <= 0) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "account_id phải là số nguyên dương");
+            }
+            if (userAccountRepository != null && userAccountRepository.findById(resolvedAccountId).isEmpty()) {
+                throw new AppException(ErrorCode.SLIDE_NOT_FOUND,
+                        "Không tìm thấy tài khoản người dùng: " + resolvedAccountId);
+            }
+            return resolvedAccountId;
+        }
+
+        Long personId = request.getPersonId();
+        if (personId == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    "Thiếu tham số bắt buộc: account_id hoặc person_id");
+        }
+        if (personId <= 0) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "person_id phải là số nguyên dương");
+        }
+        if (userAccountRepository == null) {
+            throw new AppException(ErrorCode.SLIDE_NOT_FOUND,
+                    "Không tìm thấy tài khoản cho person_id: " + personId);
+        }
+
+        UserAccount account = userAccountRepository.findByPerson_PersonId(personId)
+                .orElseThrow(() -> new AppException(ErrorCode.SLIDE_NOT_FOUND,
+                        "Không tìm thấy tài khoản cho person_id: " + personId));
+        if (account.getAccountId() == null) {
+            throw new AppException(ErrorCode.SLIDE_NOT_FOUND,
+                    "Không tìm thấy tài khoản cho person_id: " + personId);
+        }
+        return account.getAccountId();
+    }
+
+    private UserNotificationSetting loadSettingOrDefault(Long accountId) {
+        if (userNotificationSettingRepository == null || accountId == null) {
+            return defaultSetting(accountId);
+        }
+        return userNotificationSettingRepository.findByAccountId(accountId)
+                .orElseGet(() -> defaultSetting(accountId));
+    }
+
+    private static UserNotificationSetting defaultSetting(Long accountId) {
+        return UserNotificationSetting.builder()
+                .accountId(accountId)
+                .appointmentReminderEnabled(true)
+                .labResultEnabled(true)
+                .uas7ReminderEnabled(true)
+                .soundEnabled(true)
+                .build();
+    }
+
+    private UserNotificationSetting upsertSettingOnce(Long accountId, NotificationSettingsRequest request) {
+        if (userNotificationSettingRepository == null) {
+            throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR, "Thiếu repository cài đặt thông báo");
+        }
+        UserNotificationSetting setting = userNotificationSettingRepository.findByAccountId(accountId)
+                .orElseGet(() -> defaultSetting(accountId));
+        applySettingsUpdate(setting, request);
+        return userNotificationSettingRepository.saveAndFlush(setting);
+    }
+
+    private UserNotificationSetting recoverFromSettingConflict(Long accountId,
+                                                               NotificationSettingsRequest request,
+                                                               DataIntegrityViolationException cause) {
+        if (userNotificationSettingRepository != null) {
+            Optional<UserNotificationSetting> winnerOpt = userNotificationSettingRepository.findByAccountId(accountId);
+            if (winnerOpt.isPresent()) {
+                UserNotificationSetting winner = winnerOpt.get();
+                applySettingsUpdate(winner, request);
+                return userNotificationSettingRepository.saveAndFlush(winner);
+            }
+        }
+        if (isAccountForeignKeyViolation(cause)) {
+            throw new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND);
+        }
+        throw cause;
+    }
+
+    private static void applySettingsUpdate(UserNotificationSetting setting, NotificationSettingsRequest request) {
+        if (request.getAppointmentReminderEnabled() != null) {
+            setting.setAppointmentReminderEnabled(request.getAppointmentReminderEnabled());
+        }
+        if (request.getLabResultEnabled() != null) {
+            setting.setLabResultEnabled(request.getLabResultEnabled());
+        }
+        if (request.getUas7ReminderEnabled() != null) {
+            setting.setUas7ReminderEnabled(request.getUas7ReminderEnabled());
+        }
+        if (request.getSoundEnabled() != null) {
+            setting.setSoundEnabled(request.getSoundEnabled());
+        }
+        setting.setUpdatedAt(OffsetDateTime.now());
+    }
+
+    private static boolean isUas7Reminder(@Nullable String referenceId) {
+        return referenceId != null && referenceId.startsWith(UAS7_REFERENCE_PREFIX);
+    }
+
+    private static boolean isPushAllowed(String type,
+                                         @Nullable String referenceId,
+                                         UserNotificationSetting settings) {
+        if (isUas7Reminder(referenceId)) {
+            return Boolean.TRUE.equals(settings.getUas7ReminderEnabled());
+        }
+        return switch (type) {
+            case "lab_result" -> Boolean.TRUE.equals(settings.getLabResultEnabled());
+            case "appointment" -> Boolean.TRUE.equals(settings.getAppointmentReminderEnabled());
+            default -> true;
+        };
     }
 
     private DeviceToken upsertDeviceTokenOnce(Long accountId, String fcmToken, String deviceType) {
@@ -256,13 +462,19 @@ public class NotificationServiceImpl implements NotificationService {
             return deviceTokenRepository.saveAndFlush(winner);
         }
 
-        String msg = cause.getMostSpecificCause() != null && cause.getMostSpecificCause().getMessage() != null
-                ? cause.getMostSpecificCause().getMessage().toLowerCase(Locale.ROOT)
-                : (cause.getMessage() != null ? cause.getMessage().toLowerCase(Locale.ROOT) : "");
-        if (msg.contains("fk_device_tokens_taikhoan") || msg.contains("foreign key")) {
+        if (isAccountForeignKeyViolation(cause)) {
             throw new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND);
         }
         throw cause;
+    }
+
+    private static boolean isAccountForeignKeyViolation(DataIntegrityViolationException cause) {
+        String msg = cause.getMostSpecificCause() != null && cause.getMostSpecificCause().getMessage() != null
+                ? cause.getMostSpecificCause().getMessage().toLowerCase(Locale.ROOT)
+                : (cause.getMessage() != null ? cause.getMessage().toLowerCase(Locale.ROOT) : "");
+        return msg.contains("fk_device_tokens_taikhoan")
+                || msg.contains("user_notification_settings_ma_tai_khoan_fkey")
+                || msg.contains("foreign key");
     }
 
     private <T> T executeInNewTx(Supplier<T> action) {
@@ -295,6 +507,15 @@ public class NotificationServiceImpl implements NotificationService {
                 .referenceId(notification.getReferenceId())
                 .isRead(Boolean.TRUE.equals(notification.getIsRead()))
                 .createdAt(notification.getCreatedAt())
+                .build();
+    }
+
+    private NotificationSettingsResponse toSettingsResponse(UserNotificationSetting setting) {
+        return NotificationSettingsResponse.builder()
+                .appointmentReminderEnabled(Boolean.TRUE.equals(setting.getAppointmentReminderEnabled()))
+                .labResultEnabled(Boolean.TRUE.equals(setting.getLabResultEnabled()))
+                .uas7ReminderEnabled(Boolean.TRUE.equals(setting.getUas7ReminderEnabled()))
+                .soundEnabled(Boolean.TRUE.equals(setting.getSoundEnabled()))
                 .build();
     }
 

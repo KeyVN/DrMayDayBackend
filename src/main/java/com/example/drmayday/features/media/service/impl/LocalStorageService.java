@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 @Service
+@ConditionalOnProperty(name = "app.storage.provider", havingValue = "local", matchIfMissing = true)
 public class LocalStorageService implements StorageService {
 
     private static final Logger log = LoggerFactory.getLogger(LocalStorageService.class);
@@ -117,13 +119,17 @@ public class LocalStorageService implements StorageService {
 
     @Override
     public String resolvePublicUrl(Long attachmentId, String storedUrl, String storagePath) {
+        return resolvePublicUrlInternal(attachmentId, storedUrl, attachmentUrlSigner);
+    }
+
+    static String resolvePublicUrlInternal(Long attachmentId, String storedUrl, AttachmentUrlSigner attachmentUrlSigner) {
         if (storedUrl != null && !storedUrl.isBlank()
                 && !storedUrl.startsWith("/")
                 && !isDefaultPlaceholderUrl(storedUrl)) {
             return storedUrl;
         }
         if (attachmentId != null) {
-            return buildContentEndpointUrl(attachmentId);
+            return buildContentEndpointUrl(attachmentId, attachmentUrlSigner);
         }
         return storedUrl;
     }
@@ -149,12 +155,12 @@ public class LocalStorageService implements StorageService {
         return target;
     }
 
-    private boolean isDefaultPlaceholderUrl(String url) {
+    private static boolean isDefaultPlaceholderUrl(String url) {
         return url.equals(DEFAULT_PLACEHOLDER_URL_PREFIX)
                 || url.startsWith(DEFAULT_PLACEHOLDER_URL_PREFIX + "/");
     }
 
-    private String buildContentEndpointUrl(Long attachmentId) {
+    private static String buildContentEndpointUrl(Long attachmentId, AttachmentUrlSigner attachmentUrlSigner) {
         String contentPath = "/api/v1/image-attachments/" + attachmentId + "/content";
         String url;
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes) {
@@ -169,7 +175,7 @@ public class LocalStorageService implements StorageService {
                 : url;
     }
 
-    private String sanitizeFilename(String rawName) {
+    static String sanitizeFilename(String rawName) {
         if (rawName == null || rawName.isBlank()) {
             return "attachment.bin";
         }
@@ -190,7 +196,7 @@ public class LocalStorageService implements StorageService {
         return baseName;
     }
 
-    private String extractExtension(String filename, String contentType) {
+    static String extractExtension(String filename, String contentType) {
         int dotIdx = filename.lastIndexOf('.');
         if (dotIdx >= 0 && dotIdx < filename.length() - 1) {
             String ext = filename.substring(dotIdx + 1).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
@@ -212,7 +218,7 @@ public class LocalStorageService implements StorageService {
         return "";
     }
 
-    private String deriveFormat(String extension, String contentType) {
+    static String deriveFormat(String extension, String contentType) {
         if (!extension.isEmpty()) {
             return truncate(extension, MAX_FORMAT_LENGTH);
         }
@@ -222,7 +228,7 @@ public class LocalStorageService implements StorageService {
         return "bin";
     }
 
-    private String deriveMediaType(String contentType, String extension) {
+    static String deriveMediaType(String contentType, String extension) {
         if (contentType != null) {
             String lower = contentType.toLowerCase(Locale.ROOT);
             if (lower.startsWith("image/")) {
@@ -244,7 +250,7 @@ public class LocalStorageService implements StorageService {
         return "DOCUMENT";
     }
 
-    private String truncate(String value, int maxLen) {
+    static String truncate(String value, int maxLen) {
         return value.length() > maxLen ? value.substring(0, maxLen) : value;
     }
 }

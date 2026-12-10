@@ -18,6 +18,7 @@ import com.example.drmayday.features.prescription.dto.StopInstructionRequest;
 import com.example.drmayday.features.prescription.dto.StopMedicationResponse;
 import com.example.drmayday.features.prescription.dto.UpdatePrescriptionRequest;
 import com.example.drmayday.features.prescription.dto.UpsertStopMedicationRequest;
+import com.example.drmayday.features.prescription.event.PrescriptionCreatedEvent;
 import com.example.drmayday.features.prescription.service.PrescriptionService;
 import com.example.drmayday.repository.MedicalRecordRepository;
 import com.example.drmayday.repository.MedicalVisitRepository;
@@ -25,6 +26,8 @@ import com.example.drmayday.repository.MedicationDiscontinuationRepository;
 import com.example.drmayday.repository.MedicationRepository;
 import com.example.drmayday.repository.PrescriptionItemRepository;
 import com.example.drmayday.repository.PrescriptionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,6 +72,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     private final MedicalRecordRepository medicalRecordRepository;
     private final MedicalVisitRepository medicalVisitRepository;
     private final ExamService examService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public PrescriptionServiceImpl(PrescriptionRepository prescriptionRepository,
                                    PrescriptionItemRepository prescriptionItemRepository,
@@ -77,6 +81,19 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                                    MedicalRecordRepository medicalRecordRepository,
                                    MedicalVisitRepository medicalVisitRepository,
                                    ExamService examService) {
+        this(prescriptionRepository, prescriptionItemRepository, medicationRepository,
+                discontinuationRepository, medicalRecordRepository, medicalVisitRepository, examService, null);
+    }
+
+    @Autowired
+    public PrescriptionServiceImpl(PrescriptionRepository prescriptionRepository,
+                                   PrescriptionItemRepository prescriptionItemRepository,
+                                   MedicationRepository medicationRepository,
+                                   MedicationDiscontinuationRepository discontinuationRepository,
+                                   MedicalRecordRepository medicalRecordRepository,
+                                   MedicalVisitRepository medicalVisitRepository,
+                                   ExamService examService,
+                                   ApplicationEventPublisher eventPublisher) {
         this.prescriptionRepository = prescriptionRepository;
         this.prescriptionItemRepository = prescriptionItemRepository;
         this.medicationRepository = medicationRepository;
@@ -84,6 +101,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         this.medicalRecordRepository = medicalRecordRepository;
         this.medicalVisitRepository = medicalVisitRepository;
         this.examService = examService;
+        this.eventPublisher = eventPublisher;
     }
 
     // ── PRESCRIPTIONS_CREATE_PRESCRIPTIONS ──
@@ -97,7 +115,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         requireId(req.getRecordId(), "record_id");
         requireId(req.getPhienKhamId(), "phien_kham_id");
 
-        medicalRecordRepository.findById(req.getRecordId())
+        MedicalRecord record = medicalRecordRepository.findById(req.getRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
                         "Không tìm thấy hồ sơ bệnh án " + req.getRecordId()));
         medicalVisitRepository.findById(req.getPhienKhamId())
@@ -120,6 +138,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 .build());
 
         List<PrescriptionItem> items = saveItems(prescription.getPrescriptionId(), req.getItems());
+        publishPrescriptionCreatedEvent(record, prescription, items);
         return PrescriptionResponse.from(prescription, items);
     }
 
@@ -165,6 +184,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 .build());
 
         List<PrescriptionItem> savedItems = saveSlideItems(prescription.getPrescriptionId(), req.getItems());
+        publishPrescriptionCreatedEvent(record, prescription, savedItems);
         return SlidePrescriptionRecordResponse.from(prescription, savedItems, Map.of());
     }
 
@@ -576,6 +596,23 @@ public class PrescriptionServiceImpl implements PrescriptionService {
 
     private static boolean isTerminalRecordStatus(String status) {
         return status != null && TERMINAL_RECORD_STATUSES.contains(status.toLowerCase(Locale.ROOT));
+    }
+
+    private void publishPrescriptionCreatedEvent(MedicalRecord record,
+                                                 Prescription prescription,
+                                                 List<PrescriptionItem> items) {
+        if (eventPublisher == null || record == null || prescription == null) {
+            return;
+        }
+        Long medicalRecordId = prescription.getMedicalRecordId() != null
+                ? prescription.getMedicalRecordId()
+                : record.getMedicalRecordId();
+        eventPublisher.publishEvent(new PrescriptionCreatedEvent(
+                medicalRecordId,
+                record.getPatientId(),
+                prescription.getPrescriptionId(),
+                items != null ? items.size() : 0
+        ));
     }
 
     private static String trimToNull(String value) {

@@ -11,4 +11,6 @@ public interface FormSectionRepository extends JpaRepository<FormSection, String
     List<FormSection> findByTemplateIdOrderByDisplayOrderAsc(String templateId);
 
     List<FormSection> findByTemplateIdInOrderByDisplayOrderAsc(Collection<String> templateIds);
+
+    void deleteByTemplateId(String templateId);
 }

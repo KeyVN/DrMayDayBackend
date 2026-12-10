@@ -6,9 +6,16 @@ import com.example.drmayday.entity.FormQuestion;
 import com.example.drmayday.entity.FormQuestionOption;
 import com.example.drmayday.entity.FormSection;
 import com.example.drmayday.entity.FormTemplate;
+import com.example.drmayday.features.template.dto.CreateQuestionRequest;
+import com.example.drmayday.features.template.dto.CreateSectionRequest;
+import com.example.drmayday.features.template.dto.CreateTemplateRequest;
+import com.example.drmayday.features.template.dto.QuestionOptionRequest;
 import com.example.drmayday.features.template.dto.TemplateQuestionResponse;
 import com.example.drmayday.features.template.dto.TemplateResponse;
 import com.example.drmayday.features.template.dto.TemplateSectionResponse;
+import com.example.drmayday.features.template.dto.UpdateQuestionRequest;
+import com.example.drmayday.features.template.dto.UpdateSectionRequest;
+import com.example.drmayday.features.template.dto.UpdateTemplateRequest;
 import com.example.drmayday.repository.FormQuestionOptionRepository;
 import com.example.drmayday.repository.FormQuestionRepository;
 import com.example.drmayday.repository.FormSectionRepository;
@@ -28,7 +35,9 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -291,6 +300,306 @@ class TemplateServiceImplTest {
             assertThat(questions).hasSize(1);
             assertThat(questions.get(0).getOptions()).hasSize(1);
             assertThat(questions.get(0).getOptions().get(0).getTriggerImageUpload()).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("CRUD_TEMPLATES")
+    class CrudTemplateTests {
+
+        @Test
+        @DisplayName("[Happy Path] getAllTemplates returns both active and inactive templates")
+        void getAllTemplates_returnsAllTemplates() {
+            FormTemplate active = sampleTemplate("tmpl-1", "MAN", true);
+            FormTemplate inactive = sampleTemplate("tmpl-2", "CAP", false);
+
+            when(formTemplateRepository.findAllByOrderByTemplateIdAsc()).thenReturn(List.of(active, inactive));
+            when(formSectionRepository.findByTemplateIdInOrderByDisplayOrderAsc(anyCollection())).thenReturn(List.of());
+
+            List<TemplateResponse> result = templateService.getAllTemplates();
+
+            assertThat(result).hasSize(2);
+            assertThat(result.get(0).getIsActive()).isTrue();
+            assertThat(result.get(1).getIsActive()).isFalse();
+            assertThat(result.get(1).getMedicalRecordType()).isEqualTo("CAP");
+        }
+
+        @Test
+        @DisplayName("[Happy Path] createTemplate normalizes fields and accepts Slide boolean string '0'/'1'")
+        void createTemplate_validRequest_savesAndReturnsResponse() {
+            CreateTemplateRequest req = CreateTemplateRequest.builder()
+                    .id("tmpl-custom-cap")
+                    .name("Phiếu khám mới")
+                    .description("Mô tả mẫu")
+                    .version("2")
+                    .medicalRecordType("cap")
+                    .isActive("0")
+                    .build();
+
+            when(formTemplateRepository.existsById("tmpl-custom-cap")).thenReturn(false);
+            when(formTemplateRepository.save(any(FormTemplate.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TemplateResponse created = templateService.createTemplate(req);
+
+            assertThat(created.getId()).isEqualTo("tmpl-custom-cap");
+            assertThat(created.getMedicalRecordType()).isEqualTo("CAP");
+            assertThat(created.getIsActive()).isFalse();
+            assertThat(created.getVersion()).isEqualTo("2");
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] createTemplate throws SLIDE_CONFLICT (1010) on duplicate id")
+        void createTemplate_duplicateId_throwsConflict() {
+            CreateTemplateRequest req = CreateTemplateRequest.builder()
+                    .id("tmpl-urticaria-v1")
+                    .name("Trùng mã")
+                    .medicalRecordType("MAN")
+                    .build();
+
+            when(formTemplateRepository.existsById("tmpl-urticaria-v1")).thenReturn(true);
+
+            AppException ex = assertThrows(AppException.class, () -> templateService.createTemplate(req));
+            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SLIDE_CONFLICT);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] createTemplate throws INVALID_PARAMETER_VALUE (2003) on invalid medical_record_type or boolean")
+        void createTemplate_invalidTypeOrBoolean_throwsBadRequest() {
+            CreateTemplateRequest badType = CreateTemplateRequest.builder()
+                    .id("tmpl-bad")
+                    .name("Test")
+                    .medicalRecordType("OTHER")
+                    .build();
+            when(formTemplateRepository.existsById("tmpl-bad")).thenReturn(false);
+
+            assertThat(assertThrows(AppException.class, () -> templateService.createTemplate(badType)).getErrorCode())
+                    .isEqualTo(ErrorCode.INVALID_PARAMETER_VALUE);
+
+            CreateTemplateRequest badBool = CreateTemplateRequest.builder()
+                    .id("tmpl-bad-bool")
+                    .name("Test")
+                    .medicalRecordType("CAP")
+                    .isActive("maybe")
+                    .build();
+            when(formTemplateRepository.existsById("tmpl-bad-bool")).thenReturn(false);
+
+            assertThat(assertThrows(AppException.class, () -> templateService.createTemplate(badBool)).getErrorCode())
+                    .isEqualTo(ErrorCode.INVALID_PARAMETER_VALUE);
+        }
+
+        @Test
+        @DisplayName("[Happy Path] updateTemplate updates provided fields and preserves existing sections")
+        void updateTemplate_valid_updatesFields() {
+            FormTemplate existing = sampleTemplate("tmpl-1", "MAN", true);
+            UpdateTemplateRequest req = UpdateTemplateRequest.builder()
+                    .name("Tên mới")
+                    .version("3")
+                    .medicalRecordType("CAP")
+                    .isActive("false")
+                    .build();
+
+            when(formTemplateRepository.findById("tmpl-1")).thenReturn(Optional.of(existing));
+            when(formTemplateRepository.save(any(FormTemplate.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(formSectionRepository.findByTemplateIdOrderByDisplayOrderAsc("tmpl-1")).thenReturn(List.of());
+
+            TemplateResponse updated = templateService.updateTemplate("tmpl-1", req);
+
+            assertThat(updated.getName()).isEqualTo("Tên mới");
+            assertThat(updated.getVersion()).isEqualTo("3");
+            assertThat(updated.getMedicalRecordType()).isEqualTo("CAP");
+            assertThat(updated.getIsActive()).isFalse();
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] deleteTemplate throws SLIDE_CONFLICT (1010) when referenced by medical records")
+        void deleteTemplate_referencedByRecord_throwsConflict() {
+            FormTemplate existing = sampleTemplate("tmpl-1", "MAN", true);
+            when(formTemplateRepository.findById("tmpl-1")).thenReturn(Optional.of(existing));
+            when(formTemplateRepository.existsMedicalRecordReference("tmpl-1")).thenReturn(true);
+
+            AppException ex = assertThrows(AppException.class, () -> templateService.deleteTemplate("tmpl-1"));
+
+            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SLIDE_CONFLICT);
+            verify(formTemplateRepository, never()).delete(any());
+        }
+
+        @Test
+        @DisplayName("[Happy Path] deleteTemplate cascades options, questions, sections and deletes template")
+        void deleteTemplate_unreferenced_cascadesAndDeletes() {
+            FormTemplate existing = sampleTemplate("tmpl-1", "MAN", true);
+            FormSection sec = sampleSection("sec-1", "tmpl-1", "patient", 1);
+            FormQuestion q = sampleQuestion("q-1", "sec-1", "text", 1, null, null);
+
+            when(formTemplateRepository.findById("tmpl-1")).thenReturn(Optional.of(existing));
+            when(formTemplateRepository.existsMedicalRecordReference("tmpl-1")).thenReturn(false);
+            when(formSectionRepository.findByTemplateIdOrderByDisplayOrderAsc("tmpl-1")).thenReturn(List.of(sec));
+            when(formQuestionRepository.findBySectionIdInOrderByDisplayOrderAsc(anyCollection())).thenReturn(List.of(q));
+            when(formQuestionRepository.existsAnswerReference(anyCollection())).thenReturn(false);
+            when(formQuestionRepository.existsAnswerImageReference(anyCollection())).thenReturn(false);
+            when(formQuestionRepository.findByParentQuestionIdIn(anyCollection())).thenReturn(List.of());
+
+            templateService.deleteTemplate("tmpl-1");
+
+            verify(formQuestionOptionRepository).deleteByQuestionIdIn(List.of("q-1"));
+            verify(formQuestionRepository).deleteBySectionIdIn(List.of("sec-1"));
+            verify(formSectionRepository).deleteByTemplateId("tmpl-1");
+            verify(formTemplateRepository).delete(existing);
+        }
+    }
+
+    @Nested
+    @DisplayName("CRUD_SECTIONS_AND_QUESTIONS")
+    class CrudSectionAndQuestionTests {
+
+        @Test
+        @DisplayName("[Happy Path] createSection and updateSection validate filled_by and flexible boolean")
+        void createAndUpdateSection_valid_succeeds() {
+            CreateSectionRequest createReq = CreateSectionRequest.builder()
+                    .id("sec-new")
+                    .title("Phần bác sĩ")
+                    .filledBy("DOCTOR")
+                    .order(2)
+                    .isRequired("1")
+                    .build();
+
+            when(formTemplateRepository.existsById("tmpl-1")).thenReturn(true);
+            when(formSectionRepository.existsById("sec-new")).thenReturn(false);
+            when(formSectionRepository.save(any(FormSection.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TemplateSectionResponse created = templateService.createSection("tmpl-1", createReq);
+            assertThat(created.getId()).isEqualTo("sec-new");
+            assertThat(created.getFilledBy()).isEqualTo("doctor");
+            assertThat(created.getIsRequired()).isTrue();
+
+            FormSection saved = sampleSection("sec-new", "tmpl-1", "doctor", 2);
+            when(formSectionRepository.findById("sec-new")).thenReturn(Optional.of(saved));
+            when(formQuestionRepository.findBySectionIdOrderByDisplayOrderAsc("sec-new")).thenReturn(List.of());
+
+            TemplateSectionResponse updated = templateService.updateSection("sec-new", UpdateSectionRequest.builder()
+                    .title("Phần chung")
+                    .filledBy("patdoc")
+                    .isRequired("0")
+                    .order(3)
+                    .build());
+
+            assertThat(updated.getTitle()).isEqualTo("Phần chung");
+            assertThat(updated.getFilledBy()).isEqualTo("patdoc");
+            assertThat(updated.getIsRequired()).isFalse();
+            assertThat(updated.getOrder()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] deleteSection throws SLIDE_CONFLICT (1010) when answers reference child question")
+        void deleteSection_referencedByAnswers_throwsConflict() {
+            FormSection sec = sampleSection("sec-1", "tmpl-1", "patient", 1);
+            FormQuestion q = sampleQuestion("q-1", "sec-1", "text", 1, null, null);
+
+            when(formSectionRepository.findById("sec-1")).thenReturn(Optional.of(sec));
+            when(formQuestionRepository.findBySectionIdOrderByDisplayOrderAsc("sec-1")).thenReturn(List.of(q));
+            when(formQuestionRepository.existsAnswerReference(List.of("q-1"))).thenReturn(true);
+
+            AppException ex = assertThrows(AppException.class, () -> templateService.deleteSection("sec-1"));
+
+            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SLIDE_CONFLICT);
+            verify(formSectionRepository, never()).delete(any());
+        }
+
+        @Test
+        @DisplayName("[Happy Path] createQuestion persists options and serializes JSONB show_if_answer and condition_rules")
+        void createQuestion_withOptionsAndRules_persistsAndParsesBack() {
+            CreateQuestionRequest req = CreateQuestionRequest.builder()
+                    .id("q-severity")
+                    .questionText("Mức độ ngứa")
+                    .questionType("radio")
+                    .allowImage("1")
+                    .isRequired(true)
+                    .order(1)
+                    .parentQuestionId("q-has-rash")
+                    .showIfAnswer(List.of("yes", "unsure"))
+                    .conditionRules(List.of(Map.of("question_id", "q-has-rash", "operator", "eq", "value", "yes")))
+                    .maxImages(3)
+                    .options(List.of(
+                            QuestionOptionRequest.builder()
+                                    .id("opt-mild")
+                                    .optionValue("mild")
+                                    .optionLabel("Nhẹ")
+                                    .triggerImageUpload("0")
+                                    .order(1)
+                                    .build(),
+                            QuestionOptionRequest.builder()
+                                    .id("opt-severe")
+                                    .optionValue("severe")
+                                    .optionLabel("Nặng")
+                                    .triggerImageUpload("1")
+                                    .order(2)
+                                    .build()
+                    ))
+                    .build();
+
+            when(formSectionRepository.existsById("sec-1")).thenReturn(true);
+            when(formQuestionRepository.existsById("q-severity")).thenReturn(false);
+            when(formQuestionRepository.existsById("q-has-rash")).thenReturn(true);
+            when(formQuestionRepository.save(any(FormQuestion.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(formQuestionOptionRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+            TemplateQuestionResponse created = templateService.createQuestion("sec-1", req);
+
+            assertThat(created.getId()).isEqualTo("q-severity");
+            assertThat(created.getAllowImage()).isTrue();
+            assertThat(created.getIsRequired()).isTrue();
+            assertThat(created.getShowIfAnswer()).isEqualTo(List.of("yes", "unsure"));
+            assertThat(created.getConditionRules()).isInstanceOf(List.class);
+            assertThat(created.getOptions()).hasSize(2);
+            assertThat(created.getOptions().get(1).getTriggerImageUpload()).isTrue();
+        }
+
+        @Test
+        @DisplayName("[Happy Path] updateQuestion replaces options only when options[] is provided")
+        void updateQuestion_withOptions_replacesOptions() {
+            FormQuestion existing = sampleQuestion("q-1", "sec-1", "radio", 1, null, null);
+            when(formQuestionRepository.findById("q-1")).thenReturn(Optional.of(existing));
+            when(formQuestionRepository.save(any(FormQuestion.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(formQuestionOptionRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+            UpdateQuestionRequest req = UpdateQuestionRequest.builder()
+                    .questionText("Câu hỏi cập nhật")
+                    .options(List.of(QuestionOptionRequest.builder()
+                            .id("opt-new")
+                            .optionValue("updated")
+                            .optionLabel("Đã cập nhật")
+                            .triggerImageUpload(true)
+                            .order(1)
+                            .build()))
+                    .build();
+
+            TemplateQuestionResponse updated = templateService.updateQuestion("q-1", req);
+
+            assertThat(updated.getQuestionText()).isEqualTo("Câu hỏi cập nhật");
+            assertThat(updated.getOptions()).hasSize(1);
+            assertThat(updated.getOptions().get(0).getOptionValue()).isEqualTo("updated");
+            verify(formQuestionOptionRepository).deleteByQuestionId("q-1");
+            verify(formQuestionOptionRepository).flush();
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] deleteQuestion blocks deletion if child question or answer references exist")
+        void deleteQuestion_parentOrAnswerReferenced_throwsConflict() {
+            FormQuestion qParent = sampleQuestion("q-parent", "sec-1", "radio", 1, null, null);
+            when(formQuestionRepository.findById("q-parent")).thenReturn(Optional.of(qParent));
+            when(formQuestionRepository.existsAnswerReference(List.of("q-parent"))).thenReturn(false);
+            when(formQuestionRepository.existsAnswerImageReference(List.of("q-parent"))).thenReturn(false);
+            when(formQuestionRepository.existsByParentQuestionId("q-parent")).thenReturn(true);
+
+            AppException exParent = assertThrows(AppException.class,
+                    () -> templateService.deleteQuestion("q-parent"));
+            assertThat(exParent.getErrorCode()).isEqualTo(ErrorCode.SLIDE_CONFLICT);
+
+            when(formQuestionRepository.existsAnswerReference(List.of("q-parent"))).thenReturn(true);
+            AppException exAnswer = assertThrows(AppException.class,
+                    () -> templateService.deleteQuestion("q-parent"));
+            assertThat(exAnswer.getErrorCode()).isEqualTo(ErrorCode.SLIDE_CONFLICT);
+
+            verify(formQuestionRepository, never()).delete(any());
         }
     }
 }

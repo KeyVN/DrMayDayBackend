@@ -52,11 +52,27 @@ logging:
     "[com.example.drmayday]": ${LOG_LEVEL:INFO}
 
 app:
+  schema-upgrade:
+    enabled: ${APP_SCHEMA_UPGRADE_ENABLED:true}
   storage:
+    provider: ${APP_STORAGE_PROVIDER:local}
     upload-dir: ${STORAGE_UPLOAD_DIR:${java.io.tmpdir}/drmayday-uploads/attachments}
     url-prefix: ${STORAGE_URL_PREFIX:http://localhost:9000/drmayday/attachments}
     signed-url-ttl-seconds: ${STORAGE_SIGNED_URL_TTL_SECONDS:3600}
+    cloudinary:
+      cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+      api-key: ${CLOUDINARY_API_KEY:}
+      api-secret: ${CLOUDINARY_API_SECRET:}
+      folder: ${CLOUDINARY_FOLDER:drmayday/attachments}
   fcm:
     enabled: ${FCM_ENABLED:false}
+    credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
+  auth:
+    otp-fallback-mode: ${APP_AUTH_OTP_FALLBACK_MODE:log}
+    otp-expose-dev-code: ${APP_AUTH_OTP_EXPOSE_DEV_CODE:false}
+  uas7-reminder:
+    enabled: ${APP_UAS7_REMINDER_ENABLED:true}
+    cron: ${APP_UAS7_REMINDER_CRON:0 0 20 * * *}
+    zone: ${APP_UAS7_REMINDER_ZONE:Asia/Ho_Chi_Minh}
   seed:
     enabled: ${APP_SEED_ENABLED:false}

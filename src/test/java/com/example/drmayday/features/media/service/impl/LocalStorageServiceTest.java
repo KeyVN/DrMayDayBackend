@@ -7,9 +7,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.Resource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -172,6 +178,40 @@ class LocalStorageServiceTest {
 
         assertEquals("https://cdn.drmayday.vn/attachments/abc.jpg",
                 signedLocalService.resolvePublicUrl(12L, "https://cdn.drmayday.vn/attachments/abc.jpg", "attachments/abc.jpg"));
+    }
+
+    @Test
+    @DisplayName("Chon LocalStorageService mac dinh khi khong cau hinh hoac dat app.storage.provider=local")
+    void contextLoadsLocalStorageServiceByDefaultAndWhenProviderLocal() {
+        ApplicationContextRunner runner = new ApplicationContextRunner()
+                .withUserConfiguration(LocalBeanSelectionConfig.class);
+
+        runner.run(context -> {
+            assertInstanceOf(LocalStorageService.class, context.getBean(StorageService.class));
+            assertFalse(context.containsBean("cloudinaryStorageService"));
+        });
+
+        runner.withPropertyValues("app.storage.provider=local")
+                .run(context -> {
+                    assertInstanceOf(LocalStorageService.class, context.getBean(StorageService.class));
+                    assertFalse(context.containsBean("cloudinaryStorageService"));
+                });
+    }
+
+    @Configuration
+    @EnableConfigurationProperties(com.example.drmayday.features.media.config.StorageProperties.class)
+    @Import({LocalStorageService.class, CloudinaryStorageService.class})
+    static class LocalBeanSelectionConfig {
+
+        @Bean
+        RestClient.Builder restClientBuilder() {
+            return RestClient.builder();
+        }
+
+        @Bean
+        AttachmentUrlSigner attachmentUrlSigner() {
+            return new AttachmentUrlSigner("local-context-test-secret-2026-32bytes", 3600);
+        }
     }
 
     private Map<String, String> parseQueryParams(String url) {

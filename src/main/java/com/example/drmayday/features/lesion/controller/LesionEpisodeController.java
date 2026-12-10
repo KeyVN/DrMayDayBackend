@@ -32,7 +32,7 @@ public class LesionEpisodeController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN')")
     public ResponseEntity<BaseResponse<LesionEpisodeResponse>> createLesionEpisode(
             @Valid @RequestBody(required = false) CreateLesionEpisodeRequest req) {
         LesionEpisodeResponse response = lesionEpisodeService.createLesionEpisode(
@@ -42,15 +42,17 @@ public class LesionEpisodeController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<List<LesionEpisodeResponse>>> getMyLesionEpisodes(
-            @RequestParam(value = "ho_so_man_id", required = false) String hoSoManId) {
-        List<LesionEpisodeResponse> response = lesionEpisodeService.getMyLesionEpisodes(hoSoManId);
+            @RequestParam(value = "ho_so_man_id", required = false) String hoSoManId,
+            @RequestParam(value = "chronic_record_id", required = false) String chronicRecordId) {
+        String resolvedRecordId = chronicRecordId != null ? chronicRecordId : hoSoManId;
+        List<LesionEpisodeResponse> response = lesionEpisodeService.getMyLesionEpisodes(resolvedRecordId);
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<LesionEpisodeResponse>> getLesionEpisode(
             @PathVariable("id") String id) {
         LesionEpisodeResponse response = lesionEpisodeService.getLesionEpisode(id);
@@ -58,7 +60,7 @@ public class LesionEpisodeController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN')")
     public ResponseEntity<BaseResponse<LesionEpisodeResponse>> editLesionEpisode(
             @PathVariable("id") String id,
             @Valid @RequestBody(required = false) UpdateLesionEpisodeRequest req) {
@@ -68,7 +70,7 @@ public class LesionEpisodeController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN')")
     public ResponseEntity<BaseResponse<Void>> deleteLesionEpisode(
             @PathVariable("id") String id) {
         lesionEpisodeService.deleteLesionEpisode(id);

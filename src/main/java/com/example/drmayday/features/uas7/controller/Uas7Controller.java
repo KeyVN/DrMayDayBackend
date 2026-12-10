@@ -8,9 +8,11 @@ import com.example.drmayday.features.uas7.dto.SlideUas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.SlideUas7HistoryEntryResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
+import com.example.drmayday.features.uas7.dto.Uas7DailyScoreResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.Uas7ScoreResponse;
 import com.example.drmayday.features.uas7.dto.UpdateUas7CycleStatusRequest;
+import com.example.drmayday.features.uas7.dto.UpdateUas7DailyScoreRequest;
 import com.example.drmayday.features.uas7.service.Uas7Service;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +51,17 @@ public class Uas7Controller {
             @Valid @RequestBody CreateUas7ScoreRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(BaseResponse.created(uas7Service.createScore(req)));
+    }
+
+    /**
+     * UAS7_SCORE_UPDATE_DAILY_SCORE - Updates supplied HSS7, ISS7, medication-adherence, or daily-status fields without changing the score date or cycle day.
+     */
+    @PutMapping("/uas7-scores/{uas7_score_id}")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
+    public ResponseEntity<BaseResponse<Uas7DailyScoreResponse>> updateDailyScore(
+            @PathVariable("uas7_score_id") Long uas7ScoreId,
+            @Valid @RequestBody UpdateUas7DailyScoreRequest request) {
+        return ResponseEntity.ok(BaseResponse.ok(uas7Service.updateDailyScore(uas7ScoreId, request)));
     }
 
     @GetMapping("/uas7-scores/patient/{patient_id}")

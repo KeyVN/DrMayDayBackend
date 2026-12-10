@@ -304,6 +304,21 @@ public class SlideLesionTrackingServiceImpl implements SlideLesionTrackingServic
 
         List<LesionPhoto> photos = lesionPhotoRepository
                 .findByLesionLocationIdOrderByPhotographedAtAscPhotoIdAsc(locationId);
+        return mapPhotosWithAttachments(photos);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SlideLesionPhotoResponse> listPhotosByEpisode(String episodeIdStr) {
+        Long episodeId = parsePositiveId(episodeIdStr, "episode_id");
+        requireReadableEpisode(episodeId);
+
+        List<LesionPhoto> photos = lesionPhotoRepository
+                .findBySkinLesionEpisodeIdOrderByPhotographedAtAscPhotoIdAsc(episodeId);
+        return mapPhotosWithAttachments(photos);
+    }
+
+    private List<SlideLesionPhotoResponse> mapPhotosWithAttachments(List<LesionPhoto> photos) {
         if (photos.isEmpty()) {
             return List.of();
         }

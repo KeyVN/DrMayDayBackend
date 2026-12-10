@@ -144,6 +144,31 @@ class AttachmentControllerTest {
                     .andExpect(status().isContentTooLarge())
                     .andExpect(jsonPath("$.code").value("6003"));
         }
+
+        @Test
+        @DisplayName("[Alternate Path] Accepts upstream English multipart params purpose_category and file_description")
+        void createAttachment_englishMultipartAliases_forwardToService() throws Exception {
+            MockMultipartFile file = new MockMultipartFile("file", "lesion.jpg", "image/jpeg", new byte[]{1, 2, 3});
+            AttachmentResponse response = AttachmentResponse.builder()
+                    .attachmentId("102")
+                    .recordId("10")
+                    .originalFileName("lesion.jpg")
+                    .purposeCategory("Tổn thương da")
+                    .fileDescription("Ảnh cận cảnh")
+                    .build();
+
+            when(attachmentService.createAttachment(any(), eq("10"), eq("Tổn thương da"), eq("Ảnh cận cảnh")))
+                    .thenReturn(response);
+
+            mockMvc.perform(multipart("/api/v1/attachments")
+                            .file(file)
+                            .param("record_id", "10")
+                            .param("purpose_category", "Tổn thương da")
+                            .param("file_description", "Ảnh cận cảnh"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.data.attachment_id").value("102"));
+        }
     }
 
     @Nested

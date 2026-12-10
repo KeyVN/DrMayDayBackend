@@ -35,6 +35,8 @@ public interface SlideLesionTrackingService {
 
     List<SlideLesionPhotoResponse> listPhotosByLocation(String locationId);
 
+    List<SlideLesionPhotoResponse> listPhotosByEpisode(String episodeId);
+
     SlideLesionPhotoResponse createPhoto(SlideLesionPhotoRequest request);
 
     SlideLesionPhotoResponse updatePhoto(String photoId, SlideLesionPhotoRequest request);

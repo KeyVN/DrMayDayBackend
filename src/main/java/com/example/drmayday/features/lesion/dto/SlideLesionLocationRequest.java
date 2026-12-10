@@ -1,5 +1,6 @@
 package com.example.drmayday.features.lesion.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.DecimalMin;
@@ -28,24 +29,30 @@ public class SlideLesionLocationRequest {
 
     @NotBlank(groups = Create.class, message = "2001")
     @JsonProperty("body_part")
+    @JsonAlias("body_location")
     private String bodyPart;
 
     @JsonProperty("context_tags")
+    @JsonAlias("occurrence_context")
     @JsonDeserialize(using = SlideLesionEpisodeRequest.ContextTagsDeserializer.class)
     private List<String> contextTags;
 
     @JsonProperty("context_other")
+    @JsonAlias("other_occurrence_context")
     private String contextOther;
 
     @JsonProperty("medication_name")
+    @JsonAlias("related_medicine_name")
     private String medicationName;
 
     @DecimalMin(value = "0", message = "2003")
     @JsonProperty("medication_taken_ago")
+    @JsonAlias("medication_duration_before_onset")
     @JsonDeserialize(using = SlideLesionEpisodeRequest.FlexibleNumberDeserializer.class)
     private BigDecimal medicationTakenAgo;
 
     @JsonProperty("medication_unit")
+    @JsonAlias("time_unit")
     private String medicationUnit;
 
     @JsonProperty("description")

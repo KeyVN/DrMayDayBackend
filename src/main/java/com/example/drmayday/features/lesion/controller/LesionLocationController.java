@@ -1,6 +1,8 @@
 package com.example.drmayday.features.lesion.controller;
 
 import com.example.drmayday.common.dto.BaseResponse;
+import com.example.drmayday.common.exception.AppException;
+import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.features.lesion.dto.SlideLesionLocationRequest;
 import com.example.drmayday.features.lesion.dto.SlideLesionLocationResponse;
 import com.example.drmayday.features.lesion.service.SlideLesionTrackingService;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -30,6 +33,17 @@ import java.util.List;
 public class LesionLocationController {
 
     private final SlideLesionTrackingService slideLesionTrackingService;
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN','QUAN_TRI')")
+    public ResponseEntity<BaseResponse<List<SlideLesionLocationResponse>>> listLocationsByEpisodeQuery(
+            @RequestParam(name = "episode_id", required = false) String episodeId) {
+        if (episodeId == null || episodeId.isBlank()) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: episode_id");
+        }
+        return ResponseEntity.ok(BaseResponse.ok(
+                slideLesionTrackingService.listLocationsByEpisode(episodeId)));
+    }
 
     @GetMapping("/episode/{episode_id}")
     @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN','QUAN_TRI')")

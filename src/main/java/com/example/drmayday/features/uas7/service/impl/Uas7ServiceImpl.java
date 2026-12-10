@@ -15,9 +15,11 @@ import com.example.drmayday.features.uas7.dto.SlideUas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.SlideUas7HistoryEntryResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
+import com.example.drmayday.features.uas7.dto.Uas7DailyScoreResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.Uas7ScoreResponse;
 import com.example.drmayday.features.uas7.dto.UpdateUas7CycleStatusRequest;
+import com.example.drmayday.features.uas7.dto.UpdateUas7DailyScoreRequest;
 import com.example.drmayday.features.uas7.service.Uas7Service;
 import com.example.drmayday.repository.ChronicUrticariaRecordRepository;
 import com.example.drmayday.repository.DailyUasLogRepository;
@@ -160,6 +162,58 @@ public class Uas7ServiceImpl implements Uas7Service {
             }
             throw ex;
         }
+    }
+
+    /** UAS7_SCORE_UPDATE_DAILY_SCORE - Updates supplied HSS7, ISS7, medication-adherence, or daily-status fields without changing the score date or cycle day. */
+    @Override
+    @Transactional
+    public Uas7DailyScoreResponse updateDailyScore(Long uas7ScoreId, UpdateUas7DailyScoreRequest request) {
+        if (uas7ScoreId == null || request == null
+                || (request.getHssScore() == null
+                && request.getIssScore() == null
+                && request.getMedicationAdherenceStatus() == null
+                && request.getDailyStatus() == null)) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
+        }
+
+        DailyUasLog logEntry = dailyUasLogRepository.findById(uas7ScoreId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        checkPatientOwnership(logEntry.getPatientId(), true);
+
+        if ((request.getHssScore() != null && (request.getHssScore() < 0 || request.getHssScore() > 3))
+                || (request.getIssScore() != null && (request.getIssScore() < 0 || request.getIssScore() > 3))) {
+            throw new AppException(ErrorCode.UAS7_SCORE_OUT_OF_RANGE);
+        }
+
+        String medicationStatus = trimToNull(request.getMedicationAdherenceStatus());
+        if (request.getMedicationAdherenceStatus() != null
+                && (medicationStatus == null || medicationStatus.length() > MEDICATION_STATUS_MAX_LENGTH)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "medication_adherence_status must contain 1 to 50 non-whitespace characters");
+        }
+
+        String dayStatus = trimToNull(request.getDailyStatus());
+        if (request.getDailyStatus() != null
+                && (dayStatus == null || !Set.of(DAY_STATUS_VALID, "KHONG_HOP_LE").contains(dayStatus))) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "daily_status must be HOP_LE or KHONG_HOP_LE");
+        }
+
+        if (request.getHssScore() != null) {
+            logEntry.setWhealScoreHss(request.getHssScore().shortValue());
+        }
+        if (request.getIssScore() != null) {
+            logEntry.setItchScoreIss(request.getIssScore().shortValue());
+        }
+        if (request.getMedicationAdherenceStatus() != null) {
+            logEntry.setMedicationAdherenceStatus(medicationStatus);
+        }
+        if (request.getDailyStatus() != null) {
+            logEntry.setDayStatus(dayStatus);
+        }
+        logEntry.setUpdatedAt(OffsetDateTime.now());
+
+        return toDailyScoreResponse(dailyUasLogRepository.saveAndFlush(logEntry));
     }
 
     @Override
@@ -732,6 +786,27 @@ public class Uas7ServiceImpl implements Uas7Service {
                 .trangThaiNgay(logEntry.getDayStatus())
                 .trangThaiDungThuoc(logEntry.getMedicationAdherenceStatus())
                 .createdAt(logEntry.getUpdatedAt())
+                .build();
+    }
+
+    private Uas7DailyScoreResponse toDailyScoreResponse(DailyUasLog logEntry) {
+        int hss = logEntry.getWhealScoreHss() != null ? logEntry.getWhealScoreHss().intValue() : 0;
+        int iss = logEntry.getItchScoreIss() != null ? logEntry.getItchScoreIss().intValue() : 0;
+        int total = hss + iss;
+
+        return Uas7DailyScoreResponse.builder()
+                .uas7ScoreId(logEntry.getDailyUasLogId())
+                .cycleId(logEntry.getTrackingCycleId())
+                .chronicRecordId(logEntry.getChronicMedicalRecordId())
+                .patientId(logEntry.getPatientId())
+                .scoreDate(logEntry.getScoreDate())
+                .cycleDayNumber(logEntry.getCycleDay() != null ? logEntry.getCycleDay().intValue() : null)
+                .hssScore(hss)
+                .issScore(iss)
+                .dailyUasScore(total)
+                .medicationAdherenceStatus(logEntry.getMedicationAdherenceStatus())
+                .dailyStatus(logEntry.getDayStatus())
+                .updatedAt(logEntry.getUpdatedAt())
                 .build();
     }
 

@@ -183,5 +183,29 @@ class LabResultControllerTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("2001"));
         }
+
+        @Test
+        @DisplayName("[Alternate Path] Accepts upstream exam_id param and English upsert field aliases")
+        void examIdAndEnglishAliases_workAlongsideVietnameseFields() throws Exception {
+            when(labResultService.getLabResults(10L)).thenReturn(acuteResponse(false));
+            mockMvc.perform(get(BASE).param("exam_id", "10"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.phien_kham_id").value("10"));
+
+            when(labResultService.upsertLabResults(any(UpsertLabResultsRequest.class))).thenReturn(acuteResponse(true));
+            mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON).content("""
+                            {"record_id": 1, "exam_id": 10, "wbc": 8.1, "neutrophils": 4, "lymphocytes": 2,
+                             "performed_at": "2026-11-24T08:30:00+07:00"}
+                            """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"));
+
+            ArgumentCaptor<UpsertLabResultsRequest> captor = ArgumentCaptor.forClass(UpsertLabResultsRequest.class);
+            verify(labResultService).upsertLabResults(captor.capture());
+            assertEquals(10L, captor.getValue().getPhienKhamId());
+            assertEquals(new BigDecimal("4"), captor.getValue().getNeu());
+            assertEquals(new BigDecimal("2"), captor.getValue().getLym());
+        }
     }
 }

@@ -29,20 +29,25 @@ public class AttachmentController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<AttachmentResponse>> createAttachment(
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "record_id", required = false) String recordId,
             @RequestParam(value = "phan_loai_muc_dich", required = false) String phanLoaiMucDich,
-            @RequestParam(value = "mo_ta_tep", required = false) String moTaTep) {
+            @RequestParam(value = "purpose_category", required = false) String purposeCategory,
+            @RequestParam(value = "mo_ta_tep", required = false) String moTaTep,
+            @RequestParam(value = "file_description", required = false) String fileDescription) {
 
-        AttachmentResponse response = attachmentService.createAttachment(file, recordId, phanLoaiMucDich, moTaTep);
+        String resolvedPurpose = purposeCategory != null ? purposeCategory : phanLoaiMucDich;
+        String resolvedDescription = fileDescription != null ? fileDescription : moTaTep;
+        AttachmentResponse response = attachmentService.createAttachment(
+                file, recordId, resolvedPurpose, resolvedDescription);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(BaseResponse.created(response));
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<List<AttachmentResponse>>> getAttachments(
             @RequestParam(value = "record_id", required = false) String recordId) {
 
@@ -51,7 +56,7 @@ public class AttachmentController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<Void>> deleteAttachment(@PathVariable("id") String id) {
         attachmentService.deleteAttachment(id);
         return ResponseEntity.ok(BaseResponse.success("Xóa tệp đính kèm thành công", null));

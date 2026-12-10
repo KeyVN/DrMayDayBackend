@@ -1,5 +1,6 @@
 package com.example.drmayday.features.prescription.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,6 +17,7 @@ import java.util.List;
 public class UpsertStopMedicationRequest {
 
     @JsonProperty("don_thuoc_id")
+    @JsonAlias("prescription_id")
     private Long donThuocId;
 
     @JsonProperty("instructions")

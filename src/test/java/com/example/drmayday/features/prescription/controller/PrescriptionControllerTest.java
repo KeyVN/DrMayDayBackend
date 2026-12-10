@@ -532,5 +532,34 @@ class PrescriptionControllerTest {
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("9994"));
         }
+
+        @Test
+        @DisplayName("[Alternate Path] Accepts English query and DTO aliases alongside Vietnamese fields")
+        void englishAliases_workAlongsideVietnameseFields() throws Exception {
+            when(prescriptionService.createPrescription(any(CreatePrescriptionRequest.class))).thenReturn(sampleResponse());
+            mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("""
+                            {"record_id": 1, "exam_id": 10, "prescribed_date": "2026-11-24",
+                             "prescription_status": "DANG_DIEU_TRI", "treatment_notes": "Uống sau ăn",
+                             "items": [{"medicine_id": "T01", "treatment_plan_id": "KH1"}]}
+                            """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"));
+
+            ArgumentCaptor<CreatePrescriptionRequest> captor = ArgumentCaptor.forClass(CreatePrescriptionRequest.class);
+            verify(prescriptionService).createPrescription(captor.capture());
+            assertEquals(10L, captor.getValue().getPhienKhamId());
+            assertEquals("Uống sau ăn", captor.getValue().getGhiChuDieuTri());
+            assertEquals("T01", captor.getValue().getItems().get(0).getMaThuoc());
+
+            when(prescriptionService.getPrescriptions(10L, 1L)).thenReturn(List.of(sampleResponse()));
+            mockMvc.perform(get(BASE).param("exam_id", "10").param("record_id", "1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1));
+
+            when(prescriptionService.getStopMedication(100L)).thenReturn(sampleStopResponse());
+            mockMvc.perform(get(STOP).param("prescription_id", "100"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.don_thuoc_id").value("100"));
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.example.drmayday.features.prescription.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,9 +17,11 @@ import java.util.List;
 public class UpdatePrescriptionRequest {
 
     @JsonProperty("trang_thai_don")
+    @JsonAlias("prescription_status")
     private String trangThaiDon;
 
     @JsonProperty("ghi_chu_dieu_tri")
+    @JsonAlias("treatment_notes")
     private String ghiChuDieuTri;
 
     @JsonProperty("items")

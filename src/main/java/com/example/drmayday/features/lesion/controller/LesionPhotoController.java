@@ -1,6 +1,8 @@
 package com.example.drmayday.features.lesion.controller;
 
 import com.example.drmayday.common.dto.BaseResponse;
+import com.example.drmayday.common.exception.AppException;
+import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.features.lesion.dto.SlideLesionPhotoRequest;
 import com.example.drmayday.features.lesion.dto.SlideLesionPhotoResponse;
 import com.example.drmayday.features.lesion.service.SlideLesionTrackingService;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -30,6 +33,23 @@ import java.util.List;
 public class LesionPhotoController {
 
     private final SlideLesionTrackingService slideLesionTrackingService;
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN','QUAN_TRI')")
+    public ResponseEntity<BaseResponse<List<SlideLesionPhotoResponse>>> listPhotosByQuery(
+            @RequestParam(name = "location_id", required = false) String locationId,
+            @RequestParam(name = "episode_id", required = false) String episodeId) {
+        if (locationId != null && !locationId.isBlank()) {
+            return ResponseEntity.ok(BaseResponse.ok(
+                    slideLesionTrackingService.listPhotosByLocation(locationId)));
+        }
+        if (episodeId != null && !episodeId.isBlank()) {
+            return ResponseEntity.ok(BaseResponse.ok(
+                    slideLesionTrackingService.listPhotosByEpisode(episodeId)));
+        }
+        throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                "Thiếu tham số bắt buộc: location_id hoặc episode_id");
+    }
 
     @GetMapping("/location/{location_id}")
     @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN','QUAN_TRI')")

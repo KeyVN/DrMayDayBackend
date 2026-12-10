@@ -1,5 +1,6 @@
 package com.example.drmayday.features.lesion.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.DecimalMin;
@@ -40,41 +41,49 @@ public class SlideLesionPhotoRequest {
 
     @NotBlank(groups = Create.class, message = "2001")
     @JsonProperty("milestone")
+    @JsonAlias("progression_stage")
     private String milestone;
 
     @NotNull(groups = Create.class, message = "2001")
     @JsonProperty("taken_at")
+    @JsonAlias("captured_at")
     private OffsetDateTime takenAt;
 
     @NotNull(groups = Create.class, message = "2001")
     @Min(value = 0, message = "2003")
     @Max(value = 10, message = "2003")
     @JsonProperty("itch_score")
+    @JsonAlias("diem_ngua_nrs")
     private Integer itchScore;
 
     @NotNull(groups = Create.class, message = "2001")
     @Min(value = 0, message = "2003")
     @Max(value = 10, message = "2003")
     @JsonProperty("pain_score")
+    @JsonAlias("diem_dau_nrs")
     private Integer painScore;
 
     @NotNull(groups = Create.class, message = "2001")
     @Min(value = 0, message = "2003")
     @Max(value = 10, message = "2003")
     @JsonProperty("burn_score")
+    @JsonAlias("diem_bong_rat_nrs")
     private Integer burnScore;
 
     @Min(value = 0, message = "2003")
     @JsonProperty("hives_count")
+    @JsonAlias("wheal_count")
     @JsonDeserialize(using = FlexibleIntegerDeserializer.class)
     private Integer hivesCount;
 
     @DecimalMin(value = "0", message = "2003")
     @JsonProperty("local_auas")
+    @JsonAlias("local_auas_index")
     @JsonDeserialize(using = SlideLesionEpisodeRequest.FlexibleNumberDeserializer.class)
     private BigDecimal localAuas;
 
     @JsonProperty("annotated_url")
+    @JsonAlias("photo_url")
     private String annotatedUrl;
 
     @JsonIgnore

@@ -27,7 +27,7 @@ public class LabResultController {
 
     /** Create-or-replace: 201 on the first write for a session, 200 afterwards. */
     @PutMapping
-    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
+    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI','DOCTOR')")
     public ResponseEntity<BaseResponse<LabResultResponse>> upsertLabResults(
             @Valid @RequestBody UpsertLabResultsRequest req) {
         LabResultResponse data = labResultService.upsertLabResults(req);
@@ -41,7 +41,9 @@ public class LabResultController {
     @GetMapping
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaseResponse<LabResultResponse>> getLabResults(
-            @RequestParam(name = "phien_kham_id", required = false) Long examId) {
-        return ResponseEntity.ok(BaseResponse.ok(labResultService.getLabResults(examId)));
+            @RequestParam(name = "phien_kham_id", required = false) Long phienKhamId,
+            @RequestParam(name = "exam_id", required = false) Long examId) {
+        Long resolvedExamId = phienKhamId != null ? phienKhamId : examId;
+        return ResponseEntity.ok(BaseResponse.ok(labResultService.getLabResults(resolvedExamId)));
     }
 }

@@ -7,9 +7,11 @@ import com.example.drmayday.features.uas7.dto.SlideUas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.SlideUas7HistoryEntryResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
+import com.example.drmayday.features.uas7.dto.Uas7DailyScoreResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.Uas7ScoreResponse;
 import com.example.drmayday.features.uas7.dto.UpdateUas7CycleStatusRequest;
+import com.example.drmayday.features.uas7.dto.UpdateUas7DailyScoreRequest;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -19,6 +21,8 @@ public interface Uas7Service {
     Uas7EligibilityResponse checkEligibility();
 
     Uas7ScoreResponse createScore(CreateUas7ScoreRequest request);
+
+    Uas7DailyScoreResponse updateDailyScore(Long uas7ScoreId, UpdateUas7DailyScoreRequest request);
 
     List<Uas7ScoreResponse> getPatientScores(String patientId, LocalDate fromDate, LocalDate toDate, String cycleId);
 

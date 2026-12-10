@@ -56,9 +56,11 @@ public class PrescriptionController {
     @GetMapping
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaseResponse<List<PrescriptionResponse>>> getPrescriptions(
-            @RequestParam(name = "phien_kham_id", required = false) Long examId,
+            @RequestParam(name = "phien_kham_id", required = false) Long phienKhamId,
+            @RequestParam(name = "exam_id", required = false) Long examId,
             @RequestParam(name = "record_id", required = false) Long recordId) {
-        return ResponseEntity.ok(BaseResponse.ok(prescriptionService.getPrescriptions(examId, recordId)));
+        Long resolvedExamId = phienKhamId != null ? phienKhamId : examId;
+        return ResponseEntity.ok(BaseResponse.ok(prescriptionService.getPrescriptions(resolvedExamId, recordId)));
     }
 
     @GetMapping("/medical-record/{medical_record_id}")
@@ -89,7 +91,9 @@ public class PrescriptionController {
     @GetMapping("/stop-instructions")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaseResponse<StopMedicationResponse>> getStopMedication(
-            @RequestParam(name = "don_thuoc_id", required = false) Long prescriptionId) {
-        return ResponseEntity.ok(BaseResponse.ok(prescriptionService.getStopMedication(prescriptionId)));
+            @RequestParam(name = "don_thuoc_id", required = false) Long donThuocId,
+            @RequestParam(name = "prescription_id", required = false) Long prescriptionId) {
+        Long resolvedPrescriptionId = donThuocId != null ? donThuocId : prescriptionId;
+        return ResponseEntity.ok(BaseResponse.ok(prescriptionService.getStopMedication(resolvedPrescriptionId)));
     }
 }

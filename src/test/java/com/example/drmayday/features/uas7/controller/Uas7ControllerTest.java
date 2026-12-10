@@ -10,9 +10,11 @@ import com.example.drmayday.features.uas7.dto.SlideUas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.SlideUas7HistoryEntryResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleDetailResponse;
 import com.example.drmayday.features.uas7.dto.Uas7CycleResponse;
+import com.example.drmayday.features.uas7.dto.Uas7DailyScoreResponse;
 import com.example.drmayday.features.uas7.dto.Uas7EligibilityResponse;
 import com.example.drmayday.features.uas7.dto.Uas7ScoreResponse;
 import com.example.drmayday.features.uas7.dto.UpdateUas7CycleStatusRequest;
+import com.example.drmayday.features.uas7.dto.UpdateUas7DailyScoreRequest;
 import com.example.drmayday.features.uas7.service.Uas7Service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -156,6 +158,74 @@ class Uas7ControllerTest {
                             .content("{\"record_id\":20,\"hss_score\":2,\"iss_score\":3}"))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("5002"));
+        }
+    }
+
+    @Nested
+    @DisplayName("UAS7_SCORE_UPDATE_DAILY_SCORE")
+    class UpdateDailyScoreTests {
+
+        @Test
+        @DisplayName("[Happy Path] Valid partial update returns the refreshed daily score")
+        void updateDailyScore_validPartialUpdate_returnsUpdatedScore() throws Exception {
+            when(uas7Service.updateDailyScore(eq(101L), any(UpdateUas7DailyScoreRequest.class)))
+                    .thenReturn(Uas7DailyScoreResponse.builder()
+                            .uas7ScoreId(101L)
+                            .cycleId(30L)
+                            .chronicRecordId(20L)
+                            .patientId(2L)
+                            .scoreDate(LocalDate.of(2026, 11, 20))
+                            .cycleDayNumber(1)
+                            .hssScore(3)
+                            .issScore(3)
+                            .dailyUasScore(6)
+                            .dailyStatus("HOP_LE")
+                            .build());
+
+            mockMvc.perform(put("/api/v1/uas7-scores/101")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"hss_score\":3}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.uas7_score_id").value(101))
+                    .andExpect(jsonPath("$.data.daily_uas_score").value(6))
+                    .andExpect(jsonPath("$.data.patient_id").value(2));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Unknown score identifier returns not found")
+        void updateDailyScore_unknownScore_returnsNotFound() throws Exception {
+            when(uas7Service.updateDailyScore(eq(999L), any(UpdateUas7DailyScoreRequest.class)))
+                    .thenThrow(new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+
+            mockMvc.perform(put("/api/v1/uas7-scores/999")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"iss_score\":2}"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("2006"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Non-numeric score identifier returns parameter type error")
+        void updateDailyScore_nonNumericId_returnsTypeError() throws Exception {
+            mockMvc.perform(put("/api/v1/uas7-scores/not-a-number")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"iss_score\":2}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2002"));
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Service failure returns standard server error")
+        void updateDailyScore_serviceFailure_returnsServerError() throws Exception {
+            when(uas7Service.updateDailyScore(eq(101L), any(UpdateUas7DailyScoreRequest.class)))
+                    .thenThrow(new IllegalStateException("database unavailable"));
+
+            mockMvc.perform(put("/api/v1/uas7-scores/101")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"iss_score\":2}"))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.code").value("9999"));
         }
     }
 

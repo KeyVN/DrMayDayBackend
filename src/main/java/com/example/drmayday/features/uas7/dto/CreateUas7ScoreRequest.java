@@ -32,6 +32,6 @@ public class CreateUas7ScoreRequest {
     private LocalDate date;
 
     @JsonProperty("trang_thai_dung_thuoc")
-    @JsonAlias({"medicationAdherenceStatus"})
+    @JsonAlias({"medicationAdherenceStatus", "medication_adherence_status"})
     private String trangThaiDungThuoc;
 }

@@ -788,3 +788,101 @@ Content-Type: application/json
   "type": "lab_result",
   "reference_id": "patient_lab:1"
 }
+
+
+### =====================================================================
+### PHẦN 13: DANH MỤC LOẠI NGHIỆM PHÁP (test-types)
+### =====================================================================
+
+### TEST_TYPE_CREATE - Tạo loại nghiệm pháp kích thích mới (201 Created - Mã 1001)
+POST {{baseUrl}}/api/v1/test-types
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "ten_nghiem_phap": "Test áp lực chậm tùy chỉnh",
+  "phuong_phap_thuc_hien": "Treo tạ 7kg trong 15 phút",
+  "thoi_gian_chuan": 15,
+  "la_can_nguyen_khac": false
+}
+
+### TEST_TYPE_LIST - Lấy danh sách loại nghiệm pháp (200 OK - Mã 1000)
+GET {{baseUrl}}/api/v1/test-types
+Authorization: Bearer {{adminToken}}
+
+### TEST_TYPE_GET - Xem chi tiết loại nghiệm pháp (200 OK - Mã 1000)
+GET {{baseUrl}}/api/v1/test-types/1
+Authorization: Bearer {{adminToken}}
+
+### TEST_TYPE_UPDATE - Cập nhật loại nghiệm pháp (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/test-types/10
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "ten_nghiem_phap": "Test áp lực chậm (cập nhật)",
+  "phuong_phap_thuc_hien": "Treo tạ 7kg",
+  "thoi_gian_chuan": 20
+}
+
+### TEST_TYPE_DELETE - Xóa loại nghiệm pháp (200 OK - Mã 1000)
+DELETE {{baseUrl}}/api/v1/test-types/10
+Authorization: Bearer {{adminToken}}
+
+
+### =====================================================================
+### PHẦN 14: TEST KÍCH THÍCH ĐẶC HIỆU CIndU (stimulation-test-session)
+### =====================================================================
+
+### STIM_TEST_SESSION_UPSERT - Tạo/cập nhật ngừng thuốc trước test CIndU (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/stimulation-test-session
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "phien_kham_id": 1,
+  "ngung_khang_histamine": true,
+  "thoi_gian_ngung_histamine": 7,
+  "ngung_corticoid": false,
+  "thoi_gian_ngung_corticoid": null
+}
+
+### STIM_TEST_SESSION_GET - Lấy phiên test CIndU kèm danh sách kết quả (200 OK - Mã 1000)
+GET {{baseUrl}}/api/v1/stimulation-test-session?phien_kham_id=1
+Authorization: Bearer {{adminToken}}
+
+### STIM_TEST_RESULTS_BULK_CREATE - Nhập hàng loạt kết quả test CIndU (201 Created - Mã 1001)
+POST {{baseUrl}}/api/v1/stimulation-test-session/1/results
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+[
+  {
+    "ma_nghiem_phap": 1,
+    "la_can_nguyen_khac": false,
+    "ket_qua": "Duong tinh",
+    "nguong_gia_tri_so": 2,
+    "don_vi_do": "diem",
+    "diem_ngua_nrs": 6,
+    "diem_dau_nrs": 1,
+    "diem_bong_rat_nrs": 2
+  }
+]
+
+### STIM_TEST_RESULT_UPDATE - Sửa 1 dòng kết quả test CIndU (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/stimulation-test-results/1
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "ma_nghiem_phap": 1,
+  "la_can_nguyen_khac": false,
+  "ket_qua": "Am tinh",
+  "diem_ngua_nrs": 0,
+  "diem_dau_nrs": 0,
+  "diem_bong_rat_nrs": 0
+}
+
+### STIM_TEST_RESULT_DELETE - Xóa 1 dòng kết quả test CIndU (200 OK - Mã 1000)
+DELETE {{baseUrl}}/api/v1/stimulation-test-results/1
+Authorization: Bearer {{adminToken}}

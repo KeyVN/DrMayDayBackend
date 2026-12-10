@@ -1,5 +1,6 @@
 package com.example.drmayday.features.prescription.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -23,17 +24,21 @@ public class CreatePrescriptionRequest {
     private String medicalRecordId;
 
     @JsonProperty("phien_kham_id")
+    @JsonAlias("exam_id")
     private Long phienKhamId;
 
     /** Defaults to today when omitted. */
     @JsonProperty("ngay_ke_don")
+    @JsonAlias("prescribed_date")
     private LocalDate ngayKeDon;
 
     /** Defaults to DANG_DIEU_TRI when omitted. */
     @JsonProperty("trang_thai_don")
+    @JsonAlias("prescription_status")
     private String trangThaiDon;
 
     @JsonProperty("ghi_chu_dieu_tri")
+    @JsonAlias("treatment_notes")
     private String ghiChuDieuTri;
 
     @JsonProperty("note")

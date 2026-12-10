@@ -228,4 +228,34 @@ class LesionEpisodeControllerTest {
         }
     }
 
+    @Nested
+    @DisplayName("Dual-compat upstream aliases")
+    class DualCompatAliasTests {
+
+        @Test
+        @DisplayName("[Alternate Path] Accepts chronic_record_id query param and English episode payload aliases")
+        void acceptsChronicRecordIdAndEnglishAliases() throws Exception {
+            LesionEpisodeResponse ep = LesionEpisodeResponse.builder()
+                    .episodeId("201").patientId("2").tenDotTonThuongDa("Đợt bùng phát").build();
+            doReturn(List.of(ep)).when(lesionEpisodeService).getMyLesionEpisodes("10");
+            mockMvc.perform(get("/api/v1/lesion-episodes").param("chronic_record_id", "10"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].episode_id").value("201"));
+
+            doReturn(ep).when(lesionEpisodeService).createLesionEpisode(any());
+            mockMvc.perform(post("/api/v1/lesion-episodes")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "chronic_record_id": "10",
+                                      "lesion_episode_name": "Đợt bùng phát",
+                                      "occurrence_context": "Sau an",
+                                      "time_unit": "hour"
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"));
+        }
+    }
+
 }

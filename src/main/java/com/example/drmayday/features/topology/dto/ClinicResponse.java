@@ -14,6 +14,9 @@ public class ClinicResponse {
     @JsonProperty("branch_id")
     private Long branchId;
 
+    @JsonProperty("department_id")
+    private Long departmentId;
+
     @JsonProperty("clinic_name")
     private String clinicName;
 
@@ -21,13 +24,18 @@ public class ClinicResponse {
     }
 
     public ClinicResponse(Long clinicId, Long branchId, String clinicName) {
+        this(clinicId, branchId, null, clinicName);
+    }
+
+    public ClinicResponse(Long clinicId, Long branchId, Long departmentId, String clinicName) {
         this.clinicId = clinicId;
         this.branchId = branchId;
+        this.departmentId = departmentId;
         this.clinicName = clinicName;
     }
 
     public static ClinicResponse from(ClinicRoom room) {
-        return new ClinicResponse(room.getClinicRoomId(), room.getBranchId(), room.getName());
+        return new ClinicResponse(room.getClinicRoomId(), room.getBranchId(), room.getDepartmentId(), room.getName());
     }
 
     public Long getClinicId() {
@@ -36,6 +44,10 @@ public class ClinicResponse {
 
     public Long getBranchId() {
         return branchId;
+    }
+
+    public Long getDepartmentId() {
+        return departmentId;
     }
 
     public String getClinicName() {

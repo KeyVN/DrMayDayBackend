@@ -3,12 +3,14 @@ package com.example.drmayday.features.topology.service.impl;
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.entity.ClinicRoom;
+import com.example.drmayday.entity.Department;
 import com.example.drmayday.features.topology.dto.ClinicResponse;
 import com.example.drmayday.features.topology.dto.CreateClinicRequest;
 import com.example.drmayday.features.topology.dto.UpdateClinicRequest;
 import com.example.drmayday.features.topology.service.ClinicService;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.ClinicRoomRepository;
+import com.example.drmayday.repository.DepartmentRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -25,10 +27,15 @@ public class ClinicServiceImpl implements ClinicService {
 
     private final ClinicRoomRepository clinicRoomRepository;
     private final BranchRepository branchRepository;
+    private final DepartmentRepository departmentRepository;
 
-    public ClinicServiceImpl(ClinicRoomRepository clinicRoomRepository, BranchRepository branchRepository) {
+    public ClinicServiceImpl(
+            ClinicRoomRepository clinicRoomRepository,
+            BranchRepository branchRepository,
+            DepartmentRepository departmentRepository) {
         this.clinicRoomRepository = clinicRoomRepository;
         this.branchRepository = branchRepository;
+        this.departmentRepository = departmentRepository;
     }
 
     /** TOPOLOGY_CREATE_CLINIC - Adds a clinic under an existing branch. */
@@ -41,9 +48,11 @@ public class ClinicServiceImpl implements ClinicService {
         if (clinicRoomRepository.existsByBranchIdAndName(branchId, clinicName)) {
             throw new AppException(ErrorCode.CLINIC_NAME_ALREADY_EXISTS);
         }
+        validateDepartmentInBranch(branchId, request.getDepartmentId());
 
         ClinicRoom clinic = ClinicRoom.builder()
                 .branchId(branchId)
+                .departmentId(request.getDepartmentId())
                 .name(clinicName)
                 .build();
         return ClinicResponse.from(saveClinic(clinic));
@@ -61,6 +70,35 @@ public class ClinicServiceImpl implements ClinicService {
                 .toList();
     }
 
+    /** TOPOLOGY_LIST_CLINICS - Lists clinics in a branch optionally filtered by department ID. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ClinicResponse> listClinics(Long branchId, Long departmentId) {
+        if (departmentId == null) {
+            return listClinics(branchId);
+        }
+        if (!branchRepository.existsById(branchId)) {
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+        }
+        validateDepartmentInBranch(branchId, departmentId);
+        return clinicRoomRepository.findAllByBranchIdAndDepartmentIdOrderByClinicRoomIdAsc(branchId, departmentId)
+                .stream()
+                .map(ClinicResponse::from)
+                .toList();
+    }
+
+    /** TOPOLOGY_LIST_CLINICS_BY_DEPARTMENT - Lists clinics attached to a department. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ClinicResponse> listClinicsByDepartment(Long departmentId) {
+        if (!departmentRepository.existsById(departmentId)) {
+            throw new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khoa");
+        }
+        return clinicRoomRepository.findByDepartmentId(departmentId).stream()
+                .map(ClinicResponse::from)
+                .toList();
+    }
+
     /** TOPOLOGY_GET_CLINIC - Retrieves clinic details by ID. */
     @Override
     @Transactional(readOnly = true)
@@ -68,7 +106,7 @@ public class ClinicServiceImpl implements ClinicService {
         return ClinicResponse.from(findClinic(clinicId));
     }
 
-    /** TOPOLOGY_UPDATE_CLINIC - Updates only a clinic's name. */
+    /** TOPOLOGY_UPDATE_CLINIC - Updates a clinic's name and optional department link. */
     @Override
     @Transactional
     public ClinicResponse updateClinic(Long clinicId, UpdateClinicRequest request) {
@@ -81,6 +119,10 @@ public class ClinicServiceImpl implements ClinicService {
                 && clinicRoomRepository.existsByBranchIdAndNameAndClinicRoomIdNot(
                         clinic.getBranchId(), clinicName, clinic.getClinicRoomId())) {
             throw new AppException(ErrorCode.CLINIC_NAME_ALREADY_EXISTS);
+        }
+        if (request.isDepartmentIdProvided()) {
+            validateDepartmentInBranch(clinic.getBranchId(), request.getDepartmentId());
+            clinic.setDepartmentId(request.getDepartmentId());
         }
 
         clinic.setName(clinicName);
@@ -110,6 +152,17 @@ public class ClinicServiceImpl implements ClinicService {
         }
     }
 
+    private void validateDepartmentInBranch(Long branchId, Long departmentId) {
+        if (departmentId == null) {
+            return;
+        }
+        Department department = departmentRepository.findById(departmentId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khoa"));
+        if (!branchId.equals(department.getBranchId())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Khoa không thuộc chi nhánh của phòng khám");
+        }
+    }
+
     private ClinicRoom findClinic(Long clinicId) {
         return clinicRoomRepository.findById(clinicId)
                 .orElseThrow(() -> new AppException(ErrorCode.CLINIC_NOT_FOUND));
@@ -123,6 +176,9 @@ public class ClinicServiceImpl implements ClinicService {
                 throw new AppException(ErrorCode.CLINIC_NAME_ALREADY_EXISTS);
             }
             if (FacilitySqlErrors.isForeignKeyViolation(ex)) {
+                if (clinic.getDepartmentId() != null && !departmentRepository.existsById(clinic.getDepartmentId())) {
+                    throw new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khoa");
+                }
                 throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
             }
             throw ex;

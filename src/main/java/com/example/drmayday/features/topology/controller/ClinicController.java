@@ -32,11 +32,22 @@ public class ClinicController {
         return ResponseEntity.status(HttpStatus.CREATED).body(BaseResponse.created(response));
     }
 
-    /** TOPOLOGY_LIST_CLINICS - Lists clinics in a branch ordered by clinic ID. */
+    /** TOPOLOGY_LIST_CLINICS - Lists clinics in a branch ordered by clinic ID, optionally filtered by department. */
     @GetMapping("/api/v1/branches/{branch_id}/clinics")
     public ResponseEntity<BaseResponse<List<ClinicResponse>>> listClinics(
-            @PathVariable("branch_id") Long branchId) {
-        return ResponseEntity.ok(BaseResponse.success(clinicService.listClinics(branchId)));
+            @PathVariable("branch_id") Long branchId,
+            @RequestParam(name = "department_id", required = false) Long departmentId) {
+        List<ClinicResponse> response = departmentId == null
+                ? clinicService.listClinics(branchId)
+                : clinicService.listClinics(branchId, departmentId);
+        return ResponseEntity.ok(BaseResponse.success(response));
+    }
+
+    /** TOPOLOGY_LIST_CLINICS_BY_DEPARTMENT - Lists clinics attached to a department. */
+    @GetMapping("/api/v1/departments/{department_id}/clinics")
+    public ResponseEntity<BaseResponse<List<ClinicResponse>>> listClinicsByDepartment(
+            @PathVariable("department_id") Long departmentId) {
+        return ResponseEntity.ok(BaseResponse.success(clinicService.listClinicsByDepartment(departmentId)));
     }
 
     /** TOPOLOGY_GET_CLINIC - Retrieves clinic details by ID. */

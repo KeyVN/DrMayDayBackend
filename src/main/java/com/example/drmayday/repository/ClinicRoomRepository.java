@@ -12,7 +12,14 @@ public interface ClinicRoomRepository extends JpaRepository<ClinicRoom, Long> {
 
     List<ClinicRoom> findAllByBranchIdOrderByClinicRoomIdAsc(Long branchId);
 
+    List<ClinicRoom> findAllByBranchIdAndDepartmentIdOrderByClinicRoomIdAsc(Long branchId, Long departmentId);
+
+    @Query("SELECT c FROM ClinicRoom c WHERE c.departmentId = :departmentId ORDER BY c.clinicRoomId ASC")
+    List<ClinicRoom> findByDepartmentId(@Param("departmentId") Long departmentId);
+
     boolean existsByBranchId(Long branchId);
+
+    boolean existsByDepartmentId(Long departmentId);
 
     boolean existsByBranchIdAndName(Long branchId, String name);
 

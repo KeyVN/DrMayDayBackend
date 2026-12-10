@@ -14,6 +14,9 @@ public class CreateClinicRequest {
     @JsonProperty("clinic_name")
     private String clinicName;
 
+    @JsonProperty("department_id")
+    private Long departmentId;
+
     public CreateClinicRequest() {
     }
 
@@ -23,5 +26,13 @@ public class CreateClinicRequest {
 
     public void setClinicName(String clinicName) {
         this.clinicName = clinicName;
+    }
+
+    public Long getDepartmentId() {
+        return departmentId;
+    }
+
+    public void setDepartmentId(Long departmentId) {
+        this.departmentId = departmentId;
     }
 }

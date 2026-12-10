@@ -13,6 +13,11 @@ public class UpdateClinicRequest {
     @JsonProperty("clinic_name")
     private String clinicName;
 
+    @JsonProperty("department_id")
+    private Long departmentId;
+
+    private boolean departmentIdProvided;
+
     public UpdateClinicRequest() {
     }
 
@@ -22,5 +27,18 @@ public class UpdateClinicRequest {
 
     public void setClinicName(String clinicName) {
         this.clinicName = clinicName;
+    }
+
+    public Long getDepartmentId() {
+        return departmentId;
+    }
+
+    public void setDepartmentId(Long departmentId) {
+        this.departmentId = departmentId;
+        this.departmentIdProvided = true;
+    }
+
+    public boolean isDepartmentIdProvided() {
+        return departmentIdProvided;
     }
 }

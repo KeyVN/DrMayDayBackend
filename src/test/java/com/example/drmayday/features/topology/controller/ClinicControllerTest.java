@@ -54,6 +54,7 @@ class ClinicControllerTest {
     }
 
     private static final String BRANCH_CLINICS_URL = "/api/v1/branches/7/clinics";
+    private static final String DEPARTMENT_CLINICS_URL = "/api/v1/departments/15/clinics";
     private static final String CLINIC_URL = "/api/v1/clinics/12";
 
     @Autowired
@@ -80,6 +81,20 @@ class ClinicControllerTest {
                     .andExpect(jsonPath("$.data.clinic_id").value(12))
                     .andExpect(jsonPath("$.data.branch_id").value(7))
                     .andExpect(jsonPath("$.data.clinic_name").value("Clinic A"));
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Optional department_id provided — returns clinic linked to department")
+        void createClinic_withDepartmentId_returnsDepartmentId() throws Exception {
+            when(clinicService.createClinic(org.mockito.ArgumentMatchers.eq(7L), any(CreateClinicRequest.class)))
+                    .thenReturn(new ClinicResponse(12L, 7L, 15L, "Clinic A"));
+
+            mockMvc.perform(post(BRANCH_CLINICS_URL).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"clinic_name\":\"Clinic A\",\"department_id\":15}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.clinic_id").value(12))
+                    .andExpect(jsonPath("$.data.branch_id").value(7))
+                    .andExpect(jsonPath("$.data.department_id").value(15));
         }
 
         @Test
@@ -129,6 +144,43 @@ class ClinicControllerTest {
                     .andExpect(jsonPath("$.data[0].clinic_id").value(12))
                     .andExpect(jsonPath("$.data[0].branch_id").value(7));
             verify(clinicService).listClinics(7L);
+        }
+
+        @Test
+        @DisplayName("[Happy Path] department_id query param — delegates to filtered service")
+        void listClinics_withDepartmentParam_returnsFilteredClinics() throws Exception {
+            when(clinicService.listClinics(7L, 15L))
+                    .thenReturn(List.of(new ClinicResponse(12L, 7L, 15L, "Clinic A")));
+
+            mockMvc.perform(get(BRANCH_CLINICS_URL).param("department_id", "15"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].clinic_id").value(12))
+                    .andExpect(jsonPath("$.data[0].department_id").value(15));
+            verify(clinicService).listClinics(7L, 15L);
+        }
+
+        @Test
+        @DisplayName("[Happy Path] List clinics by department endpoint — returns clinics")
+        void listClinicsByDepartment_validDepartment_returnsClinics() throws Exception {
+            when(clinicService.listClinicsByDepartment(15L))
+                    .thenReturn(List.of(new ClinicResponse(12L, 7L, 15L, "Clinic A")));
+
+            mockMvc.perform(get(DEPARTMENT_CLINICS_URL))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].clinic_id").value(12))
+                    .andExpect(jsonPath("$.data[0].department_id").value(15));
+            verify(clinicService).listClinicsByDepartment(15L);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] List clinics by missing department — returns code 2006")
+        void listClinicsByDepartment_missingDepartment_returnsNotFound() throws Exception {
+            when(clinicService.listClinicsByDepartment(15L))
+                    .thenThrow(new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khoa"));
+
+            mockMvc.perform(get(DEPARTMENT_CLINICS_URL))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("2006"));
         }
 
         @Test
@@ -210,6 +262,19 @@ class ClinicControllerTest {
                             .content("{\"clinic_name\":\"Clinic A\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.clinic_name").value("Clinic A"));
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Valid clinic update with department_id — returns department_id")
+        void updateClinic_withDepartmentId_returnsUpdatedClinic() throws Exception {
+            when(clinicService.updateClinic(org.mockito.ArgumentMatchers.eq(12L), any(UpdateClinicRequest.class)))
+                    .thenReturn(new ClinicResponse(12L, 7L, 15L, "Clinic A"));
+
+            mockMvc.perform(put(CLINIC_URL).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"clinic_name\":\"Clinic A\",\"department_id\":15}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.clinic_name").value("Clinic A"))
+                    .andExpect(jsonPath("$.data.department_id").value(15));
         }
 
         @Test

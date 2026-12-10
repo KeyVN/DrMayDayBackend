@@ -20,9 +20,23 @@ Content-Type: application/json
   "password": "Admin@123"
 }
 
+### AUTH_REFRESH - Rotate refresh token (200 OK - Code 1000)
+# @name refreshToken
+POST {{baseUrl}}/api/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{login.response.body.data.refresh_token}}"
+}
+
 ### Successful logout (200 OK; the token is revoked)
 POST {{baseUrl}}/api/v1/auth/logout
 Authorization: Bearer {{login.response.body.data.token}}
+Content-Type: application/json
+
+{
+  "refresh_token": "{{login.response.body.data.refresh_token}}"
+}
 
 ### Request a password reset code (SMS)
 POST {{baseUrl}}/api/v1/auth/forgot-password
@@ -457,6 +471,49 @@ Authorization: Bearer {{adminToken}}
 DELETE {{baseUrl}}/api/v1/branches/{{createBranch.response.body.data.branch_id}}
 Authorization: Bearer {{adminToken}}
 
+### ---------------------------------------------------------------------
+### TOPOLOGY - Departments (Khoa) under Branch
+### ---------------------------------------------------------------------
+
+### TOPOLOGY_CREATE_DEPARTMENT - Create a department under a branch (201 Created - Code 1001)
+# @name createDepartment
+POST {{baseUrl}}/api/v1/branches/{{createBranch.response.body.data.branch_id}}/departments
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Khoa Da liễu",
+  "description": "Khám và điều trị các bệnh lý da liễu & mề đay",
+  "active": true
+}
+
+### TOPOLOGY_LIST_DEPARTMENTS - Filter and paginate departments in a branch (200 OK - Code 1000)
+GET {{baseUrl}}/api/v1/branches/{{createBranch.response.body.data.branch_id}}/departments?is_active=true&keyword=Da&page=1&page_size=20
+Authorization: Bearer {{adminToken}}
+
+### TOPOLOGY_GET_DEPARTMENT - Get department details (200 OK - Code 1000)
+GET {{baseUrl}}/api/v1/departments/{{createDepartment.response.body.data.department_id}}
+Authorization: Bearer {{adminToken}}
+
+### TOPOLOGY_UPDATE_DEPARTMENT - Update department fields (200 OK - Code 1000)
+PUT {{baseUrl}}/api/v1/departments/{{createDepartment.response.body.data.department_id}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Khoa Da liễu - Miễn dịch",
+  "description": "Chuyên sâu mề đay mãn tính",
+  "active": true
+}
+
+### TOPOLOGY_LIST_CLINICS_BY_DEPARTMENT - List clinics attached to a department (200 OK - Code 1000)
+GET {{baseUrl}}/api/v1/departments/{{createDepartment.response.body.data.department_id}}/clinics
+Authorization: Bearer {{adminToken}}
+
+### TOPOLOGY_DELETE_DEPARTMENT - Delete department when no clinics are attached (200 OK - Code 1000)
+DELETE {{baseUrl}}/api/v1/departments/{{createDepartment.response.body.data.department_id}}
+Authorization: Bearer {{adminToken}}
+
 
 ### =====================================================================
 ### PHẦN 4: PHÂN QUYỀN NGƯỜI DÙNG (11 API RBAC)
@@ -579,4 +636,155 @@ Content-Type: application/json
 
 {
   "trang_thai_chu_ky": "HOAN_THANH"
+}
+
+
+### =====================================================================
+### PHẦN 8: QUẢN LÝ BIỂU MẪU ĐỘNG (FORM BUILDER CRUD - SLIDE 11)
+### =====================================================================
+
+### FORM_BUILDER_LIST_ALL - Lấy tất cả biểu mẫu kể cả chưa kích hoạt (200 OK - Mã 1000)
+GET {{baseUrl}}/api/v1/templates/all
+Authorization: Bearer {{adminToken}}
+
+### 1. FORM_BUILDER_CREATE_TEMPLATE - Tạo biểu mẫu mới (201 Created - Mã 1001)
+# @name createTemplate
+POST {{baseUrl}}/api/v1/templates
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "id": "tmpl-demo-builder-v1",
+  "name": "Phiếu khám Mề đay Demo",
+  "description": "Biểu mẫu 4 tầng tạo qua Form Builder CRUD",
+  "version": "1",
+  "medical_record_type": "MAN",
+  "is_active": true
+}
+
+### 2. FORM_BUILDER_UPDATE_TEMPLATE - Cập nhật biểu mẫu (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/templates/{{createTemplate.response.body.data.id}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Phiếu khám Mề đay Demo (Đã cập nhật)",
+  "version": "1.1",
+  "is_active": true
+}
+
+### 3. FORM_BUILDER_CREATE_SECTION - Thêm section vào biểu mẫu (201 Created - Mã 1001)
+# @name createSection
+POST {{baseUrl}}/api/v1/templates/{{createTemplate.response.body.data.id}}/sections
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "id": "sec-demo-1",
+  "title": "Triệu chứng lâm sàng",
+  "description": "Phần do bệnh nhân điền",
+  "filled_by": "patient",
+  "order": 1,
+  "is_required": true
+}
+
+### 4. FORM_BUILDER_UPDATE_SECTION - Cập nhật section (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/templates/sections/{{createSection.response.body.data.id}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "title": "Triệu chứng lâm sàng (Cập nhật)",
+  "filled_by": "patdoc",
+  "order": 1,
+  "is_required": true
+}
+
+### 5. FORM_BUILDER_CREATE_QUESTION - Thêm câu hỏi & lựa chọn vào section (201 Created - Mã 1001)
+# @name createQuestion
+POST {{baseUrl}}/api/v1/templates/sections/{{createSection.response.body.data.id}}/questions
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "id": "q-demo-rash",
+  "question_text": "Bạn có đang nổi mẩn đỏ không?",
+  "question_type": "radio",
+  "allow_image": true,
+  "is_required": true,
+  "order": 1,
+  "max_images": 3,
+  "options": [
+    {
+      "id": "opt-demo-yes",
+      "option_value": "yes",
+      "option_label": "Có nổi mẩn",
+      "trigger_image_upload": true,
+      "order": 1
+    },
+    {
+      "id": "opt-demo-no",
+      "option_value": "no",
+      "option_label": "Không",
+      "trigger_image_upload": false,
+      "order": 2
+    }
+  ]
+}
+
+### 6. FORM_BUILDER_UPDATE_QUESTION - Cập nhật câu hỏi (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/templates/questions/{{createQuestion.response.body.data.id}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "question_text": "Bạn có đang nổi mẩn đỏ hoặc phù mạch không?",
+  "is_required": true,
+  "max_images": 5
+}
+
+### 7. FORM_BUILDER_DELETE_QUESTION - Xóa câu hỏi (200 OK - Mã 1000)
+DELETE {{baseUrl}}/api/v1/templates/questions/{{createQuestion.response.body.data.id}}
+Authorization: Bearer {{adminToken}}
+
+### 8. FORM_BUILDER_DELETE_SECTION - Xóa section (200 OK - Mã 1000)
+DELETE {{baseUrl}}/api/v1/templates/sections/{{createSection.response.body.data.id}}
+Authorization: Bearer {{adminToken}}
+
+### 9. FORM_BUILDER_DELETE_TEMPLATE - Xóa biểu mẫu (200 OK - Mã 1000)
+DELETE {{baseUrl}}/api/v1/templates/{{createTemplate.response.body.data.id}}
+Authorization: Bearer {{adminToken}}
+
+
+### =====================================================================
+### PHẦN 9: THÔNG BÁO & CÀI ĐẶT THÔNG BÁO (SLIDE 10)
+### =====================================================================
+
+### NOTIFICATION_SETTINGS_GET - Lấy cài đặt thông báo của tài khoản đang đăng nhập (200 OK - Mã 1000)
+GET {{baseUrl}}/api/v1/notification-settings
+Authorization: Bearer {{patientToken}}
+
+### NOTIFICATION_SETTINGS_PUT - Cập nhật cài đặt thông báo 2 chiều (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/notification-settings
+Authorization: Bearer {{patientToken}}
+Content-Type: application/json
+
+{
+  "appointment_reminder_enabled": true,
+  "lab_result_enabled": true,
+  "uas7_reminder_enabled": false,
+  "sound_enabled": true
+}
+
+### NOTIFICATION_CREATE_AND_PUSH - Tạo thông báo & đẩy FCM cho tài khoản đích (201 Created - Mã 1001)
+POST {{baseUrl}}/api/v1/notifications
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "account_id": 2,
+  "title": "Đã có kết quả xét nghiệm mới",
+  "body": "Xét nghiệm IgE toàn phần đã có kết quả.",
+  "type": "lab_result",
+  "reference_id": "patient_lab:1"
 }

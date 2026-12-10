@@ -5,13 +5,20 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.UserPrincipal;
 import com.example.drmayday.entity.DeviceToken;
 import com.example.drmayday.entity.Notification;
+import com.example.drmayday.entity.UserAccount;
+import com.example.drmayday.entity.UserNotificationSetting;
+import com.example.drmayday.features.notification.dto.CreateNotificationRequest;
 import com.example.drmayday.features.notification.dto.DeviceTokenRequest;
 import com.example.drmayday.features.notification.dto.DeviceTokenResponse;
 import com.example.drmayday.features.notification.dto.NotificationItemResponse;
 import com.example.drmayday.features.notification.dto.NotificationPageResponse;
+import com.example.drmayday.features.notification.dto.NotificationSettingsRequest;
+import com.example.drmayday.features.notification.dto.NotificationSettingsResponse;
 import com.example.drmayday.features.notification.service.PushNotificationSender;
 import com.example.drmayday.repository.DeviceTokenRepository;
 import com.example.drmayday.repository.NotificationRepository;
+import com.example.drmayday.repository.UserAccountRepository;
+import com.example.drmayday.repository.UserNotificationSettingRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -36,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -54,6 +62,12 @@ class NotificationServiceImplTest {
 
     @Mock
     private PushNotificationSender pushNotificationSender;
+
+    @Mock
+    private UserNotificationSettingRepository userNotificationSettingRepository;
+
+    @Mock
+    private UserAccountRepository userAccountRepository;
 
     @InjectMocks
     private NotificationServiceImpl notificationService;
@@ -420,7 +434,7 @@ class NotificationServiceImplTest {
             assertThat(created.getIsRead()).isFalse();
 
             ArgumentCaptor<Notification> notifCaptor = ArgumentCaptor.forClass(Notification.class);
-            verify(pushNotificationSender).sendPush(eq(50L), eq(tokens), notifCaptor.capture());
+            verify(pushNotificationSender).sendPush(eq(50L), eq(tokens), notifCaptor.capture(), eq(true));
             assertThat(notifCaptor.getValue().getNotificationId()).isEqualTo(200L);
             assertThat(notifCaptor.getValue().getReferenceId()).isEqualTo("patient_lab:101");
         }
@@ -438,7 +452,7 @@ class NotificationServiceImplTest {
             });
             when(deviceTokenRepository.findByAccountId(50L)).thenReturn(tokens);
             doThrow(new RuntimeException("FCM gateway timeout"))
-                    .when(pushNotificationSender).sendPush(eq(50L), eq(tokens), any(Notification.class));
+                    .when(pushNotificationSender).sendPush(eq(50L), eq(tokens), any(Notification.class), anyBoolean());
 
             assertThatCode(() -> {
                 NotificationItemResponse res = notificationService.createAndDispatchNotification(
@@ -460,7 +474,7 @@ class NotificationServiceImplTest {
                     .referenceId("patient_lab:101")
                     .build();
             assertThatCode(() -> disabledSender.sendPush(50L, tokens, sample)).doesNotThrowAnyException();
-            assertThatCode(() -> misconfiguredEnabledSender.sendPush(50L, List.of(), sample)).doesNotThrowAnyException();
+            assertThatCode(() -> misconfiguredEnabledSender.sendPush(50L, List.of(), sample, false)).doesNotThrowAnyException();
         }
 
         @Test
@@ -482,7 +496,226 @@ class NotificationServiceImplTest {
             );
 
             assertThat(created.getId()).isEqualTo("202");
-            verify(pushNotificationSender).sendPush(eq(50L), eq(List.of()), any(Notification.class));
+            verify(pushNotificationSender).sendPush(eq(50L), eq(List.of()), any(Notification.class), eq(true));
+        }
+    }
+
+    @Nested
+    @DisplayName("SLICE_4_CREATE_NOTIFICATION_AND_SETTINGS_POLICY")
+    class CreateNotificationAndSettingsPolicyTests {
+
+        @Test
+        @DisplayName("createNotification resolves account_id, user_id, and person_id and returns 9994 if recipient missing")
+        void createNotification_resolvesTargetsAndHandlesMissing() {
+            UserAccount patientAccount = UserAccount.builder().accountId(50L).username("0912345678").build();
+            when(userAccountRepository.findById(50L)).thenReturn(Optional.of(patientAccount));
+            when(userAccountRepository.findByPerson_PersonId(9L)).thenReturn(Optional.of(patientAccount));
+            when(notificationRepository.saveAndFlush(any(Notification.class))).thenAnswer(inv -> {
+                Notification n = inv.getArgument(0);
+                n.setNotificationId(300L);
+                return n;
+            });
+            when(deviceTokenRepository.findByAccountId(50L)).thenReturn(List.of());
+
+            NotificationItemResponse byAccount = notificationService.createNotification(
+                    CreateNotificationRequest.builder()
+                            .accountId(50L)
+                            .title("Lịch hẹn")
+                            .body("Nhắc lịch hẹn")
+                            .type("appointment")
+                            .referenceId("101")
+                            .build()
+            );
+            assertThat(byAccount.getId()).isEqualTo("300");
+
+            NotificationItemResponse byUser = notificationService.createNotification(
+                    CreateNotificationRequest.builder()
+                            .userId(50L)
+                            .title("Thông báo")
+                            .body("Nội dung")
+                            .type("general")
+                            .build()
+            );
+            assertThat(byUser.getId()).isEqualTo("300");
+
+            NotificationItemResponse byPerson = notificationService.createNotification(
+                    CreateNotificationRequest.builder()
+                            .personId(9L)
+                            .title("Kết quả")
+                            .body("Có kết quả")
+                            .type("lab_result")
+                            .referenceId("patient_lab:101")
+                            .build()
+            );
+            assertThat(byPerson.getId()).isEqualTo("300");
+
+            when(userAccountRepository.findById(9999L)).thenReturn(Optional.empty());
+            assertThatThrownBy(() -> notificationService.createNotification(
+                    CreateNotificationRequest.builder().accountId(9999L).title("T").body("B").type("general").build()
+            ))
+                    .isInstanceOf(AppException.class)
+                    .extracting(ex -> ((AppException) ex).getErrorCode())
+                    .isEqualTo(ErrorCode.SLIDE_NOT_FOUND);
+
+            when(userAccountRepository.findByPerson_PersonId(8888L)).thenReturn(Optional.empty());
+            assertThatThrownBy(() -> notificationService.createNotification(
+                    CreateNotificationRequest.builder().personId(8888L).title("T").body("B").type("general").build()
+            ))
+                    .isInstanceOf(AppException.class)
+                    .extracting(ex -> ((AppException) ex).getErrorCode())
+                    .isEqualTo(ErrorCode.SLIDE_NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("createAndPushNotification respects lab_result, appointment, uas7, and sound_enabled settings")
+        void createAndPushNotification_respectsUserSettings() {
+            when(notificationRepository.saveAndFlush(any(Notification.class))).thenAnswer(inv -> {
+                Notification n = inv.getArgument(0);
+                n.setNotificationId(401L);
+                return n;
+            });
+
+            // 1. lab_result disabled: saves inbox, skips push
+            when(userNotificationSettingRepository.findByAccountId(50L)).thenReturn(Optional.of(
+                    UserNotificationSetting.builder()
+                            .accountId(50L)
+                            .appointmentReminderEnabled(true)
+                            .labResultEnabled(false)
+                            .uas7ReminderEnabled(true)
+                            .soundEnabled(true)
+                            .build()
+            ));
+            NotificationItemResponse labSaved = notificationService.createAndPushNotification(
+                    50L, "Kết quả XN", "IgE", "lab_result", "patient_lab:10"
+            );
+            assertThat(labSaved).isNotNull();
+            verify(notificationRepository, times(1)).saveAndFlush(any(Notification.class));
+            verify(pushNotificationSender, never()).sendPush(any(), any(), any(), anyBoolean());
+
+            // 2. appointment disabled: saves inbox, skips push
+            when(userNotificationSettingRepository.findByAccountId(50L)).thenReturn(Optional.of(
+                    UserNotificationSetting.builder()
+                            .accountId(50L)
+                            .appointmentReminderEnabled(false)
+                            .labResultEnabled(true)
+                            .uas7ReminderEnabled(true)
+                            .soundEnabled(true)
+                            .build()
+            ));
+            NotificationItemResponse apptSaved = notificationService.createAndPushNotification(
+                    50L, "Lịch khám", "Mai 8h", "appointment", "10"
+            );
+            assertThat(apptSaved).isNotNull();
+            verify(notificationRepository, times(2)).saveAndFlush(any(Notification.class));
+            verify(pushNotificationSender, never()).sendPush(any(), any(), any(), anyBoolean());
+
+            // 3. uas7 disabled: skips both DB save and push
+            when(userNotificationSettingRepository.findByAccountId(50L)).thenReturn(Optional.of(
+                    UserNotificationSetting.builder()
+                            .accountId(50L)
+                            .appointmentReminderEnabled(true)
+                            .labResultEnabled(true)
+                            .uas7ReminderEnabled(false)
+                            .soundEnabled(true)
+                            .build()
+            ));
+            NotificationItemResponse uas7Skipped = notificationService.createAndPushNotification(
+                    50L, "Nhắc UAS7", "Chấm điểm hôm nay", "general", "uas7:2026-12-10"
+            );
+            assertThat(uas7Skipped).isNull();
+            verify(notificationRepository, times(2)).saveAndFlush(any(Notification.class));
+            verify(pushNotificationSender, never()).sendPush(any(), any(), any(), anyBoolean());
+
+            // 4. sound_enabled = false: forwards soundEnabled=false to PushNotificationSender
+            when(userNotificationSettingRepository.findByAccountId(50L)).thenReturn(Optional.of(
+                    UserNotificationSetting.builder()
+                            .accountId(50L)
+                            .appointmentReminderEnabled(true)
+                            .labResultEnabled(true)
+                            .uas7ReminderEnabled(true)
+                            .soundEnabled(false)
+                            .build()
+            ));
+            when(deviceTokenRepository.findByAccountId(50L)).thenReturn(List.of());
+            NotificationItemResponse silentPush = notificationService.createAndPushNotification(
+                    50L, "Đơn thuốc mới", "Xem đơn thuốc", "general", "rx:101"
+            );
+            assertThat(silentPush).isNotNull();
+            verify(pushNotificationSender).sendPush(eq(50L), eq(List.of()), any(Notification.class), eq(false));
+        }
+    }
+
+    @Nested
+    @DisplayName("SLICE_5_NOTIFICATION_SETTINGS")
+    class NotificationSettingsTests {
+
+        @Test
+        @DisplayName("getNotificationSettings returns all-true defaults when absent and persisted values when present")
+        void getNotificationSettings_defaultAndPersisted() {
+            authenticateAs(50L, 9L, "benh_nhan");
+            when(userNotificationSettingRepository.findByAccountId(50L)).thenReturn(Optional.empty());
+
+            NotificationSettingsResponse defaults = notificationService.getNotificationSettings();
+            assertThat(defaults.getAppointmentReminderEnabled()).isTrue();
+            assertThat(defaults.getLabResultEnabled()).isTrue();
+            assertThat(defaults.getUas7ReminderEnabled()).isTrue();
+            assertThat(defaults.getSoundEnabled()).isTrue();
+
+            when(userNotificationSettingRepository.findByAccountId(50L)).thenReturn(Optional.of(
+                    UserNotificationSetting.builder()
+                            .accountId(50L)
+                            .appointmentReminderEnabled(false)
+                            .labResultEnabled(true)
+                            .uas7ReminderEnabled(false)
+                            .soundEnabled(false)
+                            .build()
+            ));
+
+            NotificationSettingsResponse saved = notificationService.getNotificationSettings();
+            assertThat(saved.getAppointmentReminderEnabled()).isFalse();
+            assertThat(saved.getLabResultEnabled()).isTrue();
+            assertThat(saved.getUas7ReminderEnabled()).isFalse();
+            assertThat(saved.getSoundEnabled()).isFalse();
+        }
+
+        @Test
+        @DisplayName("updateNotificationSettings upserts idempotently and recovers from concurrent insert conflict")
+        void updateNotificationSettings_upsertAndRaceRecovery() {
+            authenticateAs(50L, 9L, "benh_nhan");
+            when(userNotificationSettingRepository.findByAccountId(50L)).thenReturn(Optional.empty());
+            when(userNotificationSettingRepository.saveAndFlush(any(UserNotificationSetting.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+
+            NotificationSettingsResponse created = notificationService.updateNotificationSettings(
+                    NotificationSettingsRequest.builder()
+                            .labResultEnabled(false)
+                            .soundEnabled(false)
+                            .build()
+            );
+            assertThat(created.getAppointmentReminderEnabled()).isTrue();
+            assertThat(created.getLabResultEnabled()).isFalse();
+            assertThat(created.getUas7ReminderEnabled()).isTrue();
+            assertThat(created.getSoundEnabled()).isFalse();
+
+            UserNotificationSetting winner = UserNotificationSetting.builder()
+                    .accountId(50L)
+                    .appointmentReminderEnabled(true)
+                    .labResultEnabled(true)
+                    .uas7ReminderEnabled(true)
+                    .soundEnabled(true)
+                    .build();
+            when(userNotificationSettingRepository.findByAccountId(50L))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(winner));
+            when(userNotificationSettingRepository.saveAndFlush(any(UserNotificationSetting.class)))
+                    .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint"))
+                    .thenAnswer(inv -> inv.getArgument(0));
+
+            NotificationSettingsResponse recovered = notificationService.updateNotificationSettings(
+                    NotificationSettingsRequest.builder().uas7ReminderEnabled(false).build()
+            );
+            assertThat(recovered.getUas7ReminderEnabled()).isFalse();
+            assertThat(recovered.getSoundEnabled()).isTrue();
         }
     }
 }

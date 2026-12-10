@@ -4,6 +4,7 @@ import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.common.security.UserPrincipal;
+import com.example.drmayday.features.notification.dto.CreateNotificationRequest;
 import com.example.drmayday.features.notification.dto.NotificationItemResponse;
 import com.example.drmayday.features.notification.dto.NotificationPageResponse;
 import com.example.drmayday.features.notification.service.NotificationService;
@@ -15,6 +16,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -27,13 +29,16 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -69,6 +74,10 @@ class NotificationControllerTest {
 
     private static UserPrincipal doctorUser() {
         return UserPrincipal.create(30L, 12L, "0900000002", "bac_si");
+    }
+
+    private static UserPrincipal adminUser() {
+        return UserPrincipal.create(1L, 1L, "0900000001", "admin");
     }
 
     @Nested
@@ -257,6 +266,139 @@ class NotificationControllerTest {
             mockMvc.perform(delete("/api/v1/notifications/105").with(user(doctorUser())))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("1009"));
+        }
+    }
+
+    @Nested
+    @DisplayName("SLIDE10_POST_CREATE_NOTIFICATION")
+    class CreateNotificationTests {
+
+        @Test
+        @DisplayName("[Happy Path] POST /api/v1/notifications returns 201 (1001) for ADMIN and DOCTOR/BAC_SI")
+        void createNotification_adminAndDoctor_returns201() throws Exception {
+            OffsetDateTime ts = OffsetDateTime.parse("2026-12-10T08:00:00Z");
+            when(notificationService.createNotification(any(CreateNotificationRequest.class)))
+                    .thenReturn(NotificationItemResponse.builder()
+                            .id("301")
+                            .title("Nhắc lịch tái khám")
+                            .body("Bạn có lịch tái khám ngày mai")
+                            .type("appointment")
+                            .referenceId("101")
+                            .isRead(false)
+                            .createdAt(ts)
+                            .build());
+
+            mockMvc.perform(post("/api/v1/notifications")
+                            .with(user(adminUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "account_id": 50,
+                                      "title": "Nhắc lịch tái khám",
+                                      "body": "Bạn có lịch tái khám ngày mai",
+                                      "type": "appointment",
+                                      "reference_id": "101"
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.data.id").value("301"))
+                    .andExpect(jsonPath("$.data.type").value("appointment"))
+                    .andExpect(jsonPath("$.data.reference_id").value("101"))
+                    .andExpect(jsonPath("$.data.is_read").value(false));
+
+            mockMvc.perform(post("/api/v1/notifications")
+                            .with(user(doctorUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "person_id": 9,
+                                      "title": "Nhắc lịch tái khám",
+                                      "body": "Bạn có lịch tái khám ngày mai",
+                                      "type": "appointment",
+                                      "reference_id": "101"
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"));
+        }
+
+        @Test
+        @DisplayName("[Security] Patient role receives 403 (1009) and unauthenticated receives 4xx")
+        void createNotification_patientOrUnauthenticated_rejected() throws Exception {
+            String payload = """
+                    {
+                      "account_id": 50,
+                      "title": "Test",
+                      "body": "Body",
+                      "type": "general"
+                    }
+                    """;
+
+            mockMvc.perform(post("/api/v1/notifications")
+                            .with(user(patientUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(payload))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1009"));
+
+            mockMvc.perform(post("/api/v1/notifications")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(payload))
+                    .andExpect(status().is4xxClientError());
+
+            verifyNoInteractions(notificationService);
+        }
+
+        @Test
+        @DisplayName("[Validation & NotFound] Rejects missing fields (2001), invalid type (2003), missing recipient (9994)")
+        void createNotification_validationAndNotFound_returnsExpectedCodes() throws Exception {
+            mockMvc.perform(post("/api/v1/notifications")
+                            .with(user(adminUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "account_id": 50,
+                                      "title": " ",
+                                      "body": "Body",
+                                      "type": "general"
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2001"));
+
+            mockMvc.perform(post("/api/v1/notifications")
+                            .with(user(adminUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "account_id": 50,
+                                      "title": "Title",
+                                      "body": "Body",
+                                      "type": "invalid_type"
+                                    }
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"));
+
+            verifyNoInteractions(notificationService);
+
+            when(notificationService.createNotification(any(CreateNotificationRequest.class)))
+                    .thenThrow(new AppException(ErrorCode.SLIDE_NOT_FOUND));
+
+            mockMvc.perform(post("/api/v1/notifications")
+                            .with(user(doctorUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "account_id": 9999,
+                                      "title": "Title",
+                                      "body": "Body",
+                                      "type": "general"
+                                    }
+                                    """))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("9994"));
         }
     }
 }

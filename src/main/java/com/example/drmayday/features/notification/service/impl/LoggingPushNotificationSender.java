@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * Default safe no-op/logging PushNotificationSender when live FCM credentials are not enabled.
+ * Default safe no-op/logging PushNotificationSender when live FCM credentials are not enabled or invalid.
  */
 @Component
 public class LoggingPushNotificationSender implements PushNotificationSender {
@@ -22,14 +22,18 @@ public class LoggingPushNotificationSender implements PushNotificationSender {
 
     public LoggingPushNotificationSender(@Value("${app.fcm.enabled:false}") boolean fcmEnabled) {
         this.fcmEnabled = fcmEnabled;
-        if (fcmEnabled) {
-            log.warn("[FCM-Config] app.fcm.enabled=true but no live FCM adapter is configured; "
-                    + "falling back to LoggingPushNotificationSender (no network push will be sent).");
-        }
     }
 
     @Override
     public void sendPush(Long accountId, List<DeviceToken> deviceTokens, Notification notification) {
+        sendPush(accountId, deviceTokens, notification, true);
+    }
+
+    @Override
+    public void sendPush(Long accountId,
+                         List<DeviceToken> deviceTokens,
+                         Notification notification,
+                         boolean soundEnabled) {
         int tokenCount = deviceTokens == null ? 0 : deviceTokens.size();
         Long notificationId = notification != null ? notification.getNotificationId() : null;
         String type = notification != null ? notification.getNotificationType() : null;
@@ -37,15 +41,15 @@ public class LoggingPushNotificationSender implements PushNotificationSender {
 
         if (fcmEnabled) {
             log.warn(
-                    "[FCM-Fallback MISCONFIGURED fcmEnabled=true] Live FCM adapter missing; simulated push for accountId={}, notificationId={}, type={}, referenceId={}, tokenCount={}",
-                    accountId, notificationId, type, referenceId, tokenCount
+                    "[FCM-Fallback fcmEnabled=true] Live FCM unavailable/misconfigured; simulated push for accountId={}, notificationId={}, type={}, referenceId={}, soundEnabled={}, tokenCount={}",
+                    accountId, notificationId, type, referenceId, soundEnabled, tokenCount
             );
             return;
         }
 
         log.info(
-                "[FCM-Fallback fcmEnabled=false] Push simulated for accountId={}, notificationId={}, type={}, referenceId={}, tokenCount={}",
-                accountId, notificationId, type, referenceId, tokenCount
+                "[FCM-Fallback fcmEnabled=false] Push simulated for accountId={}, notificationId={}, type={}, referenceId={}, soundEnabled={}, tokenCount={}",
+                accountId, notificationId, type, referenceId, soundEnabled, tokenCount
         );
     }
 }

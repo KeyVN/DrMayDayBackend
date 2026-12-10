@@ -14,6 +14,10 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     boolean existsByPhoneNumber(String phoneNumber);
 
+    Optional<Person> findByEmailIgnoreCase(String email);
+
+    boolean existsByEmailIgnoreCase(String email);
+
     @Query("""
             SELECT p FROM Person p
             WHERE (:keyword IS NULL

@@ -31,6 +31,9 @@ public class Person {
     @Column(name = "so_dien_thoai", nullable = false, length = 10)
     private String phoneNumber;
 
+    @Column(name = "email", length = 255)
+    private String email;
+
     @Column(name = "dia_chi_tinh_tp", length = 100)
     private String provinceCity;
 

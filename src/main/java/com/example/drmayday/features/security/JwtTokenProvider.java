@@ -6,11 +6,19 @@ public interface JwtTokenProvider {
 
     String generateToken(Long userId, Long personId, String username, String phoneNumber, String roleName);
 
+    String generateRefreshToken(Long userId, Long personId, String username, String phoneNumber, String roleName);
+
     long getAccessTokenExpirationSeconds();
+
+    long getRefreshTokenExpirationSeconds();
 
     void invalidateToken(String token);
 
     void invalidateUserTokens(Long userId);
+
+    Claims validateRefreshToken(String refreshToken);
+
+    void revokeRefreshToken(String refreshToken);
 
     default String generateToken(Long userId, String phone, String roleName) {
         return generateToken(userId, userId, null, phone, roleName);

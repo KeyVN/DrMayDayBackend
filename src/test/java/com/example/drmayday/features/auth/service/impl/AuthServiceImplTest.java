@@ -7,19 +7,24 @@ import com.example.drmayday.entity.Patient;
 import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.Role;
 import com.example.drmayday.entity.UserAccount;
+import com.example.drmayday.features.auth.config.AuthOtpProperties;
 import com.example.drmayday.features.auth.config.AuthenticationProperties;
 import com.example.drmayday.features.auth.dto.ChangePasswordRequest;
 import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
+import com.example.drmayday.features.auth.dto.ForgotPasswordResponse;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
+import com.example.drmayday.features.auth.dto.RefreshTokenRequest;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
 import com.example.drmayday.features.auth.dto.SignupRequest;
+import com.example.drmayday.features.auth.service.PasswordResetOtpSender;
 import com.example.drmayday.features.auth.service.PasswordResetSmsSender;
 import com.example.drmayday.features.security.JwtTokenProvider;
 import com.example.drmayday.repository.PatientRepository;
 import com.example.drmayday.repository.PersonRepository;
 import com.example.drmayday.repository.RoleRepository;
 import com.example.drmayday.repository.UserAccountRepository;
+import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +39,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -43,6 +49,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,6 +59,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -1207,6 +1215,253 @@ class AuthServiceImplTest {
             );
 
             verify(jwtTokenProvider).invalidateToken(AUTHORIZATION_HEADER);
+        }
+    }
+
+    @Nested
+    @DisplayName("EMAIL_AUTH_REFRESH_AND_OTP_FALLBACK")
+    class EmailRefreshAndOtpFallbackTests {
+
+        @Test
+        @DisplayName("[Happy Path] Signup saves normalized email and returns refresh token and email in UserInfo")
+        void signup_withEmail_persistsNormalizedEmailAndReturnsRefreshToken() {
+            Role patientRole = Role.builder().roleId(4L).name("benh_nhan").displayName("Bệnh nhân").build();
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByEmailIgnoreCase("patient@mail.com")).thenReturn(Optional.empty());
+            when(userAccountRepository.findByPerson_EmailIgnoreCase("patient@mail.com")).thenReturn(Optional.empty());
+            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
+            when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(inv -> {
+                Person saved = inv.getArgument(0);
+                saved.setPersonId(10L);
+                return saved;
+            });
+            when(patientRepository.saveAndFlush(any(Patient.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(passwordEncoder.encode("Password@123")).thenReturn("encoded:Password@123");
+            when(userAccountRepository.saveAndFlush(any(UserAccount.class))).thenAnswer(inv -> {
+                UserAccount saved = inv.getArgument(0);
+                saved.setAccountId(20L);
+                return saved;
+            });
+            when(jwtTokenProvider.generateToken(20L, 10L, PHONE, PHONE, "benh_nhan")).thenReturn("access-123");
+            when(jwtTokenProvider.generateRefreshToken(20L, 10L, PHONE, PHONE, "benh_nhan")).thenReturn("refresh-123");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+            when(jwtTokenProvider.getRefreshTokenExpirationSeconds()).thenReturn(604800L);
+
+            LoginResponse response = authService.signup(new SignupRequest(
+                    PHONE, "  Patient@Mail.COM  ", "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"));
+
+            assertEquals("access-123", response.accessToken());
+            assertEquals("refresh-123", response.refreshToken());
+            assertEquals(604800L, response.refreshExpiresIn());
+            assertEquals("patient@mail.com", response.user().email());
+
+            ArgumentCaptor<Person> personCaptor = ArgumentCaptor.forClass(Person.class);
+            verify(personRepository).saveAndFlush(personCaptor.capture());
+            assertEquals("patient@mail.com", personCaptor.getValue().getEmail());
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Signup with blank email normalizes to null without checking duplicate")
+        void signup_blankEmail_normalizesToNull() {
+            Role patientRole = Role.builder().roleId(4L).name("benh_nhan").build();
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
+            when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(inv -> {
+                Person saved = inv.getArgument(0);
+                saved.setPersonId(10L);
+                return saved;
+            });
+            when(patientRepository.saveAndFlush(any(Patient.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(passwordEncoder.encode("Password@123")).thenReturn("encoded");
+            when(userAccountRepository.saveAndFlush(any(UserAccount.class))).thenAnswer(inv -> {
+                UserAccount saved = inv.getArgument(0);
+                saved.setAccountId(20L);
+                return saved;
+            });
+            when(jwtTokenProvider.generateToken(20L, 10L, PHONE, PHONE, "benh_nhan")).thenReturn("access-123");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+
+            LoginResponse response = authService.signup(new SignupRequest(
+                    PHONE, "   ", "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"));
+
+            assertNull(response.user().email());
+            verify(personRepository, never()).findByEmailIgnoreCase(anyString());
+            ArgumentCaptor<Person> personCaptor = ArgumentCaptor.forClass(Person.class);
+            verify(personRepository).saveAndFlush(personCaptor.capture());
+            assertNull(personCaptor.getValue().getEmail());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Signup with invalid email format throws INVALID_PARAMETER_VALUE")
+        void signup_invalidEmailFormat_throwsInvalidParameterValue() {
+            assertAppException(
+                    ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, "not-an-email", "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"))
+            );
+            verify(personRepository, never()).saveAndFlush(any(Person.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Signup with duplicate email throws SLIDE_CONFLICT")
+        void signup_duplicateEmail_throwsSlideConflict() {
+            Person otherPerson = Person.builder().personId(99L).phoneNumber("0999999999").email("taken@mail.com").build();
+            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
+            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(personRepository.findByEmailIgnoreCase("taken@mail.com")).thenReturn(Optional.of(otherPerson));
+
+            assertAppException(
+                    ErrorCode.SLIDE_CONFLICT,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, "taken@mail.com", "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"))
+            );
+            verify(personRepository, never()).saveAndFlush(any(Person.class));
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Login with email identifier finds account and returns refresh token and email")
+        void login_emailIdentifier_findsAccountAndReturnsTokens() {
+            UserAccount account = account(true);
+            account.getPerson().setEmail("user@mail.com");
+            when(userAccountRepository.findByUsername("user@mail.com")).thenReturn(Optional.empty());
+            when(userAccountRepository.findByPerson_EmailIgnoreCase("user@mail.com")).thenReturn(Optional.of(account));
+            when(passwordEncoder.matches("correct-password", OLD_PASSWORD_HASH)).thenReturn(true);
+            when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin")).thenReturn("access-new");
+            when(jwtTokenProvider.generateRefreshToken(42L, 9L, "test-user", PHONE, "admin")).thenReturn("refresh-new");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+            when(jwtTokenProvider.getRefreshTokenExpirationSeconds()).thenReturn(604800L);
+
+            LoginResponse response = authService.login(new LoginRequest("user@mail.com", "correct-password"));
+
+            assertEquals("access-new", response.accessToken());
+            assertEquals("refresh-new", response.refreshToken());
+            assertEquals(604800L, response.refreshExpiresIn());
+            assertEquals("user@mail.com", response.user().email());
+            verify(userAccountRepository, never()).findByPerson_PhoneNumber(anyString());
+        }
+
+        @Test
+        @DisplayName("[Happy Path] refreshToken validates, revokes old refresh token, and issues rotated pair")
+        void refreshToken_valid_rotatesAndIssuesNewPair() {
+            UserAccount account = account(true);
+            account.getPerson().setEmail("user@mail.com");
+            Claims claims = mock(Claims.class);
+            when(claims.getSubject()).thenReturn("42");
+            when(jwtTokenProvider.validateRefreshToken("old-refresh")).thenReturn(claims);
+            when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account));
+            when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin")).thenReturn("new-access");
+            when(jwtTokenProvider.generateRefreshToken(42L, 9L, "test-user", PHONE, "admin")).thenReturn("new-refresh");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+            when(jwtTokenProvider.getRefreshTokenExpirationSeconds()).thenReturn(604800L);
+
+            LoginResponse response = authService.refreshToken(new RefreshTokenRequest("old-refresh"));
+
+            assertEquals("new-access", response.accessToken());
+            assertEquals("new-refresh", response.refreshToken());
+            assertEquals(604800L, response.refreshExpiresIn());
+            assertEquals("user@mail.com", response.user().email());
+            InOrder order = inOrder(jwtTokenProvider);
+            order.verify(jwtTokenProvider).validateRefreshToken("old-refresh");
+            order.verify(jwtTokenProvider).revokeRefreshToken("old-refresh");
+            order.verify(jwtTokenProvider).generateToken(42L, 9L, "test-user", PHONE, "admin");
+            order.verify(jwtTokenProvider).generateRefreshToken(42L, 9L, "test-user", PHONE, "admin");
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] refreshToken for inactive user throws TOKEN_INVALID without revoking or issuing")
+        void refreshToken_inactiveAccount_throwsTokenInvalid() {
+            Claims claims = mock(Claims.class);
+            when(claims.getSubject()).thenReturn("42");
+            when(jwtTokenProvider.validateRefreshToken("old-refresh")).thenReturn(claims);
+            when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account(false)));
+
+            assertAppException(
+                    ErrorCode.TOKEN_INVALID,
+                    () -> authService.refreshToken(new RefreshTokenRequest("old-refresh"))
+            );
+            verify(jwtTokenProvider, never()).revokeRefreshToken(anyString());
+            verify(jwtTokenProvider, never()).generateRefreshToken(any(), any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("[Happy Path] logout with both access and refresh tokens revokes both")
+        void logout_withAccessAndRefreshToken_revokesBoth() {
+            authService.logout(AUTHORIZATION_HEADER, "refresh-token-1");
+
+            verify(jwtTokenProvider).invalidateToken(AUTHORIZATION_HEADER);
+            verify(jwtTokenProvider).revokeRefreshToken("refresh-token-1");
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] logout with only refresh token revokes refresh token")
+        void logout_onlyRefreshToken_revokesRefreshToken() {
+            authService.logout(null, "refresh-token-1");
+
+            verify(jwtTokenProvider, never()).invalidateToken(anyString());
+            verify(jwtTokenProvider).revokeRefreshToken("refresh-token-1");
+        }
+
+        @Test
+        @DisplayName("[Happy Path] forgotPassword by email exposes dev_otp only in dev/local when flag enabled")
+        void forgotPassword_byEmail_exposesDevOtpOnlyInNonProdWhenFlagTrue() {
+            PasswordResetOtpSender otpSender = mock(PasswordResetOtpSender.class);
+            MockEnvironment devEnv = new MockEnvironment();
+            devEnv.setActiveProfiles("dev");
+            AuthServiceImpl devAuthService = new AuthServiceImpl(
+                    userAccountRepository, personRepository, patientRepository, roleRepository,
+                    redisTemplate, passwordEncoder, jwtTokenProvider, otpSender,
+                    new AuthenticationProperties(resetTokenExpirationMinutes),
+                    new AuthOtpProperties("log", true),
+                    devEnv
+            );
+            UserAccount account = account(true);
+            account.getPerson().setEmail("user@mail.com");
+            when(userAccountRepository.findByPerson_EmailIgnoreCase("user@mail.com")).thenReturn(Optional.of(account));
+            when(passwordEncoder.encode(anyString())).thenReturn("encoded-otp");
+
+            ForgotPasswordResponse devResponse = devAuthService.forgotPassword(new ForgotPasswordRequest(null, " User@Mail.COM "));
+
+            assertNotNull(devResponse);
+            assertTrue(devResponse.devOtp().matches("[0-9]{6}"));
+            verify(otpSender).send(eq(account), eq(devResponse.devOtp()), eq(resetTokenExpirationMinutes));
+
+            MockEnvironment prodEnv = new MockEnvironment();
+            prodEnv.setActiveProfiles("prod");
+            AuthServiceImpl prodAuthService = new AuthServiceImpl(
+                    userAccountRepository, personRepository, patientRepository, roleRepository,
+                    redisTemplate, passwordEncoder, jwtTokenProvider, otpSender,
+                    new AuthenticationProperties(resetTokenExpirationMinutes),
+                    new AuthOtpProperties("log", true),
+                    prodEnv
+            );
+
+            ForgotPasswordResponse prodResponse = prodAuthService.forgotPassword(new ForgotPasswordRequest(null, "user@mail.com"));
+            assertNull(prodResponse);
+        }
+
+        @Test
+        @DisplayName("[Happy Path] resetPassword by email resets password and invalidates all user tokens")
+        void resetPassword_byEmail_resetsPasswordAndInvalidatesUserTokens() {
+            UserAccount account = account(true);
+            account.getPerson().setEmail("user@mail.com");
+            when(userAccountRepository.findByPerson_EmailIgnoreCase("user@mail.com")).thenReturn(Optional.of(account));
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            stubValidResetCode();
+            when(passwordEncoder.encode("new-password")).thenReturn(NEW_PASSWORD_HASH);
+            when(redisTemplate.delete(RESET_TOKEN_KEY)).thenReturn(true);
+
+            authService.resetPassword(new ResetPasswordRequest(
+                    null, "user@mail.com", "123456", "new-password", "new-password"));
+
+            assertEquals(NEW_PASSWORD_HASH, account.getPasswordHash());
+            verify(userAccountRepository).save(account);
+            verify(redisTemplate).delete(RESET_TOKEN_KEY);
+            verify(jwtTokenProvider).invalidateUserTokens(42L);
         }
     }
 

@@ -25,6 +25,9 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
     @EntityGraph(attributePaths = {"person", "role"})
     Optional<UserAccount> findByPerson_PhoneNumber(String phoneNumber);
 
+    @EntityGraph(attributePaths = {"person", "role"})
+    Optional<UserAccount> findByPerson_EmailIgnoreCase(String email);
+
     boolean existsByUsername(String username);
 
     boolean existsByUsernameIgnoreCase(String username);

@@ -47,7 +47,9 @@ public class SchemaUpgradeRunner implements ApplicationRunner {
             );""",
             "CREATE INDEX IF NOT EXISTS idx_khoa_chi_nhanh ON public.khoa (ma_chi_nhanh);",
             "ALTER TABLE public.phongkham ADD COLUMN IF NOT EXISTS ma_khoa BIGINT REFERENCES public.khoa(ma_khoa) ON DELETE SET NULL;",
-            "CREATE INDEX IF NOT EXISTS idx_phongkham_khoa ON public.phongkham (ma_khoa);"
+            "CREATE INDEX IF NOT EXISTS idx_phongkham_khoa ON public.phongkham (ma_khoa);",
+            "ALTER TABLE public.loainghiemphap ADD COLUMN IF NOT EXISTS la_can_nguyen_khac BOOLEAN NOT NULL DEFAULT FALSE;",
+            "ALTER TABLE public.chitietketquanghiemphap ADD COLUMN IF NOT EXISTS la_can_nguyen_khac BOOLEAN NOT NULL DEFAULT FALSE;"
     );
 
     private final JdbcTemplate jdbcTemplate;

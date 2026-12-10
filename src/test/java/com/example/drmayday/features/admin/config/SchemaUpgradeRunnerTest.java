@@ -32,19 +32,19 @@ class SchemaUpgradeRunnerTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    @DisplayName("Executes all 7 idempotent DDL statements in dependency order")
+    @DisplayName("Executes all 9 idempotent DDL statements in dependency order")
     void upgradeSchema_executesAllIdempotentStatementsInOrder() {
         SchemaUpgradeRunner runner = new SchemaUpgradeRunner(jdbcTemplate);
 
         int appliedCount = runner.upgradeSchema();
 
-        assertThat(appliedCount).isEqualTo(7);
+        assertThat(appliedCount).isEqualTo(9);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate, times(7)).execute(sqlCaptor.capture());
+        verify(jdbcTemplate, times(9)).execute(sqlCaptor.capture());
 
         List<String> executedSql = sqlCaptor.getAllValues();
-        assertThat(executedSql).hasSize(7);
+        assertThat(executedSql).hasSize(9);
         assertThat(executedSql).allSatisfy(sql -> assertThat(sql).containsIgnoringCase("IF NOT EXISTS"));
 
         assertThat(executedSql.get(0))
@@ -72,6 +72,12 @@ class SchemaUpgradeRunnerTest {
                 .contains("ma_khoa BIGINT REFERENCES public.khoa(ma_khoa) ON DELETE SET NULL");
         assertThat(executedSql.get(6))
                 .contains("CREATE INDEX IF NOT EXISTS idx_phongkham_khoa ON public.phongkham (ma_khoa)");
+        assertThat(executedSql.get(7))
+                .contains("ALTER TABLE public.loainghiemphap")
+                .contains("la_can_nguyen_khac BOOLEAN NOT NULL DEFAULT FALSE");
+        assertThat(executedSql.get(8))
+                .contains("ALTER TABLE public.chitietketquanghiemphap")
+                .contains("la_can_nguyen_khac BOOLEAN NOT NULL DEFAULT FALSE");
     }
 
     @Test
@@ -84,7 +90,7 @@ class SchemaUpgradeRunnerTest {
             runner.run(new DefaultApplicationArguments());
         }).doesNotThrowAnyException();
 
-        verify(jdbcTemplate, times(14)).execute(anyString());
+        verify(jdbcTemplate, times(18)).execute(anyString());
     }
 
     @Test
@@ -99,8 +105,8 @@ class SchemaUpgradeRunnerTest {
 
         int appliedCount = runner.upgradeSchema();
 
-        assertThat(appliedCount).isEqualTo(6);
-        verify(jdbcTemplate, times(7)).execute(anyString());
+        assertThat(appliedCount).isEqualTo(8);
+        verify(jdbcTemplate, times(9)).execute(anyString());
     }
 
     @Test

@@ -18,6 +18,7 @@ import com.example.drmayday.features.prescription.dto.StopInstructionRequest;
 import com.example.drmayday.features.prescription.dto.StopMedicationResponse;
 import com.example.drmayday.features.prescription.dto.UpdatePrescriptionRequest;
 import com.example.drmayday.features.prescription.dto.UpsertStopMedicationRequest;
+import com.example.drmayday.features.prescription.event.PrescriptionCreatedEvent;
 import com.example.drmayday.features.prescription.service.impl.PrescriptionServiceImpl;
 import com.example.drmayday.repository.MedicalRecordRepository;
 import com.example.drmayday.repository.MedicalVisitRepository;
@@ -35,6 +36,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -76,6 +78,7 @@ class PrescriptionServiceImplTest {
     @Mock private MedicalRecordRepository medicalRecordRepository;
     @Mock private MedicalVisitRepository medicalVisitRepository;
     @Mock private ExamService examService;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks private PrescriptionServiceImpl service;
 
@@ -240,6 +243,13 @@ class PrescriptionServiceImplTest {
             assertEquals("T01", res.getItems().get(0).getMaThuoc());
             assertEquals("Thuốc nam", res.getItems().get(1).getTenThuocBoSung());
             assertEquals("1000", res.getItems().get(0).getChiTietId());
+
+            ArgumentCaptor<PrescriptionCreatedEvent> eventCaptor = ArgumentCaptor.forClass(PrescriptionCreatedEvent.class);
+            verify(eventPublisher).publishEvent(eventCaptor.capture());
+            assertEquals(RECORD_ID, eventCaptor.getValue().medicalRecordId());
+            assertEquals(PATIENT_ID, eventCaptor.getValue().patientPersonId());
+            assertEquals(PRESCRIPTION_ID, eventCaptor.getValue().prescriptionId());
+            assertEquals(2, eventCaptor.getValue().itemCount());
         }
 
         @Test
@@ -304,6 +314,7 @@ class PrescriptionServiceImplTest {
 
             assertError(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
                     () -> service.createPrescription(createRequest(List.of(freeTextItem("A")))));
+            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
@@ -928,6 +939,13 @@ class PrescriptionServiceImplTest {
             assertEquals("1 lần/ngày", itemsCaptor.getValue().get(0).getFrequency());
             assertEquals("Uống trước ăn 1 giờ", itemsCaptor.getValue().get(0).getInstruction());
             assertNull(itemsCaptor.getValue().get(1).getInstruction());
+
+            ArgumentCaptor<PrescriptionCreatedEvent> eventCaptor = ArgumentCaptor.forClass(PrescriptionCreatedEvent.class);
+            verify(eventPublisher).publishEvent(eventCaptor.capture());
+            assertEquals(RECORD_ID, eventCaptor.getValue().medicalRecordId());
+            assertEquals(PATIENT_ID, eventCaptor.getValue().patientPersonId());
+            assertEquals(PRESCRIPTION_ID, eventCaptor.getValue().prescriptionId());
+            assertEquals(2, eventCaptor.getValue().itemCount());
         }
 
         @Test
@@ -952,6 +970,13 @@ class PrescriptionServiceImplTest {
             ArgumentCaptor<Prescription> prescriptionCaptor = ArgumentCaptor.forClass(Prescription.class);
             verify(prescriptionRepository).save(prescriptionCaptor.capture());
             assertEquals(55L, prescriptionCaptor.getValue().getMedicalVisitId());
+
+            ArgumentCaptor<PrescriptionCreatedEvent> eventCaptor = ArgumentCaptor.forClass(PrescriptionCreatedEvent.class);
+            verify(eventPublisher).publishEvent(eventCaptor.capture());
+            assertEquals(RECORD_ID, eventCaptor.getValue().medicalRecordId());
+            assertEquals(PATIENT_ID, eventCaptor.getValue().patientPersonId());
+            assertEquals(PRESCRIPTION_ID, eventCaptor.getValue().prescriptionId());
+            assertEquals(1, eventCaptor.getValue().itemCount());
         }
 
         @Test
@@ -1005,6 +1030,7 @@ class PrescriptionServiceImplTest {
                     () -> service.createSlidePrescription(slideCreateRequest("1", null, List.of(slideItem("A", null)))));
             verify(examService, never()).ensurePrimaryVisitBridge(any(), any());
             verify(prescriptionRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test

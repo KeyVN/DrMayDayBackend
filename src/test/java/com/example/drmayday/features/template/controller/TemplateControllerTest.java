@@ -4,10 +4,16 @@ import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.common.security.UserPrincipal;
+import com.example.drmayday.features.template.dto.CreateQuestionRequest;
+import com.example.drmayday.features.template.dto.CreateSectionRequest;
+import com.example.drmayday.features.template.dto.CreateTemplateRequest;
 import com.example.drmayday.features.template.dto.TemplateOptionResponse;
 import com.example.drmayday.features.template.dto.TemplateQuestionResponse;
 import com.example.drmayday.features.template.dto.TemplateResponse;
 import com.example.drmayday.features.template.dto.TemplateSectionResponse;
+import com.example.drmayday.features.template.dto.UpdateQuestionRequest;
+import com.example.drmayday.features.template.dto.UpdateSectionRequest;
+import com.example.drmayday.features.template.dto.UpdateTemplateRequest;
 import com.example.drmayday.features.template.service.TemplateService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -17,6 +23,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -28,9 +35,16 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -61,6 +75,14 @@ class TemplateControllerTest {
 
     private static UserPrincipal patientUser() {
         return UserPrincipal.create(50L, 2L, "0912345678", "benh_nhan");
+    }
+
+    private static UserPrincipal doctorUser() {
+        return UserPrincipal.create(10L, 10L, "0900000002", "bac_si");
+    }
+
+    private static UserPrincipal adminUser() {
+        return UserPrincipal.create(1L, 1L, "0900000001", "admin");
     }
 
     private static TemplateResponse sampleTemplate() {
@@ -230,6 +252,197 @@ class TemplateControllerTest {
             mockMvc.perform(get("/api/v1/sections/unknown-sec/questions").with(user(patientUser())))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("9994"));
+        }
+    }
+
+    @Nested
+    @DisplayName("SLIDE11_FORM_BUILDER_CRUD")
+    class FormBuilderCrudTests {
+
+        @Test
+        @DisplayName("[Happy Path] GET /api/v1/templates/all returns all templates")
+        void getAllTemplates_returnsOk() throws Exception {
+            when(templateService.getAllTemplates()).thenReturn(List.of(sampleTemplate()));
+
+            mockMvc.perform(get("/api/v1/templates/all").with(user(doctorUser())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data[0].id").value("tmpl-urticaria-v1"));
+        }
+
+        @Test
+        @DisplayName("[Happy Path & Security] POST/PUT/DELETE /api/v1/templates enforce ADMIN/DOCTOR and return Slide codes")
+        void templateCrud_validAndSecurity_behavesAsExpected() throws Exception {
+            TemplateResponse created = TemplateResponse.builder()
+                    .id("tmpl-new-v1")
+                    .name("Phiếu khám mới")
+                    .version("1")
+                    .medicalRecordType("CAP")
+                    .isActive(true)
+                    .sections(List.of())
+                    .build();
+
+            when(templateService.createTemplate(any(CreateTemplateRequest.class))).thenReturn(created);
+
+            mockMvc.perform(post("/api/v1/templates")
+                            .with(user(adminUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "code_template": "tmpl-new-v1",
+                                      "name": "Phiếu khám mới",
+                                      "medical_record_type": "CAP",
+                                      "is_active": "1"
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.data.id").value("tmpl-new-v1"))
+                    .andExpect(jsonPath("$.data.medical_record_type").value("CAP"));
+
+            mockMvc.perform(post("/api/v1/templates")
+                            .with(user(patientUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "name": "Không có quyền",
+                                      "medical_record_type": "CAP"
+                                    }
+                                    """))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1009"));
+
+            when(templateService.updateTemplate(eq("tmpl-new-v1"), any(UpdateTemplateRequest.class)))
+                    .thenReturn(created);
+
+            mockMvc.perform(put("/api/v1/templates/tmpl-new-v1")
+                            .with(user(doctorUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "name": "Phiếu khám mới",
+                                      "is_active": "0"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.id").value("tmpl-new-v1"));
+
+            doThrow(new AppException(ErrorCode.SLIDE_CONFLICT, "Đang được sử dụng"))
+                    .when(templateService).deleteTemplate("tmpl-in-use");
+
+            mockMvc.perform(delete("/api/v1/templates/tmpl-in-use").with(user(adminUser())))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("1010"));
+
+            doNothing().when(templateService).deleteTemplate("tmpl-new-v1");
+            mockMvc.perform(delete("/api/v1/templates/tmpl-new-v1").with(user(adminUser())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+        }
+
+        @Test
+        @DisplayName("[Happy Path & Security] Section and Question CRUD endpoints work for DOCTOR/ADMIN and reject PATIENT")
+        void sectionAndQuestionCrud_returnsExpectedResponses() throws Exception {
+            TemplateSectionResponse sec = sampleTemplate().getSections().get(0);
+            TemplateQuestionResponse ques = sec.getQuestions().get(0);
+
+            when(templateService.createSection(eq("tmpl-urticaria-v1"), any(CreateSectionRequest.class)))
+                    .thenReturn(sec);
+            when(templateService.updateSection(eq("sec-patient-1"), any(UpdateSectionRequest.class)))
+                    .thenReturn(sec);
+            doNothing().when(templateService).deleteSection("sec-patient-1");
+
+            mockMvc.perform(post("/api/v1/templates/tmpl-urticaria-v1/sections")
+                            .with(user(doctorUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "title": "Thông tin triệu chứng (Bệnh nhân)",
+                                      "filled_by": "patient",
+                                      "order": 1,
+                                      "is_required": "1"
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.data.id").value("sec-patient-1"));
+
+            mockMvc.perform(put("/api/v1/templates/sections/sec-patient-1")
+                            .with(user(adminUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "name": "Cập nhật tên section",
+                                      "filled_by": "patdoc",
+                                      "is_required": false
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+
+            mockMvc.perform(delete("/api/v1/templates/sections/sec-patient-1").with(user(patientUser())))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1009"));
+
+            mockMvc.perform(delete("/api/v1/templates/sections/sec-patient-1").with(user(adminUser())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+
+            when(templateService.createQuestion(eq("sec-patient-1"), any(CreateQuestionRequest.class)))
+                    .thenReturn(ques);
+            when(templateService.updateQuestion(eq("q-has-rash"), any(UpdateQuestionRequest.class)))
+                    .thenReturn(ques);
+            doNothing().when(templateService).deleteQuestion("q-has-rash");
+
+            mockMvc.perform(post("/api/v1/templates/sections/sec-patient-1/questions")
+                            .with(user(doctorUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "question_text": "Bạn có đang nổi mẩn đỏ?",
+                                      "question_type": "radio",
+                                      "allow_image": "1",
+                                      "is_required": "1",
+                                      "options": [
+                                        {
+                                          "option_value": "yes",
+                                          "option_label": "Có nổi mẩn",
+                                          "trigger_image_upload": "1"
+                                        }
+                                      ]
+                                    }
+                                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.data.id").value("q-has-rash"));
+
+            mockMvc.perform(put("/api/v1/templates/questions/q-has-rash")
+                            .with(user(adminUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "question_text": "Câu hỏi cập nhật",
+                                      "options": []
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+
+            mockMvc.perform(delete("/api/v1/templates/questions/q-has-rash").with(user(doctorUser())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Missing required fields on POST /templates returns 400 (2001)")
+        void createTemplate_missingRequiredFields_returns400() throws Exception {
+            mockMvc.perform(post("/api/v1/templates")
+                            .with(user(adminUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2001"));
         }
     }
 }

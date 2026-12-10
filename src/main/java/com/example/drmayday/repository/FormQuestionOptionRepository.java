@@ -11,4 +11,8 @@ public interface FormQuestionOptionRepository extends JpaRepository<FormQuestion
     List<FormQuestionOption> findByQuestionIdOrderByDisplayOrderAsc(String questionId);
 
     List<FormQuestionOption> findByQuestionIdInOrderByDisplayOrderAsc(Collection<String> questionIds);
+
+    void deleteByQuestionId(String questionId);
+
+    void deleteByQuestionIdIn(Collection<String> questionIds);
 }

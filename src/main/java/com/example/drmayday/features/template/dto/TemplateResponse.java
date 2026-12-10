@@ -1,5 +1,6 @@
 package com.example.drmayday.features.template.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -25,6 +26,10 @@ public class TemplateResponse {
 
     @JsonProperty("version")
     private String version;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("medical_record_type")
+    private String medicalRecordType;
 
     @JsonProperty("is_active")
     private Boolean isActive;

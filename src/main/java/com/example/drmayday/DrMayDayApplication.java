@@ -4,6 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -12,6 +13,7 @@ import java.net.URI;
 
 @SpringBootApplication
 @ConfigurationPropertiesScan
+@EnableScheduling
 @EnableJpaRepositories(basePackages = "com.example.drmayday")
 public class DrMayDayApplication {
 

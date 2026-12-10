@@ -27,9 +27,20 @@ CREATE TABLE public.chinhanh (
     CONSTRAINT ck_chi_nhanh_sdt CHECK (btrim(so_dien_thoai) <> '')
 );
 
+CREATE TABLE public.khoa (
+    ma_khoa            BIGSERIAL PRIMARY KEY,
+    ma_chi_nhanh       BIGINT NOT NULL REFERENCES public.chinhanh (ma_chi_nhanh) ON DELETE CASCADE,
+    ten_khoa           VARCHAR(150) NOT NULL,
+    mo_ta              TEXT,
+    dang_hoat_dong     BOOLEAN NOT NULL DEFAULT TRUE,
+    thoi_diem_tao      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    thoi_diem_cap_nhat TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE public.phongkham (
     ma_phong_kham BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     ma_chi_nhanh BIGINT NOT NULL REFERENCES public.chinhanh (ma_chi_nhanh) ON DELETE RESTRICT,
+    ma_khoa BIGINT REFERENCES public.khoa (ma_khoa) ON DELETE SET NULL,
     ten_phong_kham VARCHAR(150) NOT NULL CHECK (btrim(ten_phong_kham) <> ''),
     UNIQUE (ma_chi_nhanh, ten_phong_kham)
 );
@@ -52,6 +63,7 @@ CREATE TABLE public.nguoi (
     ngay_sinh                 DATE,
     gioi_tinh                 VARCHAR(3),
     so_dien_thoai             VARCHAR(10) NOT NULL,
+    email                     VARCHAR(255),
     dia_chi_tinh_tp           VARCHAR(100),
     dia_chi_xa_phuong         VARCHAR(100),
     dia_chi_so_nha_thon_pho   VARCHAR(255),
@@ -2150,6 +2162,15 @@ CREATE TABLE public.notifications (
     )
 );
 
+CREATE TABLE IF NOT EXISTS public.user_notification_settings (
+    ma_tai_khoan       BIGINT PRIMARY KEY REFERENCES public.taikhoan (ma_tai_khoan) ON DELETE CASCADE,
+    nhac_lich_hen      BOOLEAN NOT NULL DEFAULT TRUE,
+    ket_qua_xet_nghiem BOOLEAN NOT NULL DEFAULT TRUE,
+    nhac_cham_uas7     BOOLEAN NOT NULL DEFAULT TRUE,
+    am_thanh_thong_bao BOOLEAN NOT NULL DEFAULT TRUE,
+    thoi_diem_cap_nhat TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 
 -- =============================================================================
 -- PHẦN 6: CHỈ MỤC (INDEXES) & TRIGGER CẬP NHẬT THỜI GIAN
@@ -2211,6 +2232,16 @@ CREATE INDEX idx_device_tokens_taikhoan
 
 CREATE INDEX idx_notifications_taikhoan_created
     ON public.notifications (ma_tai_khoan, thoi_diem_tao DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nguoi_email_lower
+    ON public.nguoi (LOWER(email))
+    WHERE email IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_khoa_chi_nhanh
+    ON public.khoa (ma_chi_nhanh);
+
+CREATE INDEX IF NOT EXISTS idx_phongkham_khoa
+    ON public.phongkham (ma_khoa);
 
 CREATE TRIGGER trg_form_templates_cap_nhat
     BEFORE UPDATE ON public.form_templates FOR EACH ROW

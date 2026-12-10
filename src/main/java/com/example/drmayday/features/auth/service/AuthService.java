@@ -2,21 +2,28 @@ package com.example.drmayday.features.auth.service;
 
 import com.example.drmayday.features.auth.dto.ChangePasswordRequest;
 import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
+import com.example.drmayday.features.auth.dto.ForgotPasswordResponse;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
+import com.example.drmayday.features.auth.dto.RefreshTokenRequest;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
 import com.example.drmayday.features.auth.dto.SignupRequest;
 
 public interface AuthService {
     /**
-     * AUTH_SIGNUP - Registers a patient account in one transaction and issues a JWT access token.
+     * AUTH_SIGNUP - Registers a patient account in one transaction and issues JWT access and refresh tokens.
      */
     LoginResponse signup(SignupRequest request);
 
     /**
-     * AUTH_LOGIN - Accepts a username or phone number and password, verifies an active account, and issues a JWT access token.
+     * AUTH_LOGIN - Accepts a username, phone number, or email and password, verifies an active account, and issues tokens.
      */
     LoginResponse login(LoginRequest request);
+
+    /**
+     * AUTH_REFRESH - Validates and rotates a refresh token, issuing a new access and refresh token pair.
+     */
+    LoginResponse refreshToken(RefreshTokenRequest request);
 
     /**
      * AUTH_LOGOUT - Invalidates the supplied bearer token.
@@ -24,9 +31,16 @@ public interface AuthService {
     void logout(String authorizationHeader);
 
     /**
-     * AUTH_FORGOT_PASSWORD - Starts recovery for a 10-digit phone number, sends a code without revealing account existence, and limits requests to five per 15 minutes.
+     * AUTH_LOGOUT - Invalidates the supplied bearer token and optional refresh token.
      */
-    void forgotPassword(ForgotPasswordRequest request);
+    default void logout(String authorizationHeader, String refreshToken) {
+        logout(authorizationHeader);
+    }
+
+    /**
+     * AUTH_FORGOT_PASSWORD - Starts recovery by phone or email, sends an OTP via SMS/Email/fallback without revealing account existence.
+     */
+    ForgotPasswordResponse forgotPassword(ForgotPasswordRequest request);
 
     /**
      * AUTH_RESET_PASSWORD - Validates a one-time reset token and updates the password for the associated account.

@@ -5,8 +5,10 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.features.auth.dto.ChangePasswordRequest;
 import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
+import com.example.drmayday.features.auth.dto.ForgotPasswordResponse;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
+import com.example.drmayday.features.auth.dto.RefreshTokenRequest;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
 import com.example.drmayday.features.auth.dto.SignupRequest;
 import com.example.drmayday.features.auth.service.AuthService;
@@ -756,6 +758,171 @@ class AuthControllerTest {
                                     """))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.code").value("9999"));
+        }
+    }
+
+    @Nested
+    @DisplayName("AUTH_REFRESH_EMAIL_AND_OTP_FALLBACK")
+    class RefreshEmailAndOtpFallbackTests {
+
+        @Test
+        @DisplayName("[Happy Path] POST /refresh — rotates token and returns new access + refresh tokens and email")
+        void refresh_validToken_returnsRotatedTokens() throws Exception {
+            when(authService.refreshToken(new RefreshTokenRequest("refresh-old")))
+                    .thenReturn(new LoginResponse(
+                            "access-new",
+                            "refresh-new",
+                            "Bearer",
+                            3600,
+                            604800L,
+                            new LoginResponse.UserInfo(
+                                    42L, 9L, "test-user", "Test User", PHONE, "user@mail.com", 7L, "admin", true)
+                    ));
+
+            mockMvc.perform(post(BASE_URL + "/refresh")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"refresh_token":"refresh-old"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.access_token").value("access-new"))
+                    .andExpect(jsonPath("$.data.refresh_token").value("refresh-new"))
+                    .andExpect(jsonPath("$.data.refresh_expires_in").value(604800))
+                    .andExpect(jsonPath("$.data.user.email").value("user@mail.com"));
+
+            verify(authService).refreshToken(new RefreshTokenRequest("refresh-old"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] POST /refresh — blank refresh_token returns 400 / 2001")
+        void refresh_blankToken_returnsValidationError() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/refresh")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"refresh_token":"   "}
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2001"));
+
+            verify(authService, never()).refreshToken(any(RefreshTokenRequest.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] POST /refresh — revoked or access token returns 401 / 3001")
+        void refresh_invalidToken_returnsUnauthorized() throws Exception {
+            when(authService.refreshToken(new RefreshTokenRequest("bad-token")))
+                    .thenThrow(new AppException(ErrorCode.TOKEN_INVALID));
+
+            mockMvc.perform(post(BASE_URL + "/refresh")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"refresh_token":"bad-token"}
+                                    """))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("3001"));
+        }
+
+        @Test
+        @DisplayName("[Happy Path] POST /logout — forwards optional refresh_token body")
+        void logout_withRefreshToken_forwardsBothTokens() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/logout")
+                            .header("Authorization", BEARER_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"refresh_token":"refresh-123"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+
+            verify(authService).logout(BEARER_TOKEN, "refresh-123");
+        }
+
+        @Test
+        @DisplayName("[Happy Path] POST /login — email alias works and serializes refresh_token + email")
+        void login_emailAlias_returnsTokensAndEmail() throws Exception {
+            when(authService.login(new LoginRequest("user@mail.com", "Password123!")))
+                    .thenReturn(new LoginResponse(
+                            "access-1",
+                            "refresh-1",
+                            "Bearer",
+                            3600,
+                            604800L,
+                            new LoginResponse.UserInfo(
+                                    42L, 9L, "test-user", "Test User", PHONE, "user@mail.com", 7L, "admin", true)
+                    ));
+
+            mockMvc.perform(post(BASE_URL + "/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"user@mail.com","password":"Password123!"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.access_token").value("access-1"))
+                    .andExpect(jsonPath("$.data.refresh_token").value("refresh-1"))
+                    .andExpect(jsonPath("$.data.user.email").value("user@mail.com"));
+        }
+
+        @Test
+        @DisplayName("[Happy Path] POST /forgot-password — accepts email and returns dev_otp when present")
+        void forgotPassword_emailWithDevOtp_returnsDevOtp() throws Exception {
+            when(authService.forgotPassword(new ForgotPasswordRequest(null, "user@mail.com")))
+                    .thenReturn(new ForgotPasswordResponse("654321"));
+
+            mockMvc.perform(post(BASE_URL + "/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"user@mail.com"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.dev_otp").value("654321"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] POST /forgot-password — missing both phone and email returns 400 / 2001")
+        void forgotPassword_missingIdentifiers_returns2001() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2001"));
+
+            verify(authService, never()).forgotPassword(any(ForgotPasswordRequest.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] POST /forgot-password — invalid email returns 400 / 2003")
+        void forgotPassword_invalidEmail_returns2003() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"invalid-email"}
+                                    """))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"));
+
+            verify(authService, never()).forgotPassword(any(ForgotPasswordRequest.class));
+        }
+
+        @Test
+        @DisplayName("[Happy Path] POST /reset-password — accepts email identifier")
+        void resetPassword_emailIdentifier_returnsSuccess() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "email":"user@mail.com",
+                                      "reset_token":"123456",
+                                      "new_password":"NewPassword123!",
+                                      "confirm_password":"NewPassword123!"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+
+            verify(authService).resetPassword(new ResetPasswordRequest(
+                    null, "user@mail.com", "123456", "NewPassword123!", "NewPassword123!"));
         }
     }
 

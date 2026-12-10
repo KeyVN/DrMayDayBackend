@@ -3,8 +3,11 @@ package com.example.drmayday.features.auth.controller;
 import com.example.drmayday.common.dto.BaseResponse;
 import com.example.drmayday.features.auth.dto.ChangePasswordRequest;
 import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
+import com.example.drmayday.features.auth.dto.ForgotPasswordResponse;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
+import com.example.drmayday.features.auth.dto.LogoutRequest;
+import com.example.drmayday.features.auth.dto.RefreshTokenRequest;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
 import com.example.drmayday.features.auth.dto.SignupRequest;
 import com.example.drmayday.features.auth.service.AuthService;
@@ -25,7 +28,7 @@ import java.util.Map;
 
 /**
  * Controller for authentication and password management.
- * Handles AUTH_LOGIN, AUTH_LOGOUT, AUTH_FORGOT_PASSWORD, AUTH_RESET_PASSWORD, and AUTH_CHANGE_PASSWORD.
+ * Handles AUTH_SIGNUP, AUTH_LOGIN, AUTH_REFRESH, AUTH_LOGOUT, AUTH_FORGOT_PASSWORD, AUTH_RESET_PASSWORD, and AUTH_CHANGE_PASSWORD.
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -38,10 +41,10 @@ public class AuthController {
     }
 
     /**
-     * AUTH_SIGNUP - Registers a patient account in one transaction and issues a JWT access token.
+     * AUTH_SIGNUP - Registers a patient account in one transaction and issues JWT access and refresh tokens.
      *
      * @param request Patient registration details
-     * @return The authentication token and created user information
+     * @return The authentication tokens and created user information
      */
     @PostMapping("/signup")
     public ResponseEntity<BaseResponse<LoginResponse>> signup(@Valid @RequestBody SignupRequest request) {
@@ -50,10 +53,10 @@ public class AuthController {
     }
 
     /**
-     * AUTH_LOGIN - Accepts a username or phone number and password, verifies an active account, and issues a JWT access token.
+     * AUTH_LOGIN - Accepts a username, phone number, or email and password, verifies an active account, and issues tokens.
      *
      * @param request Login identifier and password
-     * @return The authentication token and user information
+     * @return The authentication tokens and user information
      */
     @PostMapping("/login")
     public ResponseEntity<BaseResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
@@ -61,35 +64,52 @@ public class AuthController {
     }
 
     /**
-     * AUTH_LOGOUT - Invalidates the supplied bearer token.
+     * AUTH_REFRESH - Validates and rotates a refresh token, returning a fresh access and refresh token pair.
+     *
+     * @param request Refresh token payload
+     * @return The rotated authentication tokens and user information
+     */
+    @PostMapping("/refresh")
+    public ResponseEntity<BaseResponse<LoginResponse>> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(BaseResponse.ok(authService.refreshToken(request)));
+    }
+
+    /**
+     * AUTH_LOGOUT - Invalidates the supplied bearer token and optional refresh token.
      *
      * @param authorizationHeader Current bearer token
+     * @param request Optional body carrying {@code refresh_token}
      * @return A success response
      */
     @PostMapping("/logout")
     public ResponseEntity<BaseResponse<Void>> logout(
-             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader) {
-        authService.logout(authorizationHeader);
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader,
+            @RequestBody(required = false) LogoutRequest request) {
+        if (request != null && request.refreshToken() != null && !request.refreshToken().isBlank()) {
+            authService.logout(authorizationHeader, request.refreshToken());
+        } else {
+            authService.logout(authorizationHeader);
+        }
         return ResponseEntity.ok(BaseResponse.success("Đăng xuất thành công", null));
     }
 
     /**
-     * AUTH_FORGOT_PASSWORD - Starts recovery for a 10-digit phone number, sends a code without revealing account existence, and limits requests to five per 15 minutes.
+     * AUTH_FORGOT_PASSWORD - Starts recovery for a 10-digit phone number or email, sends a code without revealing account existence, and limits requests to five per 15 minutes.
      *
-     * @param request Phone number to receive password recovery instructions
-     * @return A response confirming that recovery instructions were sent
+     * @param request Phone number or email to receive password recovery instructions
+     * @return A response confirming that recovery instructions were sent (plus {@code dev_otp} only in non-prod when enabled)
      */
     @PostMapping("/forgot-password")
-    public ResponseEntity<BaseResponse<Void>> forgotPassword(
+    public ResponseEntity<BaseResponse<ForgotPasswordResponse>> forgotPassword(
             @Valid @RequestBody ForgotPasswordRequest request) {
-        authService.forgotPassword(request);
-        return ResponseEntity.ok(BaseResponse.success("Đã gửi hướng dẫn khôi phục mật khẩu", null));
+        ForgotPasswordResponse response = authService.forgotPassword(request);
+        return ResponseEntity.ok(BaseResponse.success("Đã gửi hướng dẫn khôi phục mật khẩu", response));
     }
 
     /**
      * AUTH_RESET_PASSWORD - Validates a one-time reset token and updates the password for the associated account.
      *
-     * @param request Phone number, reset token, new password, and confirmation
+     * @param request Phone number or email, reset token, new password, and confirmation
      * @return A response confirming that the password was reset
      */
     @PostMapping("/reset-password")

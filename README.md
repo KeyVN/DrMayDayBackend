@@ -77,7 +77,8 @@ Xem đầy đủ mẫu tại [`.env.example`](./.env.example) và [`src/main/res
 - **OTP Khôi phục mật khẩu (`SpeedSMS` / Email / Fallback):**
   - `PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES` (mặc định `5`)
   - `APP_AUTH_OTP_FALLBACK_MODE` (mặc định `log`), `APP_AUTH_OTP_EXPOSE_DEV_CODE` (mặc định `false` — không lộ `dev_otp` trên Production)
-  - `SPEEDSMS_API_URL`, `SPEEDSMS_API_TOKEN`, `SPEEDSMS_SMS_TYPE`, `SPEEDSMS_SENDER`, `SPEEDSMS_PASSWORD_RESET_MESSAGE` (nếu cấu hình thêm `spring.mail.host` + `JavaMailSender`, hệ thống hỗ trợ gửi OTP qua Email; khi thiếu provider sẽ fallback log an toàn qua `FallbackOtpSender`)
+  - `SPEEDSMS_API_URL`, `SPEEDSMS_API_TOKEN`, `SPEEDSMS_SMS_TYPE`, `SPEEDSMS_SENDER`, `SPEEDSMS_PASSWORD_RESET_MESSAGE`
+  - `EMAIL_PROVIDER` (`brevo` mặc định, `resend`, hoặc `webhook` cho Google Apps Script), `EMAIL_API_KEY`, `EMAIL_WEBHOOK_URL`, `EMAIL_FROM`, `EMAIL_FROM_NAME` (gửi OTP qua HTTPS API không bị chặn cổng SMTP; ưu tiên gửi Email khi user khôi phục bằng Email; hỗ trợ fallback `spring.mail.host` + `JavaMailSender`; khi thiếu provider sẽ fallback log an toàn qua `FallbackOtpSender`)
 - **Nhắc nhở UAS7 định kỳ (Cron):**
   - `APP_UAS7_REMINDER_ENABLED` (mặc định `true`)
   - `APP_UAS7_REMINDER_CRON` (mặc định `0 0 20 * * *` — 20:00 hằng ngày)

@@ -8,4 +8,8 @@ import com.example.drmayday.entity.UserAccount;
 public interface PasswordResetOtpSender {
 
     void send(UserAccount account, String code, long expirationMinutes);
+
+    default void send(UserAccount account, String code, long expirationMinutes, boolean preferEmail) {
+        send(account, code, expirationMinutes);
+    }
 }

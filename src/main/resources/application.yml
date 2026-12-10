@@ -70,6 +70,15 @@ app:
   auth:
     otp-fallback-mode: ${APP_AUTH_OTP_FALLBACK_MODE:log}
     otp-expose-dev-code: ${APP_AUTH_OTP_EXPOSE_DEV_CODE:false}
+  email:
+    provider: ${EMAIL_PROVIDER:brevo}
+    api-key: ${EMAIL_API_KEY:}
+    from-email: ${EMAIL_FROM:}
+    from-name: ${EMAIL_FROM_NAME:DrMayDay}
+    brevo-api-url: ${EMAIL_BREVO_API_URL:https://api.brevo.com/v3/smtp/email}
+    resend-api-url: ${EMAIL_RESEND_API_URL:https://api.resend.com/emails}
+    webhook-url: ${EMAIL_WEBHOOK_URL:}
+    subject: ${EMAIL_OTP_SUBJECT:Ma xac thuc khoi phuc mat khau DrMayDay}
   uas7-reminder:
     enabled: ${APP_UAS7_REMINDER_ENABLED:true}
     cron: ${APP_UAS7_REMINDER_CRON:0 0 20 * * *}

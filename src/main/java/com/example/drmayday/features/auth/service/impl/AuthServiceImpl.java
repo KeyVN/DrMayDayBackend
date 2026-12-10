@@ -426,7 +426,11 @@ public class AuthServiceImpl implements AuthService {
                 Duration.ofMinutes(passwordResetTokenExpirationMinutes)
         );
 
-        passwordResetOtpSender.send(account, code, passwordResetTokenExpirationMinutes);
+        if (target.byPhone()) {
+            passwordResetOtpSender.send(account, code, passwordResetTokenExpirationMinutes);
+        } else {
+            passwordResetOtpSender.send(account, code, passwordResetTokenExpirationMinutes, true);
+        }
         return shouldExposeDevOtp() ? new ForgotPasswordResponse(code) : null;
     }
 

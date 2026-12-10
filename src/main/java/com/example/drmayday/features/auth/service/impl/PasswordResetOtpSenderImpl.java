@@ -39,9 +39,19 @@ public class PasswordResetOtpSenderImpl implements PasswordResetOtpSender {
 
     @Override
     public void send(UserAccount account, String code, long expirationMinutes) {
+        send(account, code, expirationMinutes, false);
+    }
+
+    @Override
+    public void send(UserAccount account, String code, long expirationMinutes, boolean preferEmail) {
         Person person = account != null ? account.getPerson() : null;
         String phone = person != null ? person.getPhoneNumber() : null;
         String email = person != null ? person.getEmail() : null;
+
+        if (preferEmail && emailOtpSender != null && emailOtpSender.isAvailable() && hasText(email)) {
+            emailOtpSender.send(email.trim(), code, expirationMinutes);
+            return;
+        }
 
         if (hasText(speedSmsProperties.apiToken()) && hasText(phone)) {
             smsSender.send(phone.trim(), code, expirationMinutes);

@@ -66,6 +66,22 @@ class PasswordResetOtpSenderImplTest {
     }
 
     @Test
+    @DisplayName("[Alternate Path] Prefers Email over SpeedSMS when preferEmail is true even if SMS token is set")
+    void send_preferEmailTrueAndSmsConfigured_usesEmailSender() {
+        SpeedSmsProperties smsProps = new SpeedSmsProperties("https://api.speedsms.vn", "live-token", 4, "", "%s %d");
+        FallbackOtpSender fallback = mock(FallbackOtpSender.class);
+        when(emailOtpSender.isAvailable()).thenReturn(true);
+        PasswordResetOtpSenderImpl sender = new PasswordResetOtpSenderImpl(
+                smsProps, smsSender, emailOtpSender, fallback, new AuthOtpProperties("log", false));
+
+        sender.send(account("0912345678", "patient@mail.com"), "777888", 5L, true);
+
+        verify(emailOtpSender).send("patient@mail.com", "777888", 5L);
+        verify(smsSender, never()).send(anyString(), anyString(), anyLong());
+        verify(fallback, never()).send(anyString(), anyString(), anyLong());
+    }
+
+    @Test
     @DisplayName("[Fallback Path] Uses FallbackOtpSender without throwing 500 when SMS token blank and Email unavailable")
     void send_smsTokenBlankAndEmailUnavailable_usesFallbackWithoutThrowing() {
         SpeedSmsProperties smsProps = new SpeedSmsProperties("https://api.speedsms.vn", "   ", 4, "", "%s %d");

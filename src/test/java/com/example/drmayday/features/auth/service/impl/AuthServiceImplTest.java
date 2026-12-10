@@ -1428,7 +1428,7 @@ class AuthServiceImplTest {
 
             assertNotNull(devResponse);
             assertTrue(devResponse.devOtp().matches("[0-9]{6}"));
-            verify(otpSender).send(eq(account), eq(devResponse.devOtp()), eq(resetTokenExpirationMinutes));
+            verify(otpSender).send(eq(account), eq(devResponse.devOtp()), eq(resetTokenExpirationMinutes), eq(true));
 
             MockEnvironment prodEnv = new MockEnvironment();
             prodEnv.setActiveProfiles("prod");

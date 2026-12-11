@@ -3,6 +3,7 @@ package com.example.drmayday.features.medicalrecord.service;
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.entity.AcuteLesionDetail;
+import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.MedicalVisit;
 import com.example.drmayday.entity.WhealFeature;
 import com.example.drmayday.entity.WhealLesionDetail;
@@ -221,11 +222,41 @@ class LesionDetailsServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Existing CAP detail is deleted")
         void deleteLesionDetail_existingCapDetail_deletesDetail() {
-            when(acuteLesionDetailRepository.existsById(101L)).thenReturn(true);
+            when(acuteLesionDetailRepository.findById(101L)).thenReturn(Optional.of(
+                    AcuteLesionDetail.builder().acuteLesionDetailId(101L).build()));
             doNothing().when(acuteLesionDetailRepository).deleteById(101L);
 
             assertDoesNotThrow(() -> lesionDetailsService.deleteLesionDetail("101", "CAP"));
             verify(acuteLesionDetailRepository).deleteById(101L);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Partial update compares minimum_size_mm against persisted maximum_size_mm and blocks closed records")
+        void updateLesionDetail_partialMinExceedsPersistedMax_throwsInvalidParameterValue() {
+            AcuteLesionDetail entity = AcuteLesionDetail.builder()
+                    .acuteLesionDetailId(101L)
+                    .medicalVisitId(1L)
+                    .maximumSizeMm(BigDecimal.valueOf(10))
+                    .build();
+            when(acuteLesionDetailRepository.findById(101L)).thenReturn(Optional.of(entity));
+            when(medicalVisitRepository.findById(1L)).thenReturn(Optional.of(
+                    MedicalVisit.builder().medicalVisitId(1L).medicalRecordId(11L).build()));
+            when(medicalRecordRepository.findById(11L)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(11L).status("in_progress").build()));
+
+            UpdateLesionDetailRequest req = UpdateLesionDetailRequest.builder()
+                    .minimumSizeMm(BigDecimal.valueOf(15))
+                    .build();
+
+            AppException ex = assertThrows(AppException.class, () ->
+                    lesionDetailsService.updateLesionDetail("101", "CAP", req));
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, ex.getErrorCode());
+
+            when(medicalRecordRepository.findById(11L)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(11L).status("completed").build()));
+            assertEquals(ErrorCode.SLIDE_CONFLICT, assertThrows(AppException.class, () ->
+                    lesionDetailsService.updateLesionDetail("101", "CAP",
+                            UpdateLesionDetailRequest.builder().minimumSizeMm(BigDecimal.valueOf(5)).build())).getErrorCode());
         }
 
         @Test

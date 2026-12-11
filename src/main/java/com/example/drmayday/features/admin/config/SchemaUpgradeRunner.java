@@ -49,7 +49,35 @@ public class SchemaUpgradeRunner implements ApplicationRunner {
             "ALTER TABLE public.phongkham ADD COLUMN IF NOT EXISTS ma_khoa BIGINT REFERENCES public.khoa(ma_khoa) ON DELETE SET NULL;",
             "CREATE INDEX IF NOT EXISTS idx_phongkham_khoa ON public.phongkham (ma_khoa);",
             "ALTER TABLE public.loainghiemphap ADD COLUMN IF NOT EXISTS la_can_nguyen_khac BOOLEAN NOT NULL DEFAULT FALSE;",
-            "ALTER TABLE public.chitietketquanghiemphap ADD COLUMN IF NOT EXISTS la_can_nguyen_khac BOOLEAN NOT NULL DEFAULT FALSE;"
+            "ALTER TABLE public.chitietketquanghiemphap ADD COLUMN IF NOT EXISTS la_can_nguyen_khac BOOLEAN NOT NULL DEFAULT FALSE;",
+            "ALTER TABLE public.benhnhan ADD COLUMN IF NOT EXISTS noi_lam_viec VARCHAR(255);",
+            "UPDATE public.loainghiemphap SET la_can_nguyen_khac = TRUE WHERE ten_nghiem_phap = 'Căn nguyên khác' AND la_can_nguyen_khac = FALSE;",
+            """
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_nghiemphap_phanloai') THEN
+                    ALTER TABLE public.loainghiemphap ADD CONSTRAINT uq_nghiemphap_phanloai UNIQUE (ma_nghiem_phap, la_can_nguyen_khac);
+                END IF;
+            END $$;""",
+            """
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_kqnp_phanloai') THEN
+                    ALTER TABLE public.chitietketquanghiemphap ADD CONSTRAINT fk_kqnp_phanloai FOREIGN KEY (loai_nghiem_phap, la_can_nguyen_khac) REFERENCES public.loainghiemphap (ma_nghiem_phap, la_can_nguyen_khac) ON DELETE RESTRICT;
+                END IF;
+            END $$;""",
+            """
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_kqnp_can_nguyen_detail') THEN
+                    ALTER TABLE public.chitietketquanghiemphap ADD CONSTRAINT ck_kqnp_can_nguyen_detail CHECK (((la_can_nguyen_khac IS TRUE) AND can_nguyen_khac_ten IS NOT NULL AND btrim(can_nguyen_khac_ten) <> '') OR (NOT (la_can_nguyen_khac IS TRUE) AND can_nguyen_khac_ten IS NULL));
+                END IF;
+            END $$;""",
+            "CREATE INDEX IF NOT EXISTS idx_nguoi_so_dien_thoai ON public.nguoi (so_dien_thoai);",
+            "CREATE INDEX IF NOT EXISTS idx_notifications_account_reference ON public.notifications (ma_tai_khoan, reference_id) WHERE reference_id IS NOT NULL;",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_notifications_uas7_daily ON public.notifications (ma_tai_khoan, reference_id) WHERE reference_id LIKE 'uas7:%';",
+            "CREATE INDEX IF NOT EXISTS idx_device_tokens_fcm ON public.device_tokens (fcm_token);",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_khoa_branch_name_ci ON public.khoa (ma_chi_nhanh, LOWER(BTRIM(ten_khoa)));"
     );
 
     private final JdbcTemplate jdbcTemplate;

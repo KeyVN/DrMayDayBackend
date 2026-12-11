@@ -28,7 +28,10 @@ public final class SecurityUtils {
 
     public static Long getCurrentPersonId() {
         UserPrincipal principal = getCurrentUser();
-        return principal.getPersonId() != null ? principal.getPersonId() : principal.getUserId();
+        if (principal.getPersonId() == null) {
+            throw new AppException(ErrorCode.USER_NOT_AUTHENTICATED);
+        }
+        return principal.getPersonId();
     }
 
     public static String getCurrentUserPhone() {

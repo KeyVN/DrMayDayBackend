@@ -66,7 +66,7 @@ class LabResultServiceImplTest {
     // ── Fixtures ──
 
     private void givenVisit(String type) {
-        when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
+        when(medicalRecordRepository.findByIdForUpdate(RECORD_ID)).thenReturn(Optional.of(
                 MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).medicalRecordType(type).build()));
         when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit(type)));
     }
@@ -102,7 +102,7 @@ class LabResultServiceImplTest {
     }
 
     private void loginAsPatient(long patientId) {
-        UserPrincipal principal = UserPrincipal.create(patientId, "0912345678", "benh_nhan");
+        UserPrincipal principal = UserPrincipal.create(patientId, patientId, "0912345678", "benh_nhan");
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
@@ -283,7 +283,7 @@ class LabResultServiceImplTest {
         @Test
         @DisplayName("[Exception Path] Record not found")
         void upsertLabResults_record_not_found() {
-            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.empty());
+            when(medicalRecordRepository.findByIdForUpdate(RECORD_ID)).thenReturn(Optional.empty());
 
             assertError(ErrorCode.MEDICAL_RECORD_NOT_FOUND, () -> service.upsertLabResults(request().build()));
         }
@@ -291,13 +291,26 @@ class LabResultServiceImplTest {
         @Test
         @DisplayName("[Exception Path] Visit not in record")
         void upsertLabResults_visit_not_in_record() {
-            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
+            when(medicalRecordRepository.findByIdForUpdate(RECORD_ID)).thenReturn(Optional.of(
                     MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build()));
             MedicalVisit otherVisit = visit("CAP");
             otherVisit.setMedicalRecordId(2L);
             when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(otherVisit));
 
             assertError(ErrorCode.EXAM_NOT_FOUND, () -> service.upsertLabResults(request().build()));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path & Security] Closed record throws SLIDE_CONFLICT and unassigned doctor throws SLIDE_FORBIDDEN")
+        void upsertLabResults_closedRecordOrUnassignedDoctor_throwsExpectedError() {
+            when(medicalRecordRepository.findByIdForUpdate(RECORD_ID)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).status("completed").build()));
+            assertError(ErrorCode.SLIDE_CONFLICT, () -> service.upsertLabResults(request().build()));
+
+            loginAsPatient(30L, 42L, "DOCTOR");
+            when(medicalRecordRepository.findByIdForUpdate(RECORD_ID)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).status("in_progress").assignedDoctorId(99L).build()));
+            assertError(ErrorCode.SLIDE_FORBIDDEN, () -> service.upsertLabResults(request().build()));
         }
     }
 
@@ -310,6 +323,7 @@ class LabResultServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Returns acute result")
         void getLabResults_returns_acute_result() {
+            loginAsPatient(30L, 99L, "DOCTOR");
             when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
                     .thenReturn(Optional.of(parent("CAP")));
             when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit("CAP")));
@@ -330,6 +344,7 @@ class LabResultServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Returns chronic result")
         void getLabResults_returns_chronic_result() {
+            loginAsPatient(30L, 99L, "DOCTOR");
             when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
                     .thenReturn(Optional.of(parent("MAN")));
             when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit("MAN")));
@@ -393,6 +408,19 @@ class LabResultServiceImplTest {
         @DisplayName("[Exception Path] Patient whose userId matches owner but personId differs is rejected with 3106")
         void getLabResults_patientWithMatchingUserIdButDifferentPersonId_rejected3106() {
             loginAsPatient(PATIENT_ID, 999L, "PATIENT");
+            when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
+                    .thenReturn(Optional.of(parent("CAP")));
+            when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit("CAP")));
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build()));
+
+            assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, () -> service.getLabResults(VISIT_ID));
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Unprivileged custom role cannot read another patient's lab result")
+        void getLabResults_unprivilegedCustomRole_rejected3106() {
+            loginAsPatient(500L, 999L, "guest");
             when(clinicalTestResultRepository.findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(VISIT_ID))
                     .thenReturn(Optional.of(parent("CAP")));
             when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit("CAP")));

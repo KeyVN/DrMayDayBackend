@@ -2,11 +2,13 @@ package com.example.drmayday.features.admin.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.entity.Branch;
 import com.example.drmayday.entity.Employee;
 import com.example.drmayday.entity.Patient;
 import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.Role;
 import com.example.drmayday.entity.UserAccount;
+import com.example.drmayday.common.security.UserPrincipal;
 import com.example.drmayday.features.admin.dto.CreatePatientRequest;
 import com.example.drmayday.features.admin.dto.CreatePersonRequest;
 import com.example.drmayday.features.admin.dto.CreateStaffRequest;
@@ -19,6 +21,7 @@ import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
 import com.example.drmayday.features.profile.dto.UpdatePersonProfileRequest;
+import com.example.drmayday.features.security.JwtTokenProvider;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.EmployeeRepository;
 import com.example.drmayday.repository.PatientRepository;
@@ -36,6 +39,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
@@ -79,6 +84,9 @@ class AdminServiceImplTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private JwtTokenProvider jwtTokenProvider;
+
     private AdminServiceImpl service;
 
     @BeforeEach
@@ -90,7 +98,8 @@ class AdminServiceImplTest {
                 employeeRepository,
                 roleRepository,
                 branchRepository,
-                passwordEncoder);
+                passwordEncoder,
+                jwtTokenProvider);
     }
 
     private static Person person() {
@@ -518,6 +527,19 @@ class AdminServiceImplTest {
 
             assertThat(response.username()).isEqualTo("new.user");
             assertThat(response.isActive()).isFalse();
+            verify(jwtTokenProvider).invalidateUserTokens(21L);
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Kích hoạt lại hoặc giữ nguyên trạng thái thì không thu hồi token")
+        void updateUser_activeTrueOrNull_doesNotInvalidateTokens() {
+            UserAccount account = managementAccount();
+            when(userAccountRepository.findById(21L)).thenReturn(Optional.of(account));
+            when(userAccountRepository.saveAndFlush(account)).thenReturn(account);
+
+            service.updateUser(21L, new UpdateAdminUserRequest(null, true));
+
+            verify(jwtTokenProvider, never()).invalidateUserTokens(21L);
         }
     }
 
@@ -535,6 +557,7 @@ class AdminServiceImplTest {
 
             assertThat(account.getActive()).isFalse();
             verify(userAccountRepository).saveAndFlush(account);
+            verify(jwtTokenProvider).invalidateUserTokens(21L);
         }
     }
 
@@ -554,6 +577,21 @@ class AdminServiceImplTest {
 
             assertThat(response.roleId()).isEqualTo(3L);
             assertThat(account.getPerson().getPersonId()).isEqualTo(11L);
+            verify(jwtTokenProvider).invalidateUserTokens(21L);
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Gán lại đúng vai trò hiện tại thì không thu hồi token")
+        void assignUserRole_sameRole_doesNotInvalidateTokens() {
+            UserAccount account = managementAccount();
+            Role sameRole = Role.builder().roleId(2L).name("benh_nhan").displayName("Bệnh nhân").build();
+            when(userAccountRepository.findById(21L)).thenReturn(Optional.of(account));
+            when(roleRepository.findById(2L)).thenReturn(Optional.of(sameRole));
+            when(userAccountRepository.saveAndFlush(account)).thenReturn(account);
+
+            service.assignUserRole(21L, 2L);
+
+            verify(jwtTokenProvider, never()).invalidateUserTokens(21L);
         }
     }
 
@@ -652,15 +690,124 @@ class AdminServiceImplTest {
     @DisplayName("ADMIN_UPDATE_STAFF")
     class UpdateStaffTests {
         @Test
+        @DisplayName("[Happy Path] Valid target branch — updates branch and returns refreshed branch name")
+        void updateStaff_validBranch_updatesBranchAndReturnsBranchName() {
+            Employee employee = Employee.builder().employeeId(11L).person(managementPerson()).branchId(5L).build();
+            Branch branch = Branch.builder().branchId(9L).name("Chi nhánh Cầu Giấy").address("HN").active(true).build();
+            when(employeeRepository.findById(11L)).thenReturn(Optional.of(employee));
+            when(branchRepository.findById(9L)).thenReturn(Optional.of(branch));
+            when(employeeRepository.saveAndFlush(employee)).thenReturn(employee);
+
+            var response = service.updateStaff(11L, new UpdateAdminStaffRequest(9L));
+
+            assertThat(response.branchId()).isEqualTo(9L);
+            assertThat(response.branchName()).isEqualTo("Chi nhánh Cầu Giấy");
+        }
+
+        @Test
         @DisplayName("[Unhappy Path] Target branch does not exist — rejects the update")
         void updateStaff_missingBranch_throwsNotFound() {
             Employee employee = Employee.builder().employeeId(11L).person(managementPerson()).branchId(5L).build();
             when(employeeRepository.findById(11L)).thenReturn(Optional.of(employee));
-            when(branchRepository.existsById(9L)).thenReturn(false);
+            when(branchRepository.findById(9L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.updateStaff(11L, new UpdateAdminStaffRequest(9L)))
                     .isInstanceOfSatisfying(AppException.class,
                             exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BRANCH_NOT_FOUND));
+        }
+    }
+
+    @Nested
+    @DisplayName("ADMIN_PROTECTION_GUARDS")
+    class AdminProtectionTests {
+        @Test
+        @DisplayName("[Unhappy Path] Admin cannot deactivate own logged-in account")
+        void deactivateUser_selfAccount_throwsConflict() {
+            UserAccount adminAccount = UserAccount.builder()
+                    .accountId(21L)
+                    .person(managementPerson())
+                    .username("admin.self")
+                    .role(Role.builder().roleId(1L).name("admin").displayName("Quản trị viên").build())
+                    .active(true)
+                    .build();
+            when(userAccountRepository.findById(21L)).thenReturn(Optional.of(adminAccount));
+            UserPrincipal principal = UserPrincipal.create(21L, 11L, "0912345678", "admin");
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+            try {
+                assertError(ErrorCode.SLIDE_CONFLICT, () -> service.deactivateUser(21L));
+                verify(userAccountRepository, never()).saveAndFlush(any());
+                verify(jwtTokenProvider, never()).invalidateUserTokens(21L);
+            } finally {
+                SecurityContextHolder.clearContext();
+            }
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Cannot deactivate last active admin account")
+        void deactivateUser_lastActiveAdmin_throwsConflict() {
+            SecurityContextHolder.clearContext();
+            UserAccount adminAccount = UserAccount.builder()
+                    .accountId(21L)
+                    .person(managementPerson())
+                    .username("admin.last")
+                    .role(Role.builder().roleId(1L).name("admin").displayName("Quản trị viên").build())
+                    .active(true)
+                    .build();
+            when(userAccountRepository.findById(21L)).thenReturn(Optional.of(adminAccount));
+            when(userAccountRepository.countByRole_NameIgnoreCaseAndActiveTrueAndAccountIdNot("admin", 21L))
+                    .thenReturn(0L);
+
+            assertError(ErrorCode.SLIDE_CONFLICT, () -> service.deactivateUser(21L));
+            verify(userAccountRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Cannot demote last active admin account")
+        void assignUserRole_lastActiveAdminDemotion_throwsConflict() {
+            SecurityContextHolder.clearContext();
+            UserAccount adminAccount = UserAccount.builder()
+                    .accountId(21L)
+                    .person(managementPerson())
+                    .username("admin.last")
+                    .role(Role.builder().roleId(1L).name("admin").displayName("Quản trị viên").build())
+                    .active(true)
+                    .build();
+            Role doctorRole = Role.builder().roleId(3L).name("bac_si").displayName("Bác sĩ").build();
+            when(userAccountRepository.findById(21L)).thenReturn(Optional.of(adminAccount));
+            when(roleRepository.findById(3L)).thenReturn(Optional.of(doctorRole));
+            when(userAccountRepository.countByRole_NameIgnoreCaseAndActiveTrueAndAccountIdNot("admin", 21L))
+                    .thenReturn(0L);
+
+            assertError(ErrorCode.SLIDE_CONFLICT, () -> service.assignUserRole(21L, 3L));
+            verify(userAccountRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Deactivating a non-last admin by another admin succeeds and invalidates tokens")
+        void updateUser_deactivateNonLastAdminByOtherCaller_succeeds() {
+            UserAccount adminAccount = UserAccount.builder()
+                    .accountId(21L)
+                    .person(managementPerson())
+                    .username("admin.other")
+                    .role(Role.builder().roleId(1L).name("admin").displayName("Quản trị viên").build())
+                    .active(true)
+                    .build();
+            when(userAccountRepository.findById(21L)).thenReturn(Optional.of(adminAccount));
+            when(userAccountRepository.countByRole_NameIgnoreCaseAndActiveTrueAndAccountIdNot("admin", 21L))
+                    .thenReturn(1L);
+            when(userAccountRepository.saveAndFlush(adminAccount)).thenReturn(adminAccount);
+
+            UserPrincipal caller = UserPrincipal.create(99L, 99L, "0988888888", "admin");
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(caller, null, caller.getAuthorities()));
+            try {
+                var response = service.updateUser(21L, new UpdateAdminUserRequest(null, false));
+                assertThat(response.isActive()).isFalse();
+                verify(jwtTokenProvider).invalidateUserTokens(21L);
+            } finally {
+                SecurityContextHolder.clearContext();
+            }
         }
     }
 

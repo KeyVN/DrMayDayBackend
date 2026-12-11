@@ -5,7 +5,9 @@ import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.features.rbac.dto.AssignedRolePermissionsResponse;
 import com.example.drmayday.features.rbac.dto.RolePermissionItemResponse;
 import com.example.drmayday.features.rbac.dto.RolePermissionsResponse;
+import com.example.drmayday.features.rbac.dto.SetRolePermissionsRequest;
 import com.example.drmayday.features.rbac.service.RolePermissionService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -106,6 +108,32 @@ class RolePermissionControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"));
             verify(rolePermissionService).deleteRolePermission(1L, 3L);
+        }
+    }
+
+    @Nested
+    @DisplayName("RBAC_SECURITY_ANNOTATIONS")
+    class SecurityAnnotationsTests {
+
+        @Test
+        @DisplayName("[Happy Path] Yêu cầu quyền ADMIN cho toàn bộ endpoint quản lý quyền của vai trò")
+        void allEndpoints_requireAdminRole() throws NoSuchMethodException {
+            PreAuthorize setAuth = RolePermissionController.class
+                    .getMethod("setRolePermissions", Long.class, SetRolePermissionsRequest.class)
+                    .getAnnotation(PreAuthorize.class);
+            PreAuthorize getAuth = RolePermissionController.class
+                    .getMethod("getRolePermissions", Long.class)
+                    .getAnnotation(PreAuthorize.class);
+            PreAuthorize deleteAuth = RolePermissionController.class
+                    .getMethod("deleteRolePermission", Long.class, Long.class)
+                    .getAnnotation(PreAuthorize.class);
+
+            org.junit.jupiter.api.Assertions.assertNotNull(setAuth);
+            org.junit.jupiter.api.Assertions.assertEquals("hasRole('ADMIN')", setAuth.value());
+            org.junit.jupiter.api.Assertions.assertNotNull(getAuth);
+            org.junit.jupiter.api.Assertions.assertEquals("hasRole('ADMIN')", getAuth.value());
+            org.junit.jupiter.api.Assertions.assertNotNull(deleteAuth);
+            org.junit.jupiter.api.Assertions.assertEquals("hasRole('ADMIN')", deleteAuth.value());
         }
     }
 

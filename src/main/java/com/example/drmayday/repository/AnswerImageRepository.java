@@ -26,6 +26,8 @@ public interface AnswerImageRepository extends JpaRepository<AnswerImage, Long> 
 
     long countByAccountIdAndMedicalRecordIdIsNullAndQuestionId(Long accountId, String questionId);
 
+    boolean existsByAttachmentId(Long attachmentId);
+
     Optional<AnswerImage> findFirstByMedicalRecordIdAndQuestionIdAndAttachmentId(
             Long medicalRecordId, String questionId, Long attachmentId);
 

@@ -2,10 +2,15 @@ package com.example.drmayday.common.exception;
 
 import com.example.drmayday.features.security.SecurityConfig;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -21,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +57,40 @@ class GlobalExceptionHandlerTest {
         String forbidden() {
             throw new AccessDeniedException("Access Denied");
         }
+
+        @PostMapping("/validated")
+        String validated(@Valid @RequestBody ValidatedBody body) {
+            return "ok";
+        }
+
+        @GetMapping("/dup-his")
+        String dupHis() {
+            throw new DataIntegrityViolationException(
+                    "duplicate",
+                    new ConstraintViolationException("dup", new SQLException("duplicate key"), "uq_benh_nhan_ma_his")
+            );
+        }
+
+        @GetMapping("/dup-email")
+        String dupEmail() {
+            throw new DataIntegrityViolationException(
+                    "duplicate",
+                    new ConstraintViolationException("dup", new SQLException("duplicate key"), "uq_nguoi_email_lower")
+            );
+        }
+
+        @GetMapping("/dup-generic")
+        String dupGeneric() {
+            throw new DataIntegrityViolationException("duplicate key value violates unique constraint \"uq_other_idx\"");
+        }
+    }
+
+    static class ValidatedBody {
+        @NotBlank(message = "Thiếu tham số bắt buộc: exam_id")
+        public String examId;
+
+        @Size(max = 5, message = "Tên quá dài")
+        public String code;
     }
 
     static class Body {
@@ -132,6 +172,56 @@ class GlobalExceptionHandlerTest {
 
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsString()).contains("\"code\":\"1009\"");
+        }
+    }
+
+    @Nested
+    @DisplayName("Wave2ErrorMappings")
+    class Wave2ErrorMappings {
+
+        @Test
+        @DisplayName("[Unhappy Path] DataIntegrityViolationException maps unique constraints without falsely returning USER_PHONE_ALREADY_EXISTS")
+        void dataIntegrityViolation_mapsSpecificUniqueConstraintsAndConflictFallback() throws Exception {
+            mockMvc.perform(get("/dup-his"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("3015"));
+
+            mockMvc.perform(get("/dup-email"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("1010"))
+                    .andExpect(jsonPath("$.message").value("Email đã được sử dụng"));
+
+            mockMvc.perform(get("/dup-generic"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("1010"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Validation preserves custom Vietnamese messages and handles 405 and 415 cleanly")
+        void validationAndHttpProtocolErrors_returnStructuredResponses() throws Exception {
+            mockMvc.perform(post("/validated")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"examId\":\"\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2001"))
+                    .andExpect(jsonPath("$.message").value("Thiếu tham số bắt buộc: exam_id"));
+
+            mockMvc.perform(post("/validated")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"examId\":\"1\",\"code\":\"123456\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"))
+                    .andExpect(jsonPath("$.message").value("Tên quá dài"));
+
+            mockMvc.perform(get("/echo"))
+                    .andExpect(status().isMethodNotAllowed())
+                    .andExpect(jsonPath("$.code").value("405"));
+
+            mockMvc.perform(post("/echo")
+                            .contentType(MediaType.TEXT_PLAIN)
+                            .content("plain"))
+                    .andExpect(status().isUnsupportedMediaType())
+                    .andExpect(jsonPath("$.code").value("415"));
         }
     }
 }

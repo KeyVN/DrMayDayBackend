@@ -18,6 +18,7 @@ import com.example.drmayday.features.admin.dto.UpdateAdminPatientRequest;
 import com.example.drmayday.features.admin.dto.UpdateAdminStaffRequest;
 import com.example.drmayday.features.admin.dto.UpdateAdminUserRequest;
 import com.example.drmayday.features.admin.dto.UpdatedAdminStaffResponse;
+import com.example.drmayday.entity.Branch;
 import com.example.drmayday.entity.Patient;
 import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.Employee;
@@ -36,6 +37,8 @@ import com.example.drmayday.repository.UserAccountRepository;
 import com.example.drmayday.repository.RoleRepository;
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.common.security.SecurityUtils;
+import com.example.drmayday.features.security.JwtTokenProvider;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -48,10 +51,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Function;
 
 @Service
 public class AdminServiceImpl implements AdminService {
+
+    private static final String ADMIN_ROLE_NAME = "admin";
 
     private final UserAccountRepository userAccountRepository;
     private final PersonRepository personRepository;
@@ -60,6 +66,7 @@ public class AdminServiceImpl implements AdminService {
     private final RoleRepository roleRepository;
     private final BranchRepository branchRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtTokenProvider jwtTokenProvider;
 
     public AdminServiceImpl(UserAccountRepository userAccountRepository,
                                 PersonRepository personRepository,
@@ -67,7 +74,8 @@ public class AdminServiceImpl implements AdminService {
                                 EmployeeRepository employeeRepository,
                                 RoleRepository roleRepository,
                                 BranchRepository branchRepository,
-                                PasswordEncoder passwordEncoder) {
+                                PasswordEncoder passwordEncoder,
+                                JwtTokenProvider jwtTokenProvider) {
         this.userAccountRepository = userAccountRepository;
         this.personRepository = personRepository;
         this.patientRepository = patientRepository;
@@ -75,6 +83,7 @@ public class AdminServiceImpl implements AdminService {
         this.roleRepository = roleRepository;
         this.branchRepository = branchRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtTokenProvider = jwtTokenProvider;
     }
 
     /** ADMIN_LIST_PERSONS - Searches people by name or phone with one-based pagination. */
@@ -152,9 +161,16 @@ public class AdminServiceImpl implements AdminService {
             }
             account.setUsername(username);
         }
+        if (Boolean.FALSE.equals(request.isActive())) {
+            assertNotSelfOrLastActiveAdmin(account, true, account.getRole());
+        }
         if (request.isActive() != null) account.setActive(request.isActive());
         try {
-            return AdminUserUpdateResponse.from(userAccountRepository.saveAndFlush(account));
+            UserAccount saved = userAccountRepository.saveAndFlush(account);
+            if (Boolean.FALSE.equals(request.isActive())) {
+                jwtTokenProvider.invalidateUserTokens(userId);
+            }
+            return AdminUserUpdateResponse.from(saved);
         } catch (DataIntegrityViolationException exception) {
             if (hasConstraint(exception, "uq_tai_khoan_ten_dang_nhap")) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
@@ -169,8 +185,10 @@ public class AdminServiceImpl implements AdminService {
     public void deactivateUser(Long userId) {
         UserAccount account = userAccountRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
+        assertNotSelfOrLastActiveAdmin(account, true, account.getRole());
         account.setActive(false);
         userAccountRepository.saveAndFlush(account);
+        jwtTokenProvider.invalidateUserTokens(userId);
     }
 
     /** ADMIN_ASSIGN_USER_ROLE - Changes only the account's role without creating or changing patient/staff profiles. */
@@ -182,8 +200,14 @@ public class AdminServiceImpl implements AdminService {
                 .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new AppException(ErrorCode.ROLE_NOT_FOUND));
+        assertNotSelfOrLastActiveAdmin(account, false, role);
+        Long previousRoleId = account.getRole() != null ? account.getRole().getRoleId() : null;
         account.setRole(role);
-        return AssignedUserRoleResponse.from(userAccountRepository.saveAndFlush(account));
+        UserAccount saved = userAccountRepository.saveAndFlush(account);
+        if (!Objects.equals(previousRoleId, role.getRoleId())) {
+            jwtTokenProvider.invalidateUserTokens(userId);
+        }
+        return AssignedUserRoleResponse.from(saved);
     }
 
     /** ADMIN_LIST_PATIENTS - Lists patient profiles joined with person data. */
@@ -275,11 +299,37 @@ public class AdminServiceImpl implements AdminService {
         }
         Employee employee = employeeRepository.findById(personId)
                 .orElseThrow(() -> new AppException(ErrorCode.EMPLOYEE_PROFILE_NOT_FOUND));
-        if (!branchRepository.existsById(request.branchId())) {
-            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+        Branch branch = branchRepository.findById(request.branchId())
+                .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+        employee.setBranchId(branch.getBranchId());
+        return UpdatedAdminStaffResponse.from(employeeRepository.saveAndFlush(employee), branch);
+    }
+
+    private void assertNotSelfOrLastActiveAdmin(UserAccount target, boolean disabling, Role targetRole) {
+        if (!isAdminRole(target.getRole())) {
+            return;
         }
-        employee.setBranchId(request.branchId());
-        return UpdatedAdminStaffResponse.from(employeeRepository.saveAndFlush(employee));
+        boolean demotingAdmin = targetRole != null && !isAdminRole(targetRole);
+        if (!disabling && !demotingAdmin) {
+            return;
+        }
+        if (org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() != null) {
+            Long callerUserId = SecurityUtils.getCurrentUserId();
+            if (Objects.equals(callerUserId, target.getAccountId())) {
+                throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                        "Không thể tự khóa hoặc tự hạ quyền tài khoản quản trị đang đăng nhập");
+            }
+        }
+        if (Boolean.TRUE.equals(target.getActive())
+                && userAccountRepository.countByRole_NameIgnoreCaseAndActiveTrueAndAccountIdNot(
+                        ADMIN_ROLE_NAME, target.getAccountId()) <= 0) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Không thể khóa hoặc hạ quyền quản trị viên hoạt động cuối cùng");
+        }
+    }
+
+    private static boolean isAdminRole(Role role) {
+        return role != null && role.getName() != null && ADMIN_ROLE_NAME.equalsIgnoreCase(role.getName().trim());
     }
 
     private Pageable pageable(int page, int pageSize, String sortProperty) {

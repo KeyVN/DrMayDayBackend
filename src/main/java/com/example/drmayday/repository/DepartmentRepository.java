@@ -11,6 +11,10 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
 
     boolean existsByBranchId(Long branchId);
 
+    boolean existsByBranchIdAndNameIgnoreCase(Long branchId, String name);
+
+    boolean existsByBranchIdAndNameIgnoreCaseAndDepartmentIdNot(Long branchId, String name, Long departmentId);
+
     @Query("""
             SELECT d FROM Department d
             WHERE d.branchId = :branchId

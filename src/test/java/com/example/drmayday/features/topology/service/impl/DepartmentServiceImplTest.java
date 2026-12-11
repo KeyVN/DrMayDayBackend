@@ -149,6 +149,17 @@ class DepartmentServiceImplTest {
         }
 
         @Test
+        @DisplayName("[Unhappy Path] Duplicate department name in same branch — returns conflict")
+        void createDepartment_duplicateNameInSameBranch_throwsConflict() {
+            when(branchRepository.existsById(BRANCH_ID)).thenReturn(true);
+            when(departmentRepository.existsByBranchIdAndNameIgnoreCase(BRANCH_ID, "Khoa Da liễu"))
+                    .thenReturn(true);
+
+            assertError(ErrorCode.SLIDE_CONFLICT, () -> service.createDepartment(BRANCH_ID, createRequest()));
+            verify(departmentRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
         @DisplayName("[Exception Path] Foreign key violation on branch — maps to BRANCH_NOT_FOUND")
         void createDepartment_fkViolation_mapsToBranchNotFound() {
             when(branchRepository.existsById(BRANCH_ID)).thenReturn(true);

@@ -1,7 +1,5 @@
 package com.example.drmayday.features.notification.scheduler;
 
-import com.example.drmayday.entity.MedicalRecord;
-import com.example.drmayday.entity.Notification;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.notification.service.NotificationService;
 import com.example.drmayday.repository.DailyUasLogRepository;
@@ -11,19 +9,21 @@ import com.example.drmayday.repository.UserAccountRepository;
 import com.example.drmayday.repository.UserNotificationSettingRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
-import java.util.Locale;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -43,10 +43,11 @@ public class Uas7ReminderScheduler {
     private static final Set<String> ACTIVE_RECORD_STATUSES = Set.of("draft", "pending", "in_progress");
     private static final String NOTIFICATION_TYPE = "general";
     private static final String UAS7_REFERENCE_PREFIX = "uas7:";
+    private static final String REMINDER_LOCK_PREFIX = "lock:uas7-reminder:";
+    private static final Duration REMINDER_LOCK_TTL = Duration.ofMinutes(15);
     private static final String DEFAULT_TITLE = "Nhắc chấm điểm UAS7 hôm nay";
     private static final String DEFAULT_BODY =
             "Bạn chưa ghi nhận điểm UAS7 hôm nay. Hãy dành 1 phút cập nhật nhật ký triệu chứng để bác sĩ theo dõi chính xác.";
-    private static final int PAGE_SIZE = 200;
 
     private final MedicalRecordRepository medicalRecordRepository;
     private final DailyUasLogRepository dailyUasLogRepository;
@@ -54,7 +55,9 @@ public class Uas7ReminderScheduler {
     private final UserNotificationSettingRepository userNotificationSettingRepository;
     private final NotificationRepository notificationRepository;
     private final NotificationService notificationService;
+    private final StringRedisTemplate redisTemplate;
     private final Clock clock;
+    private final ZoneId reminderZone;
 
     @Autowired
     public Uas7ReminderScheduler(MedicalRecordRepository medicalRecordRepository,
@@ -62,10 +65,15 @@ public class Uas7ReminderScheduler {
                                  UserAccountRepository userAccountRepository,
                                  UserNotificationSettingRepository userNotificationSettingRepository,
                                  NotificationRepository notificationRepository,
-                                 NotificationService notificationService) {
+                                 NotificationService notificationService,
+                                 ObjectProvider<StringRedisTemplate> redisTemplateProvider,
+                                 ObjectProvider<Clock> clockProvider,
+                                 @Value("${app.uas7-reminder.zone:Asia/Ho_Chi_Minh}") String reminderZoneId) {
         this(medicalRecordRepository, dailyUasLogRepository, userAccountRepository,
                 userNotificationSettingRepository, notificationRepository, notificationService,
-                Clock.system(CLINIC_ZONE));
+                redisTemplateProvider.getIfAvailable(),
+                clockProvider.getIfAvailable(() -> Clock.system(CLINIC_ZONE)),
+                parseZone(reminderZoneId));
     }
 
     public Uas7ReminderScheduler(MedicalRecordRepository medicalRecordRepository,
@@ -75,18 +83,38 @@ public class Uas7ReminderScheduler {
                                  NotificationRepository notificationRepository,
                                  NotificationService notificationService,
                                  Clock clock) {
+        this(medicalRecordRepository, dailyUasLogRepository, userAccountRepository,
+                userNotificationSettingRepository, notificationRepository, notificationService,
+                null, clock, CLINIC_ZONE);
+    }
+
+    public Uas7ReminderScheduler(MedicalRecordRepository medicalRecordRepository,
+                                 DailyUasLogRepository dailyUasLogRepository,
+                                 UserAccountRepository userAccountRepository,
+                                 UserNotificationSettingRepository userNotificationSettingRepository,
+                                 NotificationRepository notificationRepository,
+                                 NotificationService notificationService,
+                                 StringRedisTemplate redisTemplate,
+                                 Clock clock,
+                                 ZoneId reminderZone) {
         this.medicalRecordRepository = medicalRecordRepository;
         this.dailyUasLogRepository = dailyUasLogRepository;
         this.userAccountRepository = userAccountRepository;
         this.userNotificationSettingRepository = userNotificationSettingRepository;
         this.notificationRepository = notificationRepository;
         this.notificationService = notificationService;
-        this.clock = Objects.requireNonNullElse(clock, Clock.system(CLINIC_ZONE));
+        this.redisTemplate = redisTemplate;
+        this.reminderZone = Objects.requireNonNullElse(reminderZone, CLINIC_ZONE);
+        this.clock = Objects.requireNonNullElse(clock, Clock.system(this.reminderZone));
     }
 
-    @Scheduled(cron = "${app.uas7-reminder.cron:0 0 20 * * *}", zone = "Asia/Ho_Chi_Minh")
+    @Scheduled(cron = "${app.uas7-reminder.cron:0 0 20 * * *}", zone = "${app.uas7-reminder.zone:Asia/Ho_Chi_Minh}")
     public void sendDailyUas7Reminders() {
-        LocalDate scoreDate = LocalDate.now(clock.withZone(CLINIC_ZONE));
+        LocalDate scoreDate = LocalDate.now(clock.withZone(reminderZone));
+        if (!acquireDistributedLock(scoreDate)) {
+            log.info("Skipping UAS7 reminder run for {}: distributed lock already held", scoreDate);
+            return;
+        }
         String referenceId = UAS7_REFERENCE_PREFIX + scoreDate;
 
         Set<Long> activeChronicPatientIds = loadActiveChronicPatientIds();
@@ -102,6 +130,21 @@ public class Uas7ReminderScheduler {
                 log.warn("Failed to send UAS7 reminder [patientId={}, scoreDate={}]: {}",
                         patientId, scoreDate, ex.getMessage());
             }
+        }
+    }
+
+    private boolean acquireDistributedLock(LocalDate scoreDate) {
+        if (redisTemplate == null) {
+            return true;
+        }
+        String lockKey = REMINDER_LOCK_PREFIX + scoreDate;
+        try {
+            Boolean acquired = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", REMINDER_LOCK_TTL);
+            return !Boolean.FALSE.equals(acquired);
+        } catch (Exception ex) {
+            log.warn("Unable to acquire Redis lock for UAS7 reminders [key={}]; proceeding with DB uniqueness fallback: {}",
+                    lockKey, ex.getMessage());
+            return true;
         }
     }
 
@@ -146,67 +189,19 @@ public class Uas7ReminderScheduler {
     }
 
     private Set<Long> loadActiveChronicPatientIds() {
-        Set<Long> patientIds = new LinkedHashSet<>();
-        int pageIndex = 0;
-        Page<MedicalRecord> page;
-        do {
-            page = medicalRecordRepository.findFiltered(
-                    null,
-                    RECORD_TYPE_CHRONIC,
-                    null,
-                    PageRequest.of(pageIndex, PAGE_SIZE)
-            );
-            if (page == null || page.isEmpty()) {
-                break;
-            }
-            for (MedicalRecord record : page.getContent()) {
-                if (isEligibleActiveChronicRecord(record)) {
-                    patientIds.add(record.getPatientId());
-                }
-            }
-            pageIndex++;
-        } while (page.hasNext());
-        return patientIds;
-    }
-
-    private static boolean isEligibleActiveChronicRecord(MedicalRecord record) {
-        if (record == null || record.getPatientId() == null) {
-            return false;
-        }
-        String type = trimToNull(record.getMedicalRecordType());
-        if (!RECORD_TYPE_CHRONIC.equalsIgnoreCase(type)) {
-            return false;
-        }
-        String status = trimToNull(record.getStatus());
-        return status != null && ACTIVE_RECORD_STATUSES.contains(status.toLowerCase(Locale.ROOT));
+        List<Long> ids = medicalRecordRepository.findDistinctPatientIdsByTypeAndStatuses(
+                RECORD_TYPE_CHRONIC, ACTIVE_RECORD_STATUSES);
+        return ids == null || ids.isEmpty() ? Set.of() : new LinkedHashSet<>(ids);
     }
 
     private boolean hasExistingReminder(Long accountId, String referenceId) {
-        int pageIndex = 0;
-        Page<Notification> page;
-        do {
-            page = notificationRepository.findByAccountIdOrderByCreatedAtDescNotificationIdDesc(
-                    accountId,
-                    PageRequest.of(pageIndex, PAGE_SIZE)
-            );
-            if (page == null || page.isEmpty()) {
-                return false;
-            }
-            for (Notification notification : page.getContent()) {
-                if (notification != null && referenceId.equals(notification.getReferenceId())) {
-                    return true;
-                }
-            }
-            pageIndex++;
-        } while (page.hasNext());
-        return false;
+        return notificationRepository.existsByAccountIdAndReferenceId(accountId, referenceId);
     }
 
-    private static String trimToNull(String value) {
-        if (value == null) {
-            return null;
+    private static ZoneId parseZone(String zoneId) {
+        if (zoneId == null || zoneId.isBlank()) {
+            return CLINIC_ZONE;
         }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        return ZoneId.of(zoneId.trim());
     }
 }

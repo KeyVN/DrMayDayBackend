@@ -65,12 +65,15 @@ public class ImageAttachmentController {
         AttachmentService.ImageContentResource content = (exp != null || sig != null)
                 ? attachmentService.loadSignedImageAttachmentContent(id, exp, sig)
                 : attachmentService.loadImageAttachmentContent(id);
-        ContentDisposition disposition = ContentDisposition.inline()
+        boolean isImage = content.contentType() != null && "image".equalsIgnoreCase(content.contentType().getType());
+        ContentDisposition disposition = (isImage ? ContentDisposition.inline() : ContentDisposition.attachment())
                 .filename(content.fileName(), StandardCharsets.UTF_8)
                 .build();
         return ResponseEntity.ok()
                 .contentType(content.contentType())
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
                 .body(content.resource());
     }
 

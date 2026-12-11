@@ -1,7 +1,5 @@
 package com.example.drmayday.features.notification.scheduler;
 
-import com.example.drmayday.entity.MedicalRecord;
-import com.example.drmayday.entity.Notification;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.entity.UserNotificationSetting;
 import com.example.drmayday.features.notification.service.NotificationService;
@@ -17,15 +15,16 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.scheduling.annotation.Scheduled;
 
 import java.lang.reflect.Method;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -33,11 +32,14 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -80,7 +82,7 @@ class Uas7ReminderSchedulerTest {
         Scheduled scheduled = method.getAnnotation(Scheduled.class);
         assertThat(scheduled).isNotNull();
         assertThat(scheduled.cron()).isEqualTo("${app.uas7-reminder.cron:0 0 20 * * *}");
-        assertThat(scheduled.zone()).isEqualTo("Asia/Ho_Chi_Minh");
+        assertThat(scheduled.zone()).isEqualTo("${app.uas7-reminder.zone:Asia/Ho_Chi_Minh}");
 
         ConditionalOnProperty conditional = Uas7ReminderScheduler.class.getAnnotation(ConditionalOnProperty.class);
         assertThat(conditional).isNotNull();
@@ -110,31 +112,9 @@ class Uas7ReminderSchedulerTest {
         LocalDate expectedDate = LocalDate.of(2026, 12, 11);
         String expectedRef = "uas7:2026-12-11";
 
-        List<MedicalRecord> records = List.of(
-                // Eligible: active MAN (draft), no log, no setting row (defaults true), no existing notif
-                MedicalRecord.builder().medicalRecordId(1L).patientId(10L).medicalRecordType("MAN").status("draft").build(),
-                // Eligible: active MAN (in_progress), duplicate record for same patient 10 -> remind only once
-                MedicalRecord.builder().medicalRecordId(2L).patientId(10L).medicalRecordType("MAN").status("in_progress").build(),
-                // Eligible: active MAN (pending), explicit uas7ReminderEnabled=true
-                MedicalRecord.builder().medicalRecordId(3L).patientId(11L).medicalRecordType("MAN").status("pending").build(),
-                // Excluded: already scored today
-                MedicalRecord.builder().medicalRecordId(4L).patientId(12L).medicalRecordType("MAN").status("in_progress").build(),
-                // Excluded: uas7ReminderEnabled=false
-                MedicalRecord.builder().medicalRecordId(5L).patientId(13L).medicalRecordType("MAN").status("in_progress").build(),
-                // Excluded: already reminded today (uas7:2026-12-11 exists)
-                MedicalRecord.builder().medicalRecordId(6L).patientId(14L).medicalRecordType("MAN").status("in_progress").build(),
-                // Excluded: walk-in patient without UserAccount
-                MedicalRecord.builder().medicalRecordId(7L).patientId(15L).medicalRecordType("MAN").status("pending").build(),
-                // Excluded: inactive UserAccount
-                MedicalRecord.builder().medicalRecordId(8L).patientId(16L).medicalRecordType("MAN").status("pending").build(),
-                // Excluded: terminal MAN statuses & acute CAP record
-                MedicalRecord.builder().medicalRecordId(9L).patientId(17L).medicalRecordType("MAN").status("completed").build(),
-                MedicalRecord.builder().medicalRecordId(10L).patientId(18L).medicalRecordType("MAN").status("cancelled").build(),
-                MedicalRecord.builder().medicalRecordId(11L).patientId(19L).medicalRecordType("CAP").status("in_progress").build()
-        );
-
-        when(medicalRecordRepository.findFiltered(eq(null), eq("MAN"), eq(null), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(records));
+        // Distinct active MAN patient IDs returned directly from DB query
+        when(medicalRecordRepository.findDistinctPatientIdsByTypeAndStatuses(eq("MAN"), anyCollection()))
+                .thenReturn(List.of(10L, 11L, 12L, 13L, 14L, 15L, 16L));
 
         when(dailyUasLogRepository.existsByPatientIdAndScoreDate(10L, expectedDate)).thenReturn(false);
         when(dailyUasLogRepository.existsByPatientIdAndScoreDate(11L, expectedDate)).thenReturn(false);
@@ -164,16 +144,9 @@ class Uas7ReminderSchedulerTest {
         when(userNotificationSettingRepository.findByAccountId(104L)).thenReturn(Optional.of(
                 UserNotificationSetting.builder().accountId(104L).uas7ReminderEnabled(true).build()));
 
-        when(notificationRepository.findByAccountIdOrderByCreatedAtDescNotificationIdDesc(eq(100L), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(
-                        Notification.builder().notificationId(1L).accountId(100L).referenceId("uas7:2026-12-10").build()
-                )));
-        when(notificationRepository.findByAccountIdOrderByCreatedAtDescNotificationIdDesc(eq(101L), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of()));
-        when(notificationRepository.findByAccountIdOrderByCreatedAtDescNotificationIdDesc(eq(104L), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(
-                        Notification.builder().notificationId(2L).accountId(104L).referenceId(expectedRef).build()
-                )));
+        when(notificationRepository.existsByAccountIdAndReferenceId(100L, expectedRef)).thenReturn(false);
+        when(notificationRepository.existsByAccountIdAndReferenceId(101L, expectedRef)).thenReturn(false);
+        when(notificationRepository.existsByAccountIdAndReferenceId(104L, expectedRef)).thenReturn(true);
 
         scheduler.sendDailyUas7Reminders();
 
@@ -184,27 +157,17 @@ class Uas7ReminderSchedulerTest {
         verify(notificationService, never()).createAndPushNotification(eq(103L), any(), any(), any(), any());
         verify(notificationService, never()).createAndPushNotification(eq(104L), any(), any(), any(), any());
         verify(notificationService, never()).createAndPushNotification(eq(106L), any(), any(), any(), any());
-        verify(dailyUasLogRepository, never()).existsByPatientIdAndScoreDate(eq(17L), any());
-        verify(dailyUasLogRepository, never()).existsByPatientIdAndScoreDate(eq(18L), any());
-        verify(dailyUasLogRepository, never()).existsByPatientIdAndScoreDate(eq(19L), any());
     }
 
     @Test
-    @DisplayName("[Pagination & Fault Isolation] Processes multiple record pages and continues if one patient fails")
-    void sendDailyUas7Reminders_paginatesAndIsolatesPerPatientFailures() {
+    @DisplayName("[Fault Isolation] Continues sending reminders if one patient fails")
+    void sendDailyUas7Reminders_isolatesPerPatientFailures() {
         Uas7ReminderScheduler scheduler = createScheduler(Instant.parse("2026-12-10T13:00:00Z"));
         LocalDate expectedDate = LocalDate.of(2026, 12, 10);
         String expectedRef = "uas7:2026-12-10";
 
-        MedicalRecord p1 = MedicalRecord.builder()
-                .medicalRecordId(1L).patientId(20L).medicalRecordType("MAN").status("in_progress").build();
-        MedicalRecord p2 = MedicalRecord.builder()
-                .medicalRecordId(2L).patientId(21L).medicalRecordType("MAN").status("in_progress").build();
-
-        when(medicalRecordRepository.findFiltered(null, "MAN", null, PageRequest.of(0, 200)))
-                .thenReturn(new PageImpl<>(List.of(p1), PageRequest.of(0, 1), 2));
-        when(medicalRecordRepository.findFiltered(null, "MAN", null, PageRequest.of(1, 200)))
-                .thenReturn(new PageImpl<>(List.of(p2), PageRequest.of(1, 1), 2));
+        when(medicalRecordRepository.findDistinctPatientIdsByTypeAndStatuses(eq("MAN"), anyCollection()))
+                .thenReturn(List.of(20L, 21L));
 
         when(dailyUasLogRepository.existsByPatientIdAndScoreDate(20L, expectedDate)).thenReturn(false);
         when(dailyUasLogRepository.existsByPatientIdAndScoreDate(21L, expectedDate)).thenReturn(false);
@@ -217,10 +180,8 @@ class Uas7ReminderSchedulerTest {
         when(userNotificationSettingRepository.findByAccountId(200L)).thenReturn(Optional.empty());
         when(userNotificationSettingRepository.findByAccountId(201L)).thenReturn(Optional.empty());
 
-        when(notificationRepository.findByAccountIdOrderByCreatedAtDescNotificationIdDesc(eq(200L), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of()));
-        when(notificationRepository.findByAccountIdOrderByCreatedAtDescNotificationIdDesc(eq(201L), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of()));
+        when(notificationRepository.existsByAccountIdAndReferenceId(200L, expectedRef)).thenReturn(false);
+        when(notificationRepository.existsByAccountIdAndReferenceId(201L, expectedRef)).thenReturn(false);
 
         doThrow(new RuntimeException("FCM timeout"))
                 .when(notificationService).createAndPushNotification(eq(200L), any(), any(), any(), any());
@@ -231,5 +192,32 @@ class Uas7ReminderSchedulerTest {
                 eq(200L), any(), any(), eq("general"), eq(expectedRef));
         verify(notificationService).createAndPushNotification(
                 eq(201L), any(), any(), eq("general"), eq(expectedRef));
+    }
+
+    @Test
+    @DisplayName("[Distributed Lock] Skips execution when another replica holds the Redis lock, proceeds when acquired")
+    @SuppressWarnings("unchecked")
+    void sendDailyUas7Reminders_respectsRedisDistributedLock() {
+        StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+
+        Instant instant = Instant.parse("2026-12-10T13:00:00Z");
+        Uas7ReminderScheduler scheduler = new Uas7ReminderScheduler(
+                medicalRecordRepository, dailyUasLogRepository, userAccountRepository,
+                userNotificationSettingRepository, notificationRepository, notificationService,
+                redisTemplate, Clock.fixed(instant, ZoneOffset.UTC), ZoneId.of("Asia/Ho_Chi_Minh"));
+
+        when(valueOps.setIfAbsent("lock:uas7-reminder:2026-12-10", "1", Duration.ofMinutes(15)))
+                .thenReturn(false);
+        scheduler.sendDailyUas7Reminders();
+        verifyNoInteractions(medicalRecordRepository, notificationService);
+
+        when(valueOps.setIfAbsent("lock:uas7-reminder:2026-12-10", "1", Duration.ofMinutes(15)))
+                .thenReturn(true);
+        when(medicalRecordRepository.findDistinctPatientIdsByTypeAndStatuses(eq("MAN"), anyCollection()))
+                .thenReturn(List.of());
+        scheduler.sendDailyUas7Reminders();
+        verify(medicalRecordRepository).findDistinctPatientIdsByTypeAndStatuses(eq("MAN"), anyCollection());
     }
 }

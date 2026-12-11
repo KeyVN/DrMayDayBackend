@@ -53,7 +53,7 @@ class VitalSignsServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Valid vital signs are persisted and returned")
         void addVitalSigns_validRequest_returnsSavedVitalSigns() {
-            when(medicalVisitRepository.existsById(1L)).thenReturn(true);
+            when(medicalVisitRepository.findById(1L)).thenReturn(Optional.of(MedicalVisit.builder().medicalVisitId(1L).build()));
             when(vitalSignRepository.save(any(VitalSign.class))).thenAnswer(i -> {
                 VitalSign entity = i.getArgument(0);
                 entity.setVitalSignId(50L);
@@ -83,7 +83,7 @@ class VitalSignsServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Missing exam returns exam-not-found error")
         void addVitalSigns_missingExam_throwsNotFound() {
-            when(medicalVisitRepository.existsById(99L)).thenReturn(false);
+            when(medicalVisitRepository.findById(99L)).thenReturn(Optional.empty());
 
             AddVitalSignsRequest req = AddVitalSignsRequest.builder()
                     .examId("99")
@@ -96,7 +96,7 @@ class VitalSignsServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Diastolic pressure not below systolic returns validation error")
         void addVitalSigns_invalidBloodPressure_throwsBadRequest() {
-            when(medicalVisitRepository.existsById(1L)).thenReturn(true);
+            when(medicalVisitRepository.findById(1L)).thenReturn(Optional.of(MedicalVisit.builder().medicalVisitId(1L).build()));
 
             AddVitalSignsRequest req = AddVitalSignsRequest.builder()
                     .examId("1")
@@ -111,7 +111,7 @@ class VitalSignsServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] SpO2 outside the allowed range returns validation error")
         void addVitalSigns_spo2OutsideRange_throwsBadRequest() {
-            when(medicalVisitRepository.existsById(1L)).thenReturn(true);
+            when(medicalVisitRepository.findById(1L)).thenReturn(Optional.of(MedicalVisit.builder().medicalVisitId(1L).build()));
 
             AddVitalSignsRequest req = AddVitalSignsRequest.builder()
                     .examId("1")
@@ -125,7 +125,7 @@ class VitalSignsServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Abnormality flag without description returns validation error")
         void addVitalSigns_missingAbnormalityDescription_throwsBadRequest() {
-            when(medicalVisitRepository.existsById(1L)).thenReturn(true);
+            when(medicalVisitRepository.findById(1L)).thenReturn(Optional.of(MedicalVisit.builder().medicalVisitId(1L).build()));
 
             AddVitalSignsRequest req = AddVitalSignsRequest.builder()
                     .examId("1")

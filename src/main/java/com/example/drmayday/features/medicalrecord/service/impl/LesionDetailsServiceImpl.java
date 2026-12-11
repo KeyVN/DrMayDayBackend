@@ -16,11 +16,16 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 public class LesionDetailsServiceImpl implements LesionDetailsService {
+
+    private static final Set<String> TERMINAL_RECORD_STATUSES = Set.of("completed", "cancelled");
 
     private final MedicalVisitRepository medicalVisitRepository;
     private final MedicalRecordRepository medicalRecordRepository;
@@ -59,6 +64,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
 
         MedicalVisit visit = medicalVisitRepository.findById(examIdLong)
                 .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND, "Không tìm thấy phiên khám: " + examIdLong));
+        assertVisitRecordMutableAndAuthorized(visit.getMedicalRecordId());
 
         String loaiBenhAn = visit.getMedicalRecordType() != null ? visit.getMedicalRecordType().toUpperCase() : "CAP";
         List<LesionDetailResponse> result = new ArrayList<>();
@@ -212,14 +218,19 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
         if ("CAP".equals(normalizedType)) {
             AcuteLesionDetail entity = acuteLesionDetailRepository.findById(idLong)
                     .orElseThrow(() -> new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong));
+            if (entity.getMedicalVisitId() != null) {
+                medicalVisitRepository.findById(entity.getMedicalVisitId())
+                        .ifPresent(v -> assertVisitRecordMutableAndAuthorized(v.getMedicalRecordId()));
+            }
 
             BigDecimal maximumSize = req.getKichThuocMm();
             if (isNegative(maximumSize) || isNegative(req.getMinimumSizeMm()) || isNegative(req.getUniformSizeMm())
                     || isNegative(req.getThoiGianTonTaiGio()) || (req.getWhealCount() != null && req.getWhealCount() < 0)) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Lesion dimensions, duration, and count must be non-negative");
             }
-            if (req.getMinimumSizeMm() != null && maximumSize != null
-                    && req.getMinimumSizeMm().compareTo(maximumSize) > 0) {
+            BigDecimal effectiveMin = req.getMinimumSizeMm() != null ? req.getMinimumSizeMm() : entity.getMinimumSizeMm();
+            BigDecimal effectiveMax = maximumSize != null ? maximumSize : entity.getMaximumSizeMm();
+            if (effectiveMin != null && effectiveMax != null && effectiveMin.compareTo(effectiveMax) > 0) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "minimum_size_mm must not exceed maximum_size_mm");
             }
 
@@ -242,6 +253,10 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
         } else {
             WhealLesionDetail entity = whealLesionDetailRepository.findById(idLong)
                     .orElseThrow(() -> new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong));
+            if (entity.getMedicalVisitId() != null) {
+                medicalVisitRepository.findById(entity.getMedicalVisitId())
+                        .ifPresent(v -> assertVisitRecordMutableAndAuthorized(v.getMedicalRecordId()));
+            }
 
             String featureName = null;
             if (req.getMaDacDiemSanPhu() != null && !req.getMaDacDiemSanPhu().isBlank()) {
@@ -301,15 +316,51 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
         }
 
         if ("CAP".equals(normalizedType)) {
-            if (!acuteLesionDetailRepository.existsById(idLong)) {
-                throw new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong);
+            AcuteLesionDetail entity = acuteLesionDetailRepository.findById(idLong)
+                    .orElseThrow(() -> new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong));
+            if (entity.getMedicalVisitId() != null) {
+                medicalVisitRepository.findById(entity.getMedicalVisitId())
+                        .ifPresent(v -> assertVisitRecordMutableAndAuthorized(v.getMedicalRecordId()));
             }
             acuteLesionDetailRepository.deleteById(idLong);
         } else {
-            if (!whealLesionDetailRepository.existsById(idLong)) {
-                throw new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong);
+            WhealLesionDetail entity = whealLesionDetailRepository.findById(idLong)
+                    .orElseThrow(() -> new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong));
+            if (entity.getMedicalVisitId() != null) {
+                medicalVisitRepository.findById(entity.getMedicalVisitId())
+                        .ifPresent(v -> assertVisitRecordMutableAndAuthorized(v.getMedicalRecordId()));
             }
             whealLesionDetailRepository.deleteById(idLong);
+        }
+    }
+
+    private void assertVisitRecordMutableAndAuthorized(Long recordId) {
+        if (recordId == null) {
+            return;
+        }
+        MedicalRecord record = medicalRecordRepository.findById(recordId).orElse(null);
+        if (record == null) {
+            return;
+        }
+        if (record.getStatus() != null
+                && TERMINAL_RECORD_STATUSES.contains(record.getStatus().toLowerCase(Locale.ROOT))) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Hồ sơ bệnh án đã hoàn tất hoặc đã hủy, không thể chỉnh sửa chi tiết tổn thương");
+        }
+        if (org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() != null
+                && !SecurityUtils.hasRole("ADMIN")
+                && !SecurityUtils.hasRole("QUAN_TRI")) {
+            if (SecurityUtils.hasRole("DOCTOR") || SecurityUtils.hasRole("BAC_SI")) {
+                Long callerPersonId = SecurityUtils.getCurrentPersonId();
+                if (record.getAssignedDoctorId() != null
+                        && !Objects.equals(record.getAssignedDoctorId(), callerPersonId)) {
+                    throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                            "Chỉ bác sĩ phụ trách hồ sơ mới có quyền chỉnh sửa chi tiết tổn thương");
+                }
+                return;
+            }
+            throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                    "Không có quyền chỉnh sửa chi tiết tổn thương");
         }
     }
 

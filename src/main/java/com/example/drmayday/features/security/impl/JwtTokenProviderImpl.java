@@ -213,6 +213,48 @@ public class JwtTokenProviderImpl implements JwtTokenProvider {
     }
 
     @Override
+    public Claims consumeRefreshToken(String refreshToken) {
+        Claims claims = parseSignedClaims(refreshToken, false);
+        if (!TOKEN_TYPE_REFRESH.equalsIgnoreCase(claims.get(TOKEN_TYPE_CLAIM, String.class))) {
+            log.warn("Non-refresh token supplied where refresh token was required");
+            throw new AppException(ErrorCode.TOKEN_INVALID);
+        }
+
+        validateTokenVersion(claims);
+
+        String jti = claims.getId();
+        Long userId = getUserId(claims);
+        if (jti == null || jti.isBlank() || userId == null) {
+            throw new AppException(ErrorCode.TOKEN_INVALID);
+        }
+        if (isTokenBlacklisted(jti)) {
+            log.warn("Refresh token jti={} is on the Redis blacklist", jti);
+            throw new AppException(ErrorCode.TOKEN_INVALID);
+        }
+
+        String storedUserId = consumeRefreshTokenOwner(jti);
+        if (storedUserId == null || !storedUserId.equals(userId.toString())) {
+            log.warn("Refresh token jti={} is missing or already rotated in Redis", jti);
+            throw new AppException(ErrorCode.TOKEN_INVALID);
+        }
+
+        Date expiration = claims.getExpiration();
+        if (expiration != null) {
+            blacklistToken(jti, expiration);
+        }
+        return claims;
+    }
+
+    private String consumeRefreshTokenOwner(String jti) {
+        try {
+            return redisTemplate.opsForValue().getAndDelete(REFRESH_KEY_PREFIX + jti);
+        } catch (Exception ex) {
+            log.error("Unable to consume refresh token in Redis for jti={}", jti, ex);
+            throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @Override
     public void revokeRefreshToken(String refreshToken) {
         Claims claims = parseSignedClaims(refreshToken, true);
         if (!TOKEN_TYPE_REFRESH.equalsIgnoreCase(claims.get(TOKEN_TYPE_CLAIM, String.class))) {
@@ -314,7 +356,7 @@ public class JwtTokenProviderImpl implements JwtTokenProvider {
             return versionStr != null ? Long.parseLong(versionStr) : 0L;
         } catch (Exception ex) {
             log.error("Unable to retrieve the token version from Redis for userId={}", userId, ex);
-            return 0L; // Safely fall back to allowing the token when Redis is unavailable; this can be changed to fail closed.
+            throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
 

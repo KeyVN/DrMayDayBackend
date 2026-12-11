@@ -2233,12 +2233,29 @@ CREATE INDEX idx_device_tokens_taikhoan
 CREATE INDEX idx_notifications_taikhoan_created
     ON public.notifications (ma_tai_khoan, thoi_diem_tao DESC);
 
+CREATE INDEX IF NOT EXISTS idx_nguoi_so_dien_thoai
+    ON public.nguoi (so_dien_thoai);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_account_reference
+    ON public.notifications (ma_tai_khoan, reference_id)
+    WHERE reference_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notifications_uas7_daily
+    ON public.notifications (ma_tai_khoan, reference_id)
+    WHERE reference_id LIKE 'uas7:%';
+
 CREATE UNIQUE INDEX IF NOT EXISTS uq_nguoi_email_lower
     ON public.nguoi (LOWER(email))
     WHERE email IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_khoa_chi_nhanh
     ON public.khoa (ma_chi_nhanh);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_khoa_branch_name_ci
+    ON public.khoa (ma_chi_nhanh, LOWER(BTRIM(ten_khoa)));
+
+CREATE INDEX IF NOT EXISTS idx_device_tokens_fcm
+    ON public.device_tokens (fcm_token);
 
 CREATE INDEX IF NOT EXISTS idx_phongkham_khoa
     ON public.phongkham (ma_khoa);

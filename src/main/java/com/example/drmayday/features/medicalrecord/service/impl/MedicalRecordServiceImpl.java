@@ -124,6 +124,10 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     @Transactional
     public MedicalRecordResponse createMedicalRecord(CreateMedicalRecordRequest req) {
         Long patientId = req.getPatientId();
+        if (isPatientCaller() && !patientId.equals(SecurityUtils.getCurrentPersonId())) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                    "Không có quyền tạo hồ sơ bệnh án cho người khác");
+        }
         if (!patientRepo.existsById(patientId)) {
             throw new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND);
         }
@@ -131,6 +135,22 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         String type = req.getLoaiBenhAn();
         if (!VALID_TYPES.contains(type)) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Loại bệnh án phải là cấp tính hoặc mạn tính");
+        }
+
+        String initialStatus = req.getTrangThai() != null ? trimToNull(req.getTrangThai()) : "draft";
+        if (initialStatus == null || !CREATE_ALLOWED_STATUSES.contains(initialStatus)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Trạng thái khởi tạo hồ sơ chỉ chấp nhận draft hoặc pending");
+        }
+        if (req.getThoiGianKhoiPhatTuan() != null && req.getThoiGianKhoiPhatTuan().signum() < 0) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Thời gian khởi phát tuần không được âm");
+        }
+
+        LocalDate treatmentStart = parseLocalDate(req.getNgayBatDauDieuTriNgoaiTru());
+        LocalDate treatmentEnd = parseLocalDate(req.getNgayKetThucDieuTriNgoaiTru());
+        if (treatmentStart != null && treatmentEnd != null && treatmentEnd.isBefore(treatmentStart)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Ngày kết thúc điều trị ngoại trú không được trước ngày bắt đầu");
         }
 
         if (medicalRecordRepo.existsByPatientIdAndStatusNotIn(patientId, TERMINAL_STATUSES)) {
@@ -145,13 +165,13 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         MedicalRecord record = MedicalRecord.builder()
                 .patientId(patientId)
                 .medicalRecordType(type)
-                .status(req.getTrangThai() != null ? req.getTrangThai() : "draft")
+                .status(initialStatus)
                 .referringFacilityDiagnosis(req.getChanDoanTuyenTruoc())
                 .initialClinicDiagnosis(req.getChanDoanBanDauPhongKham())
                 .onsetDurationWeeks(req.getThoiGianKhoiPhatTuan())
                 .firstVisitAt(parseOffsetDateTime(req.getThoiDiemKhamLanDau()))
-                .outpatientTreatmentStartDate(parseLocalDate(req.getNgayBatDauDieuTriNgoaiTru()))
-                .outpatientTreatmentEndDate(parseLocalDate(req.getNgayKetThucDieuTriNgoaiTru()))
+                .outpatientTreatmentStartDate(treatmentStart)
+                .outpatientTreatmentEndDate(treatmentEnd)
                 .insuranceTreatmentOutcome(req.getKetQuaDieuTriBaoHiem())
                 .familyHistory(req.getTienSuGiaDinh())
                 .familyHistoryDescription(req.getTienSuGiaDinhGhiRo())
@@ -228,14 +248,27 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     @Transactional
     public MedicalRecordResponse updateMedicalRecord(String idStr, UpdateMedicalRecordRequest req) {
         Long id = parseLong(idStr, ErrorCode.MEDICAL_RECORD_NOT_FOUND);
-        MedicalRecord record = medicalRecordRepo.findById(id)
+        MedicalRecord record = medicalRecordRepo.findByIdForUpdate(id)
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+
+        checkLegacyRecordWriteAccess(record);
+        if (TERMINAL_STATUSES.contains(record.getStatus())) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Hồ sơ bệnh án đã hoàn tất hoặc đã hủy, không thể cập nhật");
+        }
 
         if (req.getTrangThai() != null) {
             if (!VALID_STATUSES.contains(req.getTrangThai())) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Trạng thái không hợp lệ");
             }
+            validateLegacyStatusTransition(record.getStatus(), req.getTrangThai());
             record.setStatus(req.getTrangThai());
+            if ("completed".equals(req.getTrangThai()) && record.getCompletedAt() == null) {
+                record.setCompletedAt(OffsetDateTime.now());
+            }
+        }
+        if (req.getThoiGianKhoiPhatTuan() != null && req.getThoiGianKhoiPhatTuan().signum() < 0) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Thời gian khởi phát tuần không được âm");
         }
         if (req.getChanDoanTuyenTruoc() != null) record.setReferringFacilityDiagnosis(req.getChanDoanTuyenTruoc());
         if (req.getChanDoanBanDauPhongKham() != null) record.setInitialClinicDiagnosis(req.getChanDoanBanDauPhongKham());
@@ -243,6 +276,12 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         if (req.getThoiDiemKhamLanDau() != null) record.setFirstVisitAt(parseOffsetDateTime(req.getThoiDiemKhamLanDau()));
         if (req.getNgayBatDauDieuTriNgoaiTru() != null) record.setOutpatientTreatmentStartDate(parseLocalDate(req.getNgayBatDauDieuTriNgoaiTru()));
         if (req.getNgayKetThucDieuTriNgoaiTru() != null) record.setOutpatientTreatmentEndDate(parseLocalDate(req.getNgayKetThucDieuTriNgoaiTru()));
+        if (record.getOutpatientTreatmentStartDate() != null
+                && record.getOutpatientTreatmentEndDate() != null
+                && record.getOutpatientTreatmentEndDate().isBefore(record.getOutpatientTreatmentStartDate())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Ngày kết thúc điều trị ngoại trú không được trước ngày bắt đầu");
+        }
         if (req.getKetQuaDieuTriBaoHiem() != null) {
             if (!VALID_TREATMENT_OUTCOMES.contains(req.getKetQuaDieuTriBaoHiem())) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Kết quả điều trị bảo hiểm không hợp lệ");
@@ -268,8 +307,14 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     @Transactional
     public void deleteMedicalRecord(String idStr) {
         Long id = parseLong(idStr, ErrorCode.MEDICAL_RECORD_NOT_FOUND);
-        MedicalRecord record = medicalRecordRepo.findById(id)
+        MedicalRecord record = medicalRecordRepo.findByIdForUpdate(id)
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+
+        checkLegacyRecordWriteAccess(record);
+        if (!CREATE_ALLOWED_STATUSES.contains(record.getStatus())) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Chỉ được xóa hồ sơ bệnh án ở trạng thái nháp hoặc chờ khám");
+        }
 
         try {
             selfHistoryRepo.findByMedicalRecordId(id).ifPresent(selfHistoryRepo::delete);
@@ -493,7 +538,14 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
             savedAnswers = medicalRecordAnswerRepository.saveAllAndFlush(entities);
         }
 
-        claimOrStripDraftAnswerImages(record.getMedicalRecordId(), SecurityUtils.getCurrentUserId(), deduplicatedAnswers.keySet());
+        Long draftOwnerAccountId = isPatientCaller()
+                ? SecurityUtils.getCurrentUserId()
+                : userAccountRepository.findByPerson_PersonId(patientId)
+                        .map(UserAccount::getAccountId)
+                        .orElse(null);
+        Set<String> keepDraftQuestionIds = resolveKeepDraftQuestionIds(
+                template.getTemplateId(), deduplicatedAnswers.keySet());
+        claimOrStripDraftAnswerImages(record.getMedicalRecordId(), draftOwnerAccountId, keepDraftQuestionIds);
 
         return buildSlideDetail(record, template, savedAnswers);
     }
@@ -655,7 +707,7 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     @Transactional
     public SlideMedicalRecordDetailResponse closeSlideMedicalRecord(String idStr, SlideCloseMedicalRecordRequest req) {
         Long id = parseSlideRecordId(idStr);
-        MedicalRecord record = medicalRecordRepo.findById(id)
+        MedicalRecord record = medicalRecordRepo.findByIdForUpdate(id)
                 .orElseThrow(() -> new AppException(ErrorCode.SLIDE_NOT_FOUND,
                         "Không tìm thấy hồ sơ bệnh án: " + id));
 
@@ -680,7 +732,7 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         OffsetDateTime now = OffsetDateTime.now();
         record.setStatus(targetStatus);
         record.setInstructions(instructions);
-        record.setCompletedAt(now);
+        record.setCompletedAt("completed".equals(targetStatus) ? now : null);
         record.setUpdatedAt(now);
         record = medicalRecordRepo.saveAndFlush(record);
 
@@ -898,7 +950,59 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         }
     }
 
+    private Set<String> resolveKeepDraftQuestionIds(String templateId, Set<String> submittedQuestionIds) {
+        Set<String> keepIds = new LinkedHashSet<>(submittedQuestionIds);
+        List<FormSection> sections = formSectionRepository.findByTemplateIdOrderByDisplayOrderAsc(templateId);
+        List<String> sectionIds = sections.stream().map(FormSection::getSectionId).toList();
+        if (!sectionIds.isEmpty()) {
+            for (FormQuestion question : formQuestionRepository.findBySectionIdInOrderByDisplayOrderAsc(sectionIds)) {
+                if ("image_upload".equalsIgnoreCase(question.getQuestionType())) {
+                    keepIds.add(question.getQuestionId());
+                }
+            }
+        }
+        return keepIds;
+    }
+
+    private void checkLegacyRecordWriteAccess(MedicalRecord record) {
+        if (SecurityUtils.hasRole("ADMIN") || SecurityUtils.hasRole("QUAN_TRI")) {
+            return;
+        }
+        if (isPatientCaller()) {
+            if (!record.getPatientId().equals(SecurityUtils.getCurrentPersonId())) {
+                throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                        "Không có quyền chỉnh sửa hồ sơ bệnh án của người khác");
+            }
+            return;
+        }
+        if (SecurityUtils.hasRole("DOCTOR") || SecurityUtils.hasRole("BAC_SI")) {
+            if (record.getAssignedDoctorId() != null
+                    && !record.getAssignedDoctorId().equals(SecurityUtils.getCurrentPersonId())) {
+                throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                        "Chỉ bác sĩ phụ trách hồ sơ mới có quyền cập nhật hồ sơ");
+            }
+            return;
+        }
+        throw new AppException(ErrorCode.SLIDE_FORBIDDEN, "Không có quyền thực hiện thao tác này");
+    }
+
+    private void validateLegacyStatusTransition(String currentStatus, String nextStatus) {
+        if (currentStatus == null || currentStatus.equals(nextStatus)) {
+            return;
+        }
+        if (TERMINAL_STATUSES.contains(currentStatus)) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT, "Hồ sơ bệnh án đã đóng");
+        }
+        if ("in_progress".equals(currentStatus) && ("draft".equals(nextStatus) || "pending".equals(nextStatus))) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Không thể chuyển ngược trạng thái hồ sơ đang khám về nháp hoặc chờ khám");
+        }
+    }
+
     private void claimOrStripDraftAnswerImages(Long recordId, Long accountId, Set<String> submittedQuestionIds) {
+        if (accountId == null) {
+            return;
+        }
         List<AnswerImage> drafts = answerImageRepository
                 .findByAccountIdAndMedicalRecordIdIsNullOrderByAnswerImageIdAsc(accountId);
         if (drafts.isEmpty()) {

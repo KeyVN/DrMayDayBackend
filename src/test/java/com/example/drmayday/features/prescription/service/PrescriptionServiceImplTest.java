@@ -40,8 +40,12 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -160,7 +164,7 @@ class PrescriptionServiceImplTest {
     }
 
     private void loginAsPatient(long patientId) {
-        UserPrincipal principal = UserPrincipal.create(patientId, "0912345678", "benh_nhan");
+        UserPrincipal principal = UserPrincipal.create(patientId, patientId, "0912345678", "benh_nhan");
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
@@ -237,7 +241,7 @@ class PrescriptionServiceImplTest {
             assertEquals(String.valueOf(RECORD_ID), res.getRecordId());
             assertEquals(String.valueOf(VISIT_ID), res.getPhienKhamId());
             assertEquals("DANG_DIEU_TRI", res.getTrangThaiDon());
-            assertEquals(LocalDate.now(), res.getNgayKeDon());
+            assertEquals(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")), res.getNgayKeDon());
             assertFalse(res.getNgungThuocLanSau());
             assertEquals(2, res.getItems().size());
             assertEquals("T01", res.getItems().get(0).getMaThuoc());
@@ -455,6 +459,7 @@ class PrescriptionServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Filters by visit")
         void getPrescriptions_filters_by_visit() {
+            loginAsDoctor(30L, 99L, "DOCTOR");
             Prescription first = prescription();
             Prescription second = prescription();
             second.setPrescriptionId(101L);
@@ -475,6 +480,7 @@ class PrescriptionServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Filters by record")
         void getPrescriptions_filters_by_record() {
+            loginAsDoctor(30L, 99L, "DOCTOR");
             when(prescriptionRepository.findFiltered(null, RECORD_ID)).thenReturn(List.of(prescription()));
             when(prescriptionItemRepository.findByPrescriptionIdInOrderByPrescriptionItemIdAsc(anyCollection()))
                     .thenReturn(List.of());
@@ -488,6 +494,7 @@ class PrescriptionServiceImplTest {
         @Test
         @DisplayName("[Alternate Path] No prescriptions")
         void getPrescriptions_no_prescriptions() {
+            loginAsDoctor(30L, 99L, "DOCTOR");
             when(prescriptionRepository.findFiltered(null, RECORD_ID)).thenReturn(List.of());
 
             assertTrue(service.getPrescriptions(null, RECORD_ID).isEmpty());
@@ -544,6 +551,16 @@ class PrescriptionServiceImplTest {
         @DisplayName("[Exception Path] Patient whose userId matches record patientId but personId differs is rejected with 3106")
         void getPrescriptions_patient_with_matching_userId_but_different_personId_rejected() {
             loginAsPatientWithPersonId(PATIENT_ID, 999L, "PATIENT");
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record(RECORD_ID, PATIENT_ID)));
+
+            assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, () -> service.getPrescriptions(null, RECORD_ID));
+            verify(prescriptionRepository, never()).findFiltered(any(), any());
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Unprivileged custom role cannot read another patient's prescriptions")
+        void getPrescriptions_unprivileged_custom_role_rejected() {
+            loginAsPatientWithPersonId(500L, 999L, "guest");
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record(RECORD_ID, PATIENT_ID)));
 
             assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, () -> service.getPrescriptions(null, RECORD_ID));
@@ -815,6 +832,7 @@ class PrescriptionServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Returns instructions")
         void getStopMedication_returns_instructions() {
+            loginAsDoctor(30L, 99L, "DOCTOR");
             Prescription p = prescription();
             p.setStopMedicationAtNextVisit(true);
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(p));
@@ -833,6 +851,7 @@ class PrescriptionServiceImplTest {
         @Test
         @DisplayName("[Alternate Path] Returns empty list")
         void getStopMedication_returns_empty_list() {
+            loginAsDoctor(30L, 99L, "DOCTOR");
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
             when(discontinuationRepository.findByPrescriptionIdOrderByDiscontinuationIdAsc(PRESCRIPTION_ID))
                     .thenReturn(List.of());
@@ -1170,6 +1189,44 @@ class PrescriptionServiceImplTest {
             when(medicalRecordRepository.findById(999L)).thenReturn(Optional.empty());
             assertError(ErrorCode.SLIDE_NOT_FOUND, () -> service.getSlidePrescriptionsByMedicalRecord("999"));
             assertError(ErrorCode.SLIDE_NOT_FOUND, () -> service.getSlidePrescriptionsByMedicalRecord("mr-missing"));
+
+            loginAsPatientWithPersonId(500L, 999L, "guest");
+            when(medicalRecordRepository.findById(RECORD_ID))
+                    .thenReturn(Optional.of(slideRecord(RECORD_ID, PATIENT_ID, 12L, "in_progress")));
+            assertError(ErrorCode.SLIDE_FORBIDDEN, () -> service.getSlidePrescriptionsByMedicalRecord("1"));
+        }
+
+        @Test
+        @DisplayName("[Timezone] createSlidePrescription defaults prescriptionDate using Asia/Ho_Chi_Minh clock")
+        void createSlidePrescription_usesClinicTimezoneClock() {
+            Clock utcEveningClock = Clock.fixed(Instant.parse("2026-12-10T18:30:00Z"), ZoneOffset.UTC);
+            PrescriptionServiceImpl zonedService = new PrescriptionServiceImpl(
+                    prescriptionRepository, prescriptionItemRepository, medicationRepository,
+                    discontinuationRepository, medicalRecordRepository, medicalVisitRepository,
+                    examService, eventPublisher, utcEveningClock);
+            UserPrincipal doctor = UserPrincipal.create(30L, 12L, "0900000001", "bac_si");
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(doctor, null, doctor.getAuthorities()));
+
+            when(medicalRecordRepository.findById(RECORD_ID))
+                    .thenReturn(Optional.of(slideRecord(RECORD_ID, PATIENT_ID, 12L, "in_progress")));
+            when(medicalVisitRepository.findFirstByMedicalRecordIdOrderByVisitNumberDescMedicalVisitIdDesc(RECORD_ID))
+                    .thenReturn(Optional.of(visit(VISIT_ID, RECORD_ID)));
+            when(prescriptionRepository.save(any(Prescription.class))).thenAnswer(inv -> {
+                Prescription p = inv.getArgument(0);
+                p.setPrescriptionId(PRESCRIPTION_ID);
+                return p;
+            });
+            when(prescriptionItemRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+            var req = slideCreateRequest("1", "Test", List.of(slideItem("Cetirizin", null)));
+
+            SlidePrescriptionRecordResponse res = zonedService.createSlidePrescription(req);
+
+            ArgumentCaptor<Prescription> captor = ArgumentCaptor.forClass(Prescription.class);
+            verify(prescriptionRepository).save(captor.capture());
+            assertEquals(LocalDate.of(2026, 12, 11), captor.getValue().getPrescriptionDate());
+            assertEquals("100", res.getId());
         }
     }
 }

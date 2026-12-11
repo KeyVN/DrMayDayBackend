@@ -8,18 +8,27 @@ import com.example.drmayday.features.medicalrecord.dto.*;
 import com.example.drmayday.features.medicalrecord.service.ExamService;
 import com.example.drmayday.features.medicalrecord.service.ExamFindingsService;
 import com.example.drmayday.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class ExamServiceImpl implements ExamService {
+    private static final ZoneId CLINIC_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final Set<String> TERMINAL_RECORD_STATUSES = Set.of("completed", "cancelled");
+
     private final MedicalVisitRepository visitRepository;
     private final MedicalRecordRepository recordRepository;
     private final EmployeeRepository employeeRepository;
@@ -27,6 +36,7 @@ public class ExamServiceImpl implements ExamService {
     private final ExamFindingsService examFindingsService;
     private final AcuteVisitRepository acuteVisitRepository;
     private final ChronicVisitRepository chronicVisitRepository;
+    private final Clock clock;
 
     public ExamServiceImpl(MedicalVisitRepository visitRepository,
                            MedicalRecordRepository recordRepository,
@@ -35,6 +45,19 @@ public class ExamServiceImpl implements ExamService {
                            ExamFindingsService examFindingsService,
                            AcuteVisitRepository acuteVisitRepository,
                            ChronicVisitRepository chronicVisitRepository) {
+        this(visitRepository, recordRepository, employeeRepository, clinicRoomRepository,
+                examFindingsService, acuteVisitRepository, chronicVisitRepository, Clock.system(CLINIC_ZONE));
+    }
+
+    @Autowired
+    public ExamServiceImpl(MedicalVisitRepository visitRepository,
+                           MedicalRecordRepository recordRepository,
+                           EmployeeRepository employeeRepository,
+                           ClinicRoomRepository clinicRoomRepository,
+                           ExamFindingsService examFindingsService,
+                           AcuteVisitRepository acuteVisitRepository,
+                           ChronicVisitRepository chronicVisitRepository,
+                           Clock clock) {
         this.visitRepository = visitRepository;
         this.recordRepository = recordRepository;
         this.employeeRepository = employeeRepository;
@@ -42,21 +65,32 @@ public class ExamServiceImpl implements ExamService {
         this.examFindingsService = examFindingsService;
         this.acuteVisitRepository = acuteVisitRepository;
         this.chronicVisitRepository = chronicVisitRepository;
+        this.clock = clock != null ? clock : Clock.system(CLINIC_ZONE);
     }
 
     /** MEDICAL_RECORDS_CREATE_EXAM - Creates an exam under a medical record and initializes the matching empty CAP or MAN exam subtype. */
     @Override
     @Transactional
     public ExamResponse createExam(CreateExamRequest request) {
-        MedicalRecord record = recordRepository.findById(request.getRecordId())
+        MedicalRecord record = recordRepository.findByIdForUpdate(request.getRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        if (record.getStatus() != null && TERMINAL_RECORD_STATUSES.contains(record.getStatus().toLowerCase(Locale.ROOT))) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Hồ sơ bệnh án đã hoàn tất hoặc đã hủy, không thể tạo phiên khám");
+        }
         Long doctorId = SecurityUtils.getCurrentPersonId();
+        if (!SecurityUtils.hasRole("ADMIN") && !SecurityUtils.hasRole("QUAN_TRI")
+                && record.getAssignedDoctorId() != null
+                && !Objects.equals(record.getAssignedDoctorId(), doctorId)) {
+            throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                    "Chỉ bác sĩ phụ trách hồ sơ mới có quyền tạo phiên khám");
+        }
         if (!employeeRepository.existsById(doctorId)) {
             throw new AppException(ErrorCode.EMPLOYEE_PROFILE_NOT_FOUND);
         }
         validateClinic(request.getClinicId());
 
-        LocalDate examDate = request.getExamDate() != null ? request.getExamDate() : LocalDate.now();
+        LocalDate examDate = request.getExamDate() != null ? request.getExamDate() : todayInClinicZone();
         Integer visitNumber = request.getVisitNumber() != null
                 ? request.getVisitNumber()
                 : visitRepository.findMaxVisitNumberByMedicalRecordId(record.getMedicalRecordId()) + 1;
@@ -199,11 +233,15 @@ public class ExamServiceImpl implements ExamService {
                 .medicalRecordId(record.getMedicalRecordId())
                 .physicianId(resolvedDoctorId)
                 .medicalRecordType(record.getMedicalRecordType())
-                .visitDate(LocalDate.now())
+                .visitDate(todayInClinicZone())
                 .visitNumber(1)
                 .build());
         ensureVisitSubtype(created);
         return created;
+    }
+
+    private LocalDate todayInClinicZone() {
+        return LocalDate.now(clock.withZone(CLINIC_ZONE));
     }
 
     private void ensureVisitSubtype(MedicalVisit visit) {

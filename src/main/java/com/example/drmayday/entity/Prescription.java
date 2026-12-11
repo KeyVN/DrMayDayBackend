@@ -2,6 +2,8 @@ package com.example.drmayday.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 import java.time.*;
 
 @Entity
@@ -23,7 +25,9 @@ public class Prescription {
     @Column(name = "ngung_thuoc_lan_sau") private Boolean stopMedicationAtNextVisit;
     @Column(name = "thuoc_can_ngung_truoc_tai_kham") private String medicationsToStopBeforeFollowUp;
     // Filled by the column default and the trg_donthuoc_cap_nhat trigger.
+    @Generated(event = EventType.INSERT)
     @Column(name = "thoi_diem_tao", nullable = false, insertable = false, updatable = false) private OffsetDateTime createdAt;
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "thoi_diem_cap_nhat", nullable = false, insertable = false, updatable = false) private OffsetDateTime updatedAt;
 
     @ManyToOne(fetch = FetchType.LAZY)

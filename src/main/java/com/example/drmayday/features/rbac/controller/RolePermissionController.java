@@ -38,6 +38,7 @@ public class RolePermissionController {
 
     /** RBAC_LIST_ROLE_PERMISSIONS - Lists assigned permissions and assignment metadata. */
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<BaseResponse<RolePermissionsResponse>> getRolePermissions(
             @PathVariable("role_id") Long roleId) {
         return ResponseEntity.ok(BaseResponse.ok(rolePermissionService.getRolePermissions(roleId)));

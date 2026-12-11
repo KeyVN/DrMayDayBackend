@@ -31,7 +31,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -48,6 +50,7 @@ import java.util.stream.Collectors;
 @Service
 public class PrescriptionServiceImpl implements PrescriptionService {
 
+    static final ZoneId CLINIC_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     static final String STATUS_IN_TREATMENT = "DANG_DIEU_TRI";
     static final Set<String> VALID_STATUSES = Set.of(STATUS_IN_TREATMENT, "HOAN_THANH", "HUY");
 
@@ -73,6 +76,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     private final MedicalVisitRepository medicalVisitRepository;
     private final ExamService examService;
     private final ApplicationEventPublisher eventPublisher;
+    private final Clock clock;
 
     public PrescriptionServiceImpl(PrescriptionRepository prescriptionRepository,
                                    PrescriptionItemRepository prescriptionItemRepository,
@@ -82,7 +86,19 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                                    MedicalVisitRepository medicalVisitRepository,
                                    ExamService examService) {
         this(prescriptionRepository, prescriptionItemRepository, medicationRepository,
-                discontinuationRepository, medicalRecordRepository, medicalVisitRepository, examService, null);
+                discontinuationRepository, medicalRecordRepository, medicalVisitRepository, examService, null, null);
+    }
+
+    public PrescriptionServiceImpl(PrescriptionRepository prescriptionRepository,
+                                   PrescriptionItemRepository prescriptionItemRepository,
+                                   MedicationRepository medicationRepository,
+                                   MedicationDiscontinuationRepository discontinuationRepository,
+                                   MedicalRecordRepository medicalRecordRepository,
+                                   MedicalVisitRepository medicalVisitRepository,
+                                   ExamService examService,
+                                   ApplicationEventPublisher eventPublisher) {
+        this(prescriptionRepository, prescriptionItemRepository, medicationRepository,
+                discontinuationRepository, medicalRecordRepository, medicalVisitRepository, examService, eventPublisher, null);
     }
 
     @Autowired
@@ -93,7 +109,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                                    MedicalRecordRepository medicalRecordRepository,
                                    MedicalVisitRepository medicalVisitRepository,
                                    ExamService examService,
-                                   ApplicationEventPublisher eventPublisher) {
+                                   ApplicationEventPublisher eventPublisher,
+                                   Clock clock) {
         this.prescriptionRepository = prescriptionRepository;
         this.prescriptionItemRepository = prescriptionItemRepository;
         this.medicationRepository = medicationRepository;
@@ -102,6 +119,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         this.medicalVisitRepository = medicalVisitRepository;
         this.examService = examService;
         this.eventPublisher = eventPublisher;
+        this.clock = clock != null ? clock : Clock.system(CLINIC_ZONE);
     }
 
     // ── PRESCRIPTIONS_CREATE_PRESCRIPTIONS ──
@@ -118,6 +136,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         MedicalRecord record = medicalRecordRepository.findById(req.getRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
                         "Không tìm thấy hồ sơ bệnh án " + req.getRecordId()));
+        assertLegacyRecordMutable(record);
         medicalVisitRepository.findById(req.getPhienKhamId())
                 .filter(visit -> req.getRecordId().equals(visit.getMedicalRecordId()))
                 .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND,
@@ -131,7 +150,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         Prescription prescription = prescriptionRepository.save(Prescription.builder()
                 .medicalRecordId(req.getRecordId())
                 .medicalVisitId(req.getPhienKhamId())
-                .prescriptionDate(req.getNgayKeDon() != null ? req.getNgayKeDon() : LocalDate.now())
+                .prescriptionDate(req.getNgayKeDon() != null ? req.getNgayKeDon() : todayInClinicZone())
                 .prescriptionStatus(status)
                 .treatmentNotes(req.getGhiChuDieuTri())
                 .stopMedicationAtNextVisit(false)
@@ -177,7 +196,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         Prescription prescription = prescriptionRepository.save(Prescription.builder()
                 .medicalRecordId(record.getMedicalRecordId())
                 .medicalVisitId(visit.getMedicalVisitId())
-                .prescriptionDate(LocalDate.now())
+                .prescriptionDate(todayInClinicZone())
                 .prescriptionStatus(STATUS_IN_TREATMENT)
                 .treatmentNotes(trimToNull(req.getNote()))
                 .stopMedicationAtNextVisit(false)
@@ -253,6 +272,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     @Transactional
     public PrescriptionResponse updatePrescription(Long prescriptionId, UpdatePrescriptionRequest req) {
         Prescription prescription = findPrescription(prescriptionId);
+        medicalRecordRepository.findById(prescription.getMedicalRecordId())
+                .ifPresent(this::assertLegacyRecordMutable);
         if (req == null) {
             req = new UpdatePrescriptionRequest();
         }
@@ -293,6 +314,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
 
         Prescription prescription = findPrescription(req.getDonThuocId());
+        medicalRecordRepository.findById(prescription.getMedicalRecordId())
+                .ifPresent(this::assertLegacyRecordMutable);
         validateStopInstructions(req.getInstructions());
 
         discontinuationRepository.deleteByPrescriptionId(prescription.getPrescriptionId());
@@ -336,6 +359,33 @@ public class PrescriptionServiceImpl implements PrescriptionService {
 
     // ── Helpers ──
 
+    private void assertLegacyRecordMutable(MedicalRecord record) {
+        if (isTerminalRecordStatus(record.getStatus())) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Hồ sơ bệnh án đã hoàn tất hoặc đã hủy, không thể chỉnh sửa đơn thuốc");
+        }
+        if (org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() == null) {
+            return;
+        }
+        if (SecurityUtils.hasRole("ADMIN") || SecurityUtils.hasRole("QUAN_TRI")) {
+            return;
+        }
+        if (SecurityUtils.hasRole("DOCTOR") || SecurityUtils.hasRole("BAC_SI")) {
+            Long currentDoctorPersonId = SecurityUtils.getCurrentPersonId();
+            if (record.getAssignedDoctorId() != null && !record.getAssignedDoctorId().equals(currentDoctorPersonId)) {
+                throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                        "Chỉ bác sĩ phụ trách hồ sơ mới có quyền chỉnh sửa đơn thuốc");
+            }
+            return;
+        }
+        throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                "Chỉ bác sĩ phụ trách hồ sơ mới có quyền chỉnh sửa đơn thuốc");
+    }
+
+    private LocalDate todayInClinicZone() {
+        return LocalDate.now(clock.withZone(CLINIC_ZONE));
+    }
+
     private Prescription findPrescription(Long prescriptionId) {
         return prescriptionRepository.findById(prescriptionId)
                 .orElseThrow(() -> new AppException(ErrorCode.PRESCRIPTION_NOT_FOUND,
@@ -355,34 +405,32 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
     }
 
-    /** Patients may only read prescriptions of their own medical records. */
+    /** Non-clinical callers may only read prescriptions of their own medical records. */
     private void checkPatientAccessToRecord(Long recordId) {
-        if (!isPatientCaller()) {
+        if (isPrivilegedReadCaller()) {
             return;
         }
         Long currentPersonId = SecurityUtils.getCurrentPersonId();
-        medicalRecordRepository.findById(recordId)
-                .map(record -> record.getPatientId())
-                .filter(patientId -> !patientId.equals(currentPersonId))
-                .ifPresent(patientId -> {
-                    throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
-                });
-    }
-
-    private static boolean isPatientCaller() {
-        return (SecurityUtils.hasRole("BENH_NHAN") || SecurityUtils.hasRole("PATIENT"))
-                && !isPrivilegedReadCaller();
+        Long ownerId = recordId == null ? null : medicalRecordRepository.findById(recordId)
+                .map(MedicalRecord::getPatientId)
+                .orElse(null);
+        if (ownerId == null || !ownerId.equals(currentPersonId)) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
+        }
     }
 
     private static boolean isPrivilegedReadCaller() {
         return SecurityUtils.hasRole("DOCTOR")
                 || SecurityUtils.hasRole("BAC_SI")
                 || SecurityUtils.hasRole("ADMIN")
-                || SecurityUtils.hasRole("QUAN_TRI");
+                || SecurityUtils.hasRole("QUAN_TRI")
+                || SecurityUtils.hasRole("NURSE")
+                || SecurityUtils.hasRole("DIEU_DUONG");
     }
 
     private static void checkSlideReadAccess(MedicalRecord record) {
-        if (isPatientCaller() && !record.getPatientId().equals(SecurityUtils.getCurrentPersonId())) {
+        if (!isPrivilegedReadCaller()
+                && (record.getPatientId() == null || !record.getPatientId().equals(SecurityUtils.getCurrentPersonId()))) {
             throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
                     "Không có quyền xem đơn thuốc của hồ sơ khác");
         }

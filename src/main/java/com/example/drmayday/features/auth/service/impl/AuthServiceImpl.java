@@ -27,6 +27,8 @@ import com.example.drmayday.repository.PersonRepository;
 import com.example.drmayday.repository.RoleRepository;
 import com.example.drmayday.repository.UserAccountRepository;
 import io.jsonwebtoken.Claims;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -43,6 +45,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -52,10 +55,13 @@ import java.util.stream.Collectors;
 @Service
 public class AuthServiceImpl implements AuthService {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthServiceImpl.class);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final String PASSWORD_RESET_TOKEN_KEY_PREFIX = "password-reset:token:";
+    private static final String PASSWORD_RESET_ATTEMPTS_KEY_PREFIX = "password-reset:attempts:";
     private static final String PASSWORD_RESET_RATE_LIMIT_KEY_PREFIX = "password-reset:rate:";
     private static final int PASSWORD_RESET_MAX_REQUESTS = 5;
+    private static final int PASSWORD_RESET_MAX_FAILED_ATTEMPTS = 5;
     private static final Duration PASSWORD_RESET_RATE_LIMIT_WINDOW = Duration.ofMinutes(15);
     private static final Pattern PHONE_NUMBER_PATTERN = Pattern.compile("^0[0-9]{9}$");
     private static final String PATIENT_ROLE_NAME = "benh_nhan";
@@ -142,29 +148,31 @@ public class AuthServiceImpl implements AuthService {
         }
 
         if (userAccountRepository.existsByUsernameIgnoreCase(phone)
-                || userAccountRepository.findByPerson_PhoneNumber(phone).isPresent()) {
+                || !userAccountRepository.findAllByPerson_PhoneNumber(phone).isEmpty()
+                || personRepository.existsByPhoneNumber(phone)) {
             throw new AppException(ErrorCode.SLIDE_CONFLICT, "Số điện thoại đã được đăng ký tài khoản");
         }
 
-        Optional<Person> existingPerson = personRepository.findByPhoneNumber(phone);
-        if (existingPerson.isPresent()
-                && userAccountRepository.existsByPerson_PersonId(existingPerson.get().getPersonId())) {
-            throw new AppException(ErrorCode.SLIDE_CONFLICT, "Số điện thoại đã được đăng ký tài khoản");
+        if (email != null && (personRepository.existsByEmailIgnoreCase(email)
+                || userAccountRepository.findByPerson_EmailIgnoreCase(email).isPresent())) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT, "Email đã được đăng ký tài khoản");
         }
-
-        validateSignupEmailAvailability(email, existingPerson);
 
         Role patientRole = roleRepository.findByName(PATIENT_ROLE_NAME)
                 .orElseThrow(() -> new AppException(ErrorCode.ROLE_NOT_FOUND));
 
         OffsetDateTime now = OffsetDateTime.now();
-        Person person = resolveSignupPerson(existingPerson, fullName, phone, email, now);
+        Person person = saveSignupPerson(Person.builder()
+                .fullName(fullName)
+                .phoneNumber(phone)
+                .email(email)
+                .createdAt(now)
+                .updatedAt(now)
+                .build());
 
-        if (existingPerson.isEmpty() || !patientRepository.existsById(person.getPersonId())) {
-            patientRepository.saveAndFlush(Patient.builder()
-                    .person(person)
-                    .build());
-        }
+        patientRepository.saveAndFlush(Patient.builder()
+                .person(person)
+                .build());
 
         UserAccount savedAccount = saveSignupAccount(UserAccount.builder()
                 .person(person)
@@ -177,43 +185,6 @@ public class AuthServiceImpl implements AuthService {
                 .build());
 
         return buildLoginResponse(savedAccount);
-    }
-
-    private void validateSignupEmailAvailability(String email, Optional<Person> existingPerson) {
-        if (email == null) {
-            return;
-        }
-        Optional<Person> emailOwner = personRepository.findByEmailIgnoreCase(email);
-        if (emailOwner.isPresent()
-                && (existingPerson.isEmpty() || !emailOwner.get().getPersonId().equals(existingPerson.get().getPersonId()))) {
-            throw new AppException(ErrorCode.SLIDE_CONFLICT, "Email đã được đăng ký tài khoản");
-        }
-        if (existingPerson.isEmpty() && userAccountRepository.findByPerson_EmailIgnoreCase(email).isPresent()) {
-            throw new AppException(ErrorCode.SLIDE_CONFLICT, "Email đã được đăng ký tài khoản");
-        }
-    }
-
-    private Person resolveSignupPerson(
-            Optional<Person> existingPerson,
-            String fullName,
-            String phone,
-            String email,
-            OffsetDateTime now) {
-        if (existingPerson.isPresent()) {
-            Person existing = existingPerson.get();
-            if (email != null && (existing.getEmail() == null || existing.getEmail().isBlank())) {
-                existing.setEmail(email);
-                return saveSignupPerson(existing);
-            }
-            return existing;
-        }
-        return saveSignupPerson(Person.builder()
-                .fullName(fullName)
-                .phoneNumber(phone)
-                .email(email)
-                .createdAt(now)
-                .updatedAt(now)
-                .build());
     }
 
     private Person saveSignupPerson(Person person) {
@@ -288,9 +259,9 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
         String loginIdentifier = request.loginIdentifier().trim();
-        Optional<UserAccount> accountResult = userAccountRepository.findByUsername(loginIdentifier);
+        Optional<UserAccount> accountResult = userAccountRepository.findByUsernameIgnoreCase(loginIdentifier);
         if (accountResult.isEmpty() && PHONE_NUMBER_PATTERN.matcher(loginIdentifier).matches()) {
-            accountResult = userAccountRepository.findByPerson_PhoneNumber(loginIdentifier);
+            accountResult = findSingleAccountByPersonPhone(loginIdentifier);
         }
         if (accountResult.isEmpty() && loginIdentifier.contains("@")) {
             accountResult = userAccountRepository.findByPerson_EmailIgnoreCase(loginIdentifier);
@@ -312,7 +283,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(readOnly = true)
     public LoginResponse refreshToken(RefreshTokenRequest request) {
-        Claims claims = jwtTokenProvider.validateRefreshToken(request.refreshToken());
+        Claims claims = jwtTokenProvider.consumeRefreshToken(request.refreshToken());
         Long userId = parseUserIdClaim(claims);
         UserAccount account = userAccountRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.TOKEN_INVALID));
@@ -320,7 +291,6 @@ public class AuthServiceImpl implements AuthService {
             throw new AppException(ErrorCode.TOKEN_INVALID);
         }
 
-        jwtTokenProvider.revokeRefreshToken(request.refreshToken());
         return buildLoginResponse(account);
     }
 
@@ -395,11 +365,19 @@ public class AuthServiceImpl implements AuthService {
         if (!hasAccessToken && !hasRefreshToken) {
             throw new AppException(ErrorCode.USER_NOT_AUTHENTICATED);
         }
-        if (hasAccessToken) {
-            jwtTokenProvider.invalidateToken(authorizationHeader);
-        }
         if (hasRefreshToken) {
             jwtTokenProvider.revokeRefreshToken(refreshToken);
+        }
+        if (hasAccessToken) {
+            try {
+                jwtTokenProvider.invalidateToken(authorizationHeader);
+            } catch (AppException ex) {
+                if (hasRefreshToken && ex.getErrorCode() == ErrorCode.TOKEN_EXPIRED) {
+                    log.debug("Access token already expired during logout; refresh token was still revoked.");
+                } else {
+                    throw ex;
+                }
+            }
         }
     }
 
@@ -407,12 +385,11 @@ public class AuthServiceImpl implements AuthService {
      * AUTH_FORGOT_PASSWORD - Starts recovery for a 10-digit phone number or email, sends a code without revealing account existence, and limits requests to five per 15 minutes.
      */
     @Override
-    @Transactional
     public ForgotPasswordResponse forgotPassword(ForgotPasswordRequest request) {
         RecoveryTarget target = resolveRecoveryTarget(request.phoneNumber(), request.email());
         enforcePasswordResetRateLimit(target.identifier());
         Optional<UserAccount> accountResult = target.byPhone()
-                ? userAccountRepository.findByPerson_PhoneNumber(target.identifier())
+                ? findSingleAccountByPhone(target.identifier())
                 : userAccountRepository.findByPerson_EmailIgnoreCase(target.identifier());
         if (accountResult.isEmpty() || !Boolean.TRUE.equals(accountResult.get().getActive())) {
             return null;
@@ -425,6 +402,7 @@ public class AuthServiceImpl implements AuthService {
                 passwordEncoder.encode(code),
                 Duration.ofMinutes(passwordResetTokenExpirationMinutes)
         );
+        redisTemplate.delete(PASSWORD_RESET_ATTEMPTS_KEY_PREFIX + account.getAccountId());
 
         if (target.byPhone()) {
             passwordResetOtpSender.send(account, code, passwordResetTokenExpirationMinutes);
@@ -442,14 +420,21 @@ public class AuthServiceImpl implements AuthService {
     public void resetPassword(ResetPasswordRequest request) {
         RecoveryTarget target = resolveRecoveryTarget(request.phoneNumber(), request.email());
         Optional<UserAccount> accountResult = target.byPhone()
-                ? userAccountRepository.findByPerson_PhoneNumber(target.identifier())
+                ? findSingleAccountByPhone(target.identifier())
                 : userAccountRepository.findByPerson_EmailIgnoreCase(target.identifier());
         UserAccount account = accountResult
                 .orElseThrow(() -> new AppException(ErrorCode.PASSWORD_RESET_TOKEN_INVALID));
+        if (!Boolean.TRUE.equals(account.getActive())) {
+            throw new AppException(ErrorCode.PASSWORD_RESET_TOKEN_INVALID);
+        }
 
         String resetTokenKey = PASSWORD_RESET_TOKEN_KEY_PREFIX + account.getAccountId();
         String encodedResetToken = redisTemplate.opsForValue().get(resetTokenKey);
-        if (encodedResetToken == null || !passwordEncoder.matches(request.resetToken(), encodedResetToken)) {
+        if (encodedResetToken == null) {
+            throw new AppException(ErrorCode.PASSWORD_RESET_TOKEN_INVALID);
+        }
+        if (!passwordEncoder.matches(request.resetToken(), encodedResetToken)) {
+            recordFailedResetAttempt(account.getAccountId(), resetTokenKey);
             throw new AppException(ErrorCode.PASSWORD_RESET_TOKEN_INVALID);
         }
         if (!request.newPassword().equals(request.confirmPassword())) {
@@ -461,7 +446,41 @@ public class AuthServiceImpl implements AuthService {
         if (!Boolean.TRUE.equals(redisTemplate.delete(resetTokenKey))) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Không thể xóa mã xác thực");
         }
+        redisTemplate.delete(PASSWORD_RESET_ATTEMPTS_KEY_PREFIX + account.getAccountId());
         jwtTokenProvider.invalidateUserTokens(account.getAccountId());
+    }
+
+    private Optional<UserAccount> findSingleAccountByPhone(String phone) {
+        Optional<UserAccount> byUsername = userAccountRepository.findByUsernameIgnoreCase(phone);
+        if (byUsername.isPresent()) {
+            return byUsername;
+        }
+        return findSingleAccountByPersonPhone(phone);
+    }
+
+    private Optional<UserAccount> findSingleAccountByPersonPhone(String phone) {
+        List<UserAccount> matches = userAccountRepository.findAllByPerson_PhoneNumber(phone);
+        if (matches.size() == 1) {
+            return Optional.of(matches.get(0));
+        }
+        if (matches.size() > 1) {
+            log.warn("Ambiguous phone lookup matched {} accounts; refusing phone-based lookup", matches.size());
+        }
+        return Optional.empty();
+    }
+
+    private void recordFailedResetAttempt(Long accountId, String resetTokenKey) {
+        String attemptsKey = PASSWORD_RESET_ATTEMPTS_KEY_PREFIX + accountId;
+        Long attempts = redisTemplate.opsForValue().increment(attemptsKey);
+        if (attempts != null && attempts == 1L) {
+            redisTemplate.expire(attemptsKey, Duration.ofMinutes(passwordResetTokenExpirationMinutes));
+        }
+        if (attempts != null && attempts >= PASSWORD_RESET_MAX_FAILED_ATTEMPTS) {
+            redisTemplate.delete(resetTokenKey);
+            redisTemplate.delete(attemptsKey);
+            throw new AppException(ErrorCode.PASSWORD_RESET_RATE_LIMIT_EXCEEDED,
+                    "Bạn đã nhập sai mã xác thực quá nhiều lần. Vui lòng yêu cầu mã mới");
+        }
     }
 
     private RecoveryTarget resolveRecoveryTarget(String phoneNumber, String email) {
@@ -496,11 +515,13 @@ public class AuthServiceImpl implements AuthService {
 
     private void enforcePasswordResetRateLimit(String identifier) {
         String key = PASSWORD_RESET_RATE_LIMIT_KEY_PREFIX + sha256(identifier);
+        redisTemplate.opsForValue().setIfAbsent(key, "0", PASSWORD_RESET_RATE_LIMIT_WINDOW);
         Long requestCount = redisTemplate.opsForValue().increment(key);
         if (requestCount == null) {
             throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
         }
-        if (requestCount == 1) {
+        Long remainingTtl = redisTemplate.getExpire(key);
+        if (requestCount == 1 || (remainingTtl != null && remainingTtl < 0)) {
             Boolean expirySet = redisTemplate.expire(key, PASSWORD_RESET_RATE_LIMIT_WINDOW);
             if (!Boolean.TRUE.equals(expirySet)) {
                 redisTemplate.delete(key);

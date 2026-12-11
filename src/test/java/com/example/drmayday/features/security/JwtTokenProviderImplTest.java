@@ -61,6 +61,7 @@ class JwtTokenProviderImplTest {
         });
         lenient().when(redisTemplate.hasKey(anyString())).thenAnswer(inv -> redisStore.containsKey(inv.getArgument(0, String.class)));
         lenient().when(redisTemplate.delete(anyString())).thenAnswer(inv -> redisStore.remove(inv.getArgument(0, String.class)) != null);
+        lenient().when(valueOperations.getAndDelete(anyString())).thenAnswer(inv -> redisStore.remove(inv.getArgument(0, String.class)));
 
         tokenProvider = new JwtTokenProviderImpl(SECRET, ACCESS_EXP_MS, REFRESH_EXP_MS, redisTemplate);
     }
@@ -164,5 +165,29 @@ class JwtTokenProviderImplTest {
 
         AppException exception = assertThrows(AppException.class, () -> tokenProvider.revokeRefreshToken(accessToken));
         assertEquals(ErrorCode.TOKEN_INVALID, exception.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("[Happy Path & Concurrency] consumeRefreshToken atomically consumes whitelist once and rejects replay")
+    void consumeRefreshToken_atomicallyConsumesAndRejectsReplay() {
+        String refreshToken = tokenProvider.generateRefreshToken(42L, 9L, "patient01", "0912345678", "benh_nhan");
+
+        Claims consumed = tokenProvider.consumeRefreshToken(refreshToken);
+        assertEquals("42", consumed.getSubject());
+        assertFalse(redisStore.containsKey("jwt:refresh:" + consumed.getId()));
+        assertTrue(redisStore.containsKey("jwt:blacklist:" + consumed.getId()));
+
+        AppException replay = assertThrows(AppException.class, () -> tokenProvider.consumeRefreshToken(refreshToken));
+        assertEquals(ErrorCode.TOKEN_INVALID, replay.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("[Exception Path] Redis outage during token version check fails closed with INTERNAL_SERVER_ERROR")
+    void parseAndValidateClaims_redisOutageDuringTokenVersionCheck_throwsInternalServerError() {
+        String accessToken = tokenProvider.generateToken(42L, 9L, "patient01", "0912345678", "benh_nhan");
+        when(valueOperations.get("jwt:user-version:42")).thenThrow(new IllegalStateException("redis down"));
+
+        AppException ex = assertThrows(AppException.class, () -> tokenProvider.parseAndValidateClaims(accessToken));
+        assertEquals(ErrorCode.INTERNAL_SERVER_ERROR, ex.getErrorCode());
     }
 }

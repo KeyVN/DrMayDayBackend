@@ -154,6 +154,23 @@ class LesionEpisodeServiceImplTest {
         }
 
         @Test
+        @DisplayName("[Unhappy Path] Closed MAN record blocks creating lesion episodes with SLIDE_CONFLICT")
+        void createLesionEpisode_closedManRecord_throwsConflict() {
+            mockUserAccount(PATIENT_ID, PATIENT_ID);
+            MedicalRecord closed = MedicalRecord.builder()
+                    .medicalRecordId(CHRONIC_RECORD_ID).patientId(PATIENT_ID).medicalRecordType("MAN").status("completed").build();
+            when(medicalRecordRepository.findById(CHRONIC_RECORD_ID)).thenReturn(Optional.of(closed));
+
+            CreateLesionEpisodeRequest req = CreateLesionEpisodeRequest.builder()
+                    .hoSoManId("10")
+                    .tenDotTonThuongDa("Đợt mới")
+                    .build();
+
+            assertEquals(ErrorCode.SLIDE_CONFLICT, assertThrows(AppException.class, () ->
+                    lesionEpisodeService.createLesionEpisode(req)).getErrorCode());
+        }
+
+        @Test
         @DisplayName("[Unhappy Path] Exercises the lesion episode operation for invalid and foreign records")
         void createLesionEpisode_invalidAndForeignRecords_throwsExpectedError() {
             // 7004 empty/null name
@@ -249,7 +266,6 @@ class LesionEpisodeServiceImplTest {
 
             // Doctor/Admin bypasses patient restriction
             setSecurityUser(3L, "0912345679", "bac_si");
-            when(userAccountRepository.findById(3L)).thenReturn(Optional.empty());
             when(skinLesionEpisodeRepository.findByChronicMedicalRecordIdOrderByOnsetAtDesc(CHRONIC_RECORD_ID))
                     .thenReturn(List.of(ep1));
             assertEquals(1, lesionEpisodeService.getMyLesionEpisodes("10").size());
@@ -293,8 +309,12 @@ class LesionEpisodeServiceImplTest {
             assertEquals("200", lesionEpisodeService.getLesionEpisode("200").getEpisodeId());
 
             setSecurityUser(OTHER_PATIENT_ID, "0912000099", "patient");
-            when(userAccountRepository.findById(OTHER_PATIENT_ID)).thenReturn(Optional.empty());
+            mockUserAccount(OTHER_PATIENT_ID, OTHER_PATIENT_ID);
             assertEquals(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, assertThrows(AppException.class, () ->
+                    lesionEpisodeService.getLesionEpisode("200")).getErrorCode());
+
+            when(userAccountRepository.findById(OTHER_PATIENT_ID)).thenReturn(Optional.empty());
+            assertEquals(ErrorCode.USER_NOT_AUTHENTICATED, assertThrows(AppException.class, () ->
                     lesionEpisodeService.getLesionEpisode("200")).getErrorCode());
 
             when(skinLesionEpisodeRepository.findById(999L)).thenReturn(Optional.empty());

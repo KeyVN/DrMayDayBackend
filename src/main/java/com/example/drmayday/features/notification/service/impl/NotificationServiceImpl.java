@@ -136,6 +136,23 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
+    public void unregisterDeviceToken(String fcmToken) {
+        String normalizedToken = trimToNull(fcmToken);
+        if (normalizedToken == null) {
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "FCM token không được để trống");
+        }
+        if (normalizedToken.length() > MAX_FCM_TOKEN_LENGTH) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "FCM token không được vượt quá " + MAX_FCM_TOKEN_LENGTH + " ký tự");
+        }
+        Long accountId = SecurityUtils.getCurrentUserId();
+        executeInNewTx(() -> {
+            deviceTokenRepository.deleteByAccountIdAndFcmToken(accountId, normalizedToken);
+            return null;
+        });
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public NotificationPageResponse getNotifications(int page, int limit) {
         if (page < 1 || limit < 1 || limit > MAX_PAGE_LIMIT) {

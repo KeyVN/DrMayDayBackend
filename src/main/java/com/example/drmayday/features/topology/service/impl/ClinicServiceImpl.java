@@ -176,7 +176,10 @@ public class ClinicServiceImpl implements ClinicService {
                 throw new AppException(ErrorCode.CLINIC_NAME_ALREADY_EXISTS);
             }
             if (FacilitySqlErrors.isForeignKeyViolation(ex)) {
-                if (clinic.getDepartmentId() != null && !departmentRepository.existsById(clinic.getDepartmentId())) {
+                String msg = ex.getMostSpecificCause() != null && ex.getMostSpecificCause().getMessage() != null
+                        ? ex.getMostSpecificCause().getMessage().toLowerCase(java.util.Locale.ROOT)
+                        : "";
+                if (clinic.getDepartmentId() != null && (msg.contains("ma_khoa") || msg.contains("khoa"))) {
                     throw new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khoa");
                 }
                 throw new AppException(ErrorCode.BRANCH_NOT_FOUND);

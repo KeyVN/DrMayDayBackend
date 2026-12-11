@@ -218,7 +218,24 @@ class ImageAttachmentControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.IMAGE_JPEG_VALUE))
                     .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("inline")))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                    .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"))
                     .andExpect(content().bytes(imageBytes));
+
+            byte[] pdfBytes = new byte[]{'%', 'P', 'D', 'F', '-'};
+            when(attachmentService.loadImageAttachmentContent("14"))
+                    .thenReturn(new AttachmentService.ImageContentResource(
+                            new ByteArrayResource(pdfBytes),
+                            MediaType.APPLICATION_PDF,
+                            "lab.pdf"
+                    ));
+            mockMvc.perform(get("/api/v1/image-attachments/14/content"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_PDF_VALUE))
+                    .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("attachment")))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                    .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"))
+                    .andExpect(content().bytes(pdfBytes));
 
             when(attachmentService.loadImageAttachmentContent("99"))
                     .thenThrow(new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA));

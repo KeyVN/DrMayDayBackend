@@ -38,9 +38,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -252,6 +255,49 @@ class Uas7ServiceImplTest {
         }
 
         @Test
+        @DisplayName("[Happy Path & Timezone] Default date uses Asia/Ho_Chi_Minh clinic zone when UTC is previous day")
+        void createScore_defaultDateUsesClinicTimezoneAndCreatedAtField() {
+            Clock utcEveningClock = Clock.fixed(Instant.parse("2026-12-10T18:30:00Z"), ZoneOffset.UTC);
+            Uas7ServiceImpl zonedService = new Uas7ServiceImpl(
+                    medicalRecordRepository, chronicUrticariaRecordRepository, cycleRepository,
+                    dailyUasLogRepository, patientRepository, userAccountRepository, utcEveningClock);
+            LocalDate ictDate = LocalDate.of(2026, 12, 11);
+            OffsetDateTime createdAt = OffsetDateTime.parse("2026-12-11T01:30:00+07:00");
+            OffsetDateTime updatedAt = OffsetDateTime.parse("2026-12-11T02:00:00+07:00");
+
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
+            when(dailyUasLogRepository.existsByPatientIdAndScoreDate(PATIENT_ID, ictDate)).thenReturn(false);
+            when(cycleRepository.findFirstByPatientIdAndCycleStatusAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDesc(
+                    PATIENT_ID, "DANG_THEO_DOI", ictDate, ictDate)).thenReturn(Optional.of(activeCycle(ictDate)));
+            when(dailyUasLogRepository.saveAndFlush(any(DailyUasLog.class))).thenAnswer(inv -> {
+                DailyUasLog log = inv.getArgument(0);
+                log.setDailyUasLogId(105L);
+                log.setCreatedAt(createdAt);
+                log.setUpdatedAt(updatedAt);
+                return log;
+            });
+
+            Uas7ScoreResponse response = zonedService.createScore(CreateUas7ScoreRequest.builder()
+                    .recordId(RECORD_ID).hssScore(2).issScore(2).build());
+
+            assertThat(response.getNgayChamDiem()).isEqualTo(ictDate);
+            assertThat(response.getCreatedAt()).isEqualTo(createdAt);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Rejects future score_date in clinic timezone")
+        void createScore_futureDate_throwsInvalidParameterValue() {
+            LocalDate tomorrow = LocalDate.now(CLINIC_ZONE).plusDays(1);
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
+
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.createScore(CreateUas7ScoreRequest.builder()
+                            .recordId(RECORD_ID).hssScore(1).issScore(1).date(tomorrow).build()));
+        }
+
+        @Test
         @DisplayName("[Happy Path] Create score existing cycle day4")
         void createScore_existing_cycle_day4() {
             LocalDate start = LocalDate.of(2026, 11, 10);
@@ -440,6 +486,9 @@ class Uas7ServiceImplTest {
         void createCycle_validRequest_returnsCreatedCycle() {
             LocalDate start = LocalDate.of(2026, 10, 20);
             when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
+            when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                    eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
             when(cycleRepository.existsOverlappingActive(PATIENT_ID, start, start.plusDays(6))).thenReturn(false);
             when(cycleRepository.saveAndFlush(any(Uas7TrackingCycle.class))).thenAnswer(inv -> {
                 Uas7TrackingCycle c = inv.getArgument(0);
@@ -458,10 +507,26 @@ class Uas7ServiceImplTest {
         }
 
         @Test
+        @DisplayName("[Unhappy Path] Create cycle without active MAN record throws UAS7_NO_ACTIVE_RECORD")
+        void createCycle_withoutActiveManRecord_throws5004() {
+            LocalDate start = LocalDate.of(2026, 10, 20);
+            when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
+            when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                    eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.empty());
+
+            assertError(ErrorCode.UAS7_NO_ACTIVE_RECORD,
+                    () -> service.createCycle(String.valueOf(PATIENT_ID),
+                            CreateUas7CycleRequest.builder().ngayBatDau(start).build()));
+        }
+
+        @Test
         @DisplayName("[Unhappy Path] Create cycle overlap throws5006")
         void createCycle_overlap_throws5006() {
             LocalDate start = LocalDate.of(2026, 10, 20);
             when(patientRepository.existsById(PATIENT_ID)).thenReturn(true);
+            when(medicalRecordRepository.findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                    eq(PATIENT_ID), eq("MAN"), any())).thenReturn(Optional.of(chronicRecord(PATIENT_ID, "in_progress")));
+            when(chronicUrticariaRecordRepository.existsById(RECORD_ID)).thenReturn(true);
             when(cycleRepository.existsOverlappingActive(PATIENT_ID, start, start.plusDays(6))).thenReturn(true);
 
             assertError(ErrorCode.UAS7_OVERLAPPING_CYCLE,
@@ -1219,6 +1284,35 @@ class Uas7ServiceImplTest {
             assertThat(response.getHssScore()).isEqualTo(3);
             assertThat(response.getIssScore()).isEqualTo(2);
             assertThat(response.getDailyUasScore()).isEqualTo(5);
+        }
+
+        @Test
+        @DisplayName("[Security] Unassigned doctor cannot mutate daily UAS7 score; assigned doctor succeeds")
+        void updateDailyScore_checksAssignedDoctorOwnership() {
+            DailyUasLog score = DailyUasLog.builder()
+                    .dailyUasLogId(101L)
+                    .chronicMedicalRecordId(RECORD_ID)
+                    .patientId(PATIENT_ID)
+                    .whealScoreHss((short) 1)
+                    .itchScoreIss((short) 2)
+                    .build();
+            MedicalRecord record = chronicRecord(PATIENT_ID, "in_progress");
+            record.setAssignedDoctorId(77L);
+            when(dailyUasLogRepository.findById(101L)).thenReturn(Optional.of(score));
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record));
+
+            UserPrincipal otherDoctor = UserPrincipal.create(88L, 88L, "0900000088", "bac_si");
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(otherDoctor, null, otherDoctor.getAuthorities()));
+            assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                    () -> service.updateDailyScore(101L, UpdateUas7DailyScoreRequest.builder().hssScore(2).build()));
+
+            UserPrincipal assignedDoctor = UserPrincipal.create(77L, 77L, "0900000077", "bac_si");
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(assignedDoctor, null, assignedDoctor.getAuthorities()));
+            when(dailyUasLogRepository.saveAndFlush(any(DailyUasLog.class))).thenAnswer(inv -> inv.getArgument(0));
+            var updated = service.updateDailyScore(101L, UpdateUas7DailyScoreRequest.builder().hssScore(2).build());
+            assertThat(updated.getHssScore()).isEqualTo(2);
         }
     }
 }

@@ -190,4 +190,26 @@ class DeviceTokenControllerTest {
 
         verifyNoInteractions(notificationService);
     }
+
+    @Test
+    @DisplayName("[Happy Path] DELETE /api/v1/device-tokens unregisters token for authenticated user")
+    void unregisterDeviceToken_authenticated_returns200() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/device-tokens")
+                        .param("fcm_token", "tok_abc")
+                        .with(user(patientUser())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("1000"));
+
+        org.mockito.Mockito.verify(notificationService).unregisterDeviceToken("tok_abc");
+    }
+
+    @Test
+    @DisplayName("[Security] DELETE /api/v1/device-tokens rejects unauthenticated caller")
+    void unregisterDeviceToken_unauthenticated_returns4xx() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/device-tokens")
+                        .param("fcm_token", "tok_abc"))
+                .andExpect(status().is4xxClientError());
+
+        verifyNoInteractions(notificationService);
+    }
 }

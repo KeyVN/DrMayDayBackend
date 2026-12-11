@@ -153,8 +153,8 @@ class FirebasePushNotificationSenderTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<DeviceToken>> deletedCaptor = ArgumentCaptor.forClass(List.class);
-        verify(deviceTokenRepository).deleteAll(deletedCaptor.capture());
-        assertThat(deletedCaptor.getValue()).containsExactly(unregisteredToken, invalidToken);
+        verify(deviceTokenRepository).deleteAllInBatch(deletedCaptor.capture());
+        assertThat(deletedCaptor.getValue()).containsExactly(unregisteredToken);
         verifyNoInteractions(fallbackSender);
     }
 
@@ -181,7 +181,7 @@ class FirebasePushNotificationSenderTest {
         when(firebaseMessaging.sendEachForMulticast(any(MulticastMessage.class))).thenThrow(fme);
 
         assertThatCode(() -> sender.sendPush(50L, List.of(tok), notif, true)).doesNotThrowAnyException();
-        verify(deviceTokenRepository, never()).deleteAll(any());
+        verify(deviceTokenRepository, never()).deleteAllInBatch(any());
     }
 
     private static String buildSyntheticServiceAccountJson() throws Exception {

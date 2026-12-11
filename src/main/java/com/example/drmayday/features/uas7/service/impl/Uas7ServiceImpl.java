@@ -27,11 +27,12 @@ import com.example.drmayday.repository.MedicalRecordRepository;
 import com.example.drmayday.repository.PatientRepository;
 import com.example.drmayday.repository.Uas7TrackingCycleRepository;
 import com.example.drmayday.repository.UserAccountRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -40,10 +41,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
-@RequiredArgsConstructor
 public class Uas7ServiceImpl implements Uas7Service {
 
     private static final ZoneId CLINIC_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -64,6 +65,34 @@ public class Uas7ServiceImpl implements Uas7Service {
     private final DailyUasLogRepository dailyUasLogRepository;
     private final PatientRepository patientRepository;
     private final UserAccountRepository userAccountRepository;
+    private final Clock clock;
+
+    public Uas7ServiceImpl(MedicalRecordRepository medicalRecordRepository,
+                           ChronicUrticariaRecordRepository chronicUrticariaRecordRepository,
+                           Uas7TrackingCycleRepository cycleRepository,
+                           DailyUasLogRepository dailyUasLogRepository,
+                           PatientRepository patientRepository,
+                           UserAccountRepository userAccountRepository) {
+        this(medicalRecordRepository, chronicUrticariaRecordRepository, cycleRepository,
+                dailyUasLogRepository, patientRepository, userAccountRepository, Clock.system(CLINIC_ZONE));
+    }
+
+    @Autowired
+    public Uas7ServiceImpl(MedicalRecordRepository medicalRecordRepository,
+                           ChronicUrticariaRecordRepository chronicUrticariaRecordRepository,
+                           Uas7TrackingCycleRepository cycleRepository,
+                           DailyUasLogRepository dailyUasLogRepository,
+                           PatientRepository patientRepository,
+                           UserAccountRepository userAccountRepository,
+                           Clock clock) {
+        this.medicalRecordRepository = medicalRecordRepository;
+        this.chronicUrticariaRecordRepository = chronicUrticariaRecordRepository;
+        this.cycleRepository = cycleRepository;
+        this.dailyUasLogRepository = dailyUasLogRepository;
+        this.patientRepository = patientRepository;
+        this.userAccountRepository = userAccountRepository;
+        this.clock = clock != null ? clock : Clock.system(CLINIC_ZONE);
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -127,7 +156,11 @@ public class Uas7ServiceImpl implements Uas7Service {
             throw new AppException(ErrorCode.UAS7_NO_ACTIVE_RECORD);
         }
 
-        LocalDate scoreDate = request.getDate() != null ? request.getDate() : LocalDate.now();
+        LocalDate today = todayInClinicZone();
+        LocalDate scoreDate = request.getDate() != null ? request.getDate() : today;
+        if (scoreDate.isAfter(today)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Ngày chấm điểm UAS7 không được ở tương lai");
+        }
         if (dailyUasLogRepository.existsByPatientIdAndScoreDate(patientId, scoreDate)) {
             throw new AppException(ErrorCode.UAS7_RECORD_ALREADY_EXISTS_TODAY);
         }
@@ -138,7 +171,7 @@ public class Uas7ServiceImpl implements Uas7Service {
                 .orElseGet(() -> createAutomaticCycle(patientId, scoreDate));
 
         short cycleDay = (short) (ChronoUnit.DAYS.between(cycle.getStartDate(), scoreDate) + 1);
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = nowInClinicZone();
 
         DailyUasLog logEntry = DailyUasLog.builder()
                 .trackingCycleId(cycle.getTrackingCycleId())
@@ -178,7 +211,7 @@ public class Uas7ServiceImpl implements Uas7Service {
 
         DailyUasLog logEntry = dailyUasLogRepository.findById(uas7ScoreId)
                 .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
-        checkPatientOwnership(logEntry.getPatientId(), true);
+        checkDailyScoreWriteAccess(logEntry);
 
         if ((request.getHssScore() != null && (request.getHssScore() < 0 || request.getHssScore() > 3))
                 || (request.getIssScore() != null && (request.getIssScore() < 0 || request.getIssScore() > 3))) {
@@ -211,7 +244,7 @@ public class Uas7ServiceImpl implements Uas7Service {
         if (request.getDailyStatus() != null) {
             logEntry.setDayStatus(dayStatus);
         }
-        logEntry.setUpdatedAt(OffsetDateTime.now());
+        logEntry.setUpdatedAt(nowInClinicZone());
 
         return toDailyScoreResponse(dailyUasLogRepository.saveAndFlush(logEntry));
     }
@@ -251,13 +284,15 @@ public class Uas7ServiceImpl implements Uas7Service {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
 
+        requireActiveChronicRecord(patientId);
+
         LocalDate start = request.getNgayBatDau();
         LocalDate end = start.plusDays(6);
         if (cycleRepository.existsOverlappingActive(patientId, start, end)) {
             throw new AppException(ErrorCode.UAS7_OVERLAPPING_CYCLE);
         }
 
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = nowInClinicZone();
         Uas7TrackingCycle saved = cycleRepository.saveAndFlush(Uas7TrackingCycle.builder()
                 .patientId(patientId)
                 .startDate(start)
@@ -346,7 +381,7 @@ public class Uas7ServiceImpl implements Uas7Service {
         }
 
         cycle.setCycleStatus(nextStatus);
-        cycle.setUpdatedAt(OffsetDateTime.now());
+        cycle.setUpdatedAt(nowInClinicZone());
         Uas7TrackingCycle saved = cycleRepository.saveAndFlush(cycle);
         int validDays = (int) dailyUasLogRepository.countByTrackingCycleIdAndDayStatus(cycleId, DAY_STATUS_VALID);
 
@@ -465,7 +500,7 @@ public class Uas7ServiceImpl implements Uas7Service {
             }
         }
 
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = nowInClinicZone();
         DailyUasLog logEntry = DailyUasLog.builder()
                 .trackingCycleId(cycleId)
                 .chronicMedicalRecordId(record.getMedicalRecordId())
@@ -686,7 +721,7 @@ public class Uas7ServiceImpl implements Uas7Service {
         if (cycleRepository.existsOverlappingActive(patientId, startDate, endDate)) {
             throw new AppException(ErrorCode.UAS7_OVERLAPPING_CYCLE);
         }
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = nowInClinicZone();
         return cycleRepository.saveAndFlush(Uas7TrackingCycle.builder()
                 .patientId(patientId)
                 .startDate(startDate)
@@ -704,10 +739,39 @@ public class Uas7ServiceImpl implements Uas7Service {
         }
         Long currentUserId = principal.getUserId();
         UserAccount account = userAccountRepository.findById(currentUserId).orElse(null);
-        if (account == null || account.getPerson() == null) {
-            return currentUserId;
+        if (account == null || account.getPerson() == null || account.getPerson().getPersonId() == null) {
+            throw new AppException(ErrorCode.USER_NOT_AUTHENTICATED);
         }
         return account.getPerson().getPersonId();
+    }
+
+    private void checkDailyScoreWriteAccess(DailyUasLog logEntry) {
+        if (SecurityUtils.hasRole("ADMIN") || SecurityUtils.hasRole("QUAN_TRI")) {
+            return;
+        }
+        if (SecurityUtils.hasRole("BAC_SI") || SecurityUtils.hasRole("DOCTOR")) {
+            Long doctorPersonId = SecurityUtils.getCurrentPersonId();
+            MedicalRecord record = logEntry.getChronicMedicalRecordId() != null
+                    ? medicalRecordRepository.findById(logEntry.getChronicMedicalRecordId()).orElse(null)
+                    : medicalRecordRepository
+                            .findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                                    logEntry.getPatientId(), RECORD_TYPE_CHRONIC, TERMINAL_RECORD_STATUSES)
+                            .orElse(null);
+            if (record == null || !Objects.equals(record.getAssignedDoctorId(), doctorPersonId)) {
+                throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                        "Chỉ bác sĩ phụ trách hồ sơ mới có quyền cập nhật điểm UAS7");
+            }
+            return;
+        }
+        checkPatientOwnership(logEntry.getPatientId(), false);
+    }
+
+    private MedicalRecord requireActiveChronicRecord(Long patientId) {
+        return medicalRecordRepository
+                .findFirstByPatientIdAndMedicalRecordTypeAndStatusNotInOrderByMedicalRecordIdDesc(
+                        patientId, RECORD_TYPE_CHRONIC, TERMINAL_RECORD_STATUSES)
+                .filter(record -> chronicUrticariaRecordRepository.existsById(record.getMedicalRecordId()))
+                .orElseThrow(() -> new AppException(ErrorCode.UAS7_NO_ACTIVE_RECORD));
     }
 
     private void checkPatientOwnership(Long targetPatientId, boolean allowClinicalStaff) {
@@ -744,7 +808,11 @@ public class Uas7ServiceImpl implements Uas7Service {
     }
 
     LocalDate todayInClinicZone() {
-        return LocalDate.now(CLINIC_ZONE);
+        return LocalDate.now(clock.withZone(CLINIC_ZONE));
+    }
+
+    private OffsetDateTime nowInClinicZone() {
+        return OffsetDateTime.now(clock.withZone(CLINIC_ZONE));
     }
 
     private String trimToNull(String value) {
@@ -785,7 +853,7 @@ public class Uas7ServiceImpl implements Uas7Service {
                 .ngayThuMayTrongChuKy(logEntry.getCycleDay() != null ? logEntry.getCycleDay().intValue() : null)
                 .trangThaiNgay(logEntry.getDayStatus())
                 .trangThaiDungThuoc(logEntry.getMedicationAdherenceStatus())
-                .createdAt(logEntry.getUpdatedAt())
+                .createdAt(logEntry.getCreatedAt())
                 .build();
     }
 

@@ -39,6 +39,8 @@ class BranchServiceImplTest {
     @Mock
     private BranchRepository branchRepository;
     @Mock
+    private com.example.drmayday.repository.DepartmentRepository departmentRepository;
+    @Mock
     private ClinicRoomRepository clinicRoomRepository;
     @Mock
     private EmployeeRepository employeeRepository;
@@ -47,7 +49,8 @@ class BranchServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new BranchServiceImpl(branchRepository, clinicRoomRepository, employeeRepository);
+        service = new BranchServiceImpl(
+                branchRepository, clinicRoomRepository, employeeRepository, departmentRepository);
     }
 
     private Branch branch(long id) {
@@ -250,6 +253,16 @@ class BranchServiceImplTest {
 
             verify(branchRepository).delete(branch);
             verify(branchRepository).flush();
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Dependent department exists — returns conflict")
+        void deleteBranch_hasDepartment_returnsConflict() {
+            when(branchRepository.findById(7L)).thenReturn(Optional.of(branch(7L)));
+            when(departmentRepository.existsByBranchId(7L)).thenReturn(true);
+
+            assertError(ErrorCode.BRANCH_HAS_DEPENDENCIES, () -> service.deleteBranch(7L));
+            verify(branchRepository, never()).delete(any(Branch.class));
         }
 
         @Test

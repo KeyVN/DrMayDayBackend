@@ -33,6 +33,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -43,6 +44,7 @@ import java.util.stream.Collectors;
 public class StimulationTestServiceImpl implements StimulationTestService {
 
     private static final String RECORD_TYPE_CHRONIC = "MAN";
+    private static final Set<String> TERMINAL_RECORD_STATUSES = Set.of("completed", "cancelled");
     private static final Set<String> VALID_RESULTS = Set.of("Duong tinh", "Am tinh");
     private static final Set<String> NON_NEGATIVE_UNITS = Set.of("phut", "kg", "nm", "diem");
     private static final int UNIT_MAX_LENGTH = 30;
@@ -62,8 +64,7 @@ public class StimulationTestServiceImpl implements StimulationTestService {
     @Transactional
     public StimulationTestSessionResponse upsertSession(Long recordId, Long examId,
                                                          UpsertStimulationTestSessionRequest request) {
-        MedicalVisit visit = validateChronicVisit(recordId, examId);
-        checkStaffAccess(visit);
+        validateAuthorizedChronicVisit(recordId, examId, true, false);
 
         if (request == null) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
@@ -88,8 +89,7 @@ public class StimulationTestServiceImpl implements StimulationTestService {
     @Override
     @Transactional(readOnly = true)
     public StimulationTestSessionDetailResponse getSessionDetail(Long recordId, Long examId) {
-        MedicalVisit visit = validateChronicVisit(recordId, examId);
-        checkReadAccess(visit);
+        validateAuthorizedChronicVisit(recordId, examId, false, true);
 
         ProvocationTestSession session = sessionRepository.findByMedicalVisitId(examId)
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
@@ -127,8 +127,7 @@ public class StimulationTestServiceImpl implements StimulationTestService {
     @Transactional
     public List<StimulationTestResultResponse> createResultsBulk(
             Long recordId, Long examId, CreateStimulationTestResultsRequest request) {
-        MedicalVisit visit = validateChronicVisit(recordId, examId);
-        checkStaffAccess(visit);
+        validateAuthorizedChronicVisit(recordId, examId, true, false);
 
         ProvocationTestSession session = sessionRepository.findByMedicalVisitId(examId)
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
@@ -164,8 +163,7 @@ public class StimulationTestServiceImpl implements StimulationTestService {
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
         MedicalVisit sessionVisit = medicalVisitRepository.findById(session.getMedicalVisitId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
-        MedicalVisit visit = validateChronicVisit(sessionVisit.getMedicalRecordId(), session.getMedicalVisitId());
-        checkStaffAccess(visit);
+        validateAuthorizedChronicVisit(sessionVisit.getMedicalRecordId(), session.getMedicalVisitId(), true, false);
 
         if (request == null || !request.hasUpdates()) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER,
@@ -189,14 +187,13 @@ public class StimulationTestServiceImpl implements StimulationTestService {
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
         MedicalVisit visit = medicalVisitRepository.findById(session.getMedicalVisitId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
-        validateChronicVisit(visit.getMedicalRecordId(), session.getMedicalVisitId());
-        checkStaffAccess(visit);
+        validateAuthorizedChronicVisit(visit.getMedicalRecordId(), session.getMedicalVisitId(), true, false);
 
         resultRepository.delete(existing);
         resultRepository.flush();
     }
 
-    private MedicalVisit validateChronicVisit(Long recordId, Long examId) {
+    private MedicalVisit validateAuthorizedChronicVisit(Long recordId, Long examId, boolean isWrite, boolean forRead) {
         if (recordId == null || examId == null) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
@@ -208,15 +205,25 @@ public class StimulationTestServiceImpl implements StimulationTestService {
         if (!recordId.equals(visit.getMedicalRecordId())) {
             throw new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND);
         }
+        if (forRead) {
+            checkReadAccess(visit, record);
+        } else {
+            checkStaffAccess(visit);
+        }
         if (!RECORD_TYPE_CHRONIC.equalsIgnoreCase(record.getMedicalRecordType())
                 || !RECORD_TYPE_CHRONIC.equalsIgnoreCase(visit.getMedicalRecordType())
                 || !chronicVisitRepository.existsById(examId)) {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH);
         }
+        if (isWrite && record.getStatus() != null
+                && TERMINAL_RECORD_STATUSES.contains(record.getStatus().toLowerCase(Locale.ROOT))) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Hồ sơ bệnh án đã hoàn tất hoặc đã hủy, không thể cập nhật nghiệm pháp kích thích");
+        }
         return visit;
     }
 
-    private void checkReadAccess(MedicalVisit visit) {
+    private void checkReadAccess(MedicalVisit visit, MedicalRecord record) {
         if (SecurityUtils.hasRole("ADMIN")
                 || SecurityUtils.hasRole("BAC_SI")
                 || SecurityUtils.hasRole("DOCTOR")
@@ -229,8 +236,6 @@ public class StimulationTestServiceImpl implements StimulationTestService {
             throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
         }
 
-        MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
         UserAccount account = userAccountRepository.findById(SecurityUtils.getCurrentUserId())
                 .orElseThrow(() -> new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA));
         if (account.getPerson() == null || account.getPerson().getPersonId() == null
@@ -247,10 +252,11 @@ public class StimulationTestServiceImpl implements StimulationTestService {
         }
         if (SecurityUtils.hasRole("BAC_SI") || SecurityUtils.hasRole("DOCTOR")) {
             UserAccount account = userAccountRepository.findById(SecurityUtils.getCurrentUserId())
-                    .orElseThrow(() -> new AppException(ErrorCode.DOCTOR_NOT_ASSIGNED));
+                    .orElseThrow(() -> new AppException(ErrorCode.SLIDE_FORBIDDEN));
             if (account.getPerson() == null
                     || !Objects.equals(visit.getPhysicianId(), account.getPerson().getPersonId())) {
-                throw new AppException(ErrorCode.DOCTOR_NOT_ASSIGNED);
+                throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                        "Chỉ bác sĩ phụ trách phiên khám mới có quyền thực hiện thao tác này");
             }
             return;
         }

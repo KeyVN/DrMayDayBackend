@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -70,9 +71,28 @@ public class LabResultServiceImpl implements LabResultService {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: phien_kham_id");
         }
 
-        medicalRecordRepository.findById(req.getRecordId())
+        MedicalRecord record = medicalRecordRepository.findByIdForUpdate(req.getRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
                         "Không tìm thấy hồ sơ bệnh án " + req.getRecordId()));
+        if (record.getStatus() != null
+                && Set.of("completed", "cancelled").contains(record.getStatus().toLowerCase(Locale.ROOT))) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Hồ sơ bệnh án đã hoàn tất hoặc đã hủy, không thể cập nhật kết quả cận lâm sàng");
+        }
+        if (org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() != null
+                && !SecurityUtils.hasRole("ADMIN")
+                && !SecurityUtils.hasRole("QUAN_TRI")) {
+            if (SecurityUtils.hasRole("DOCTOR") || SecurityUtils.hasRole("BAC_SI")) {
+                Long doctorPersonId = SecurityUtils.getCurrentPersonId();
+                if (record.getAssignedDoctorId() != null && !Objects.equals(record.getAssignedDoctorId(), doctorPersonId)) {
+                    throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                            "Chỉ bác sĩ phụ trách hồ sơ mới có quyền nhập kết quả cận lâm sàng");
+                }
+            } else {
+                throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                        "Không có quyền cập nhật kết quả cận lâm sàng");
+            }
+        }
         MedicalVisit visit = medicalVisitRepository.findById(req.getPhienKhamId())
                 .filter(v -> req.getRecordId().equals(v.getMedicalRecordId()))
                 .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND,
@@ -249,20 +269,24 @@ public class LabResultServiceImpl implements LabResultService {
         }
     }
 
-    /** Patients may only read lab results of their own medical records. */
+    /** Non-clinical callers may only read lab results of their own medical records. */
     private void checkPatientAccessToRecord(Long recordId) {
-        boolean isPatient = (SecurityUtils.hasRole("PATIENT") || SecurityUtils.hasRole("BENH_NHAN"))
-                && !SecurityUtils.hasRole("DOCTOR")
-                && !SecurityUtils.hasRole("BAC_SI")
-                && !SecurityUtils.hasRole("ADMIN")
-                && !SecurityUtils.hasRole("QUAN_TRI");
-        if (!isPatient || recordId == null) {
+        boolean isPrivilegedStaff = SecurityUtils.hasRole("DOCTOR")
+                || SecurityUtils.hasRole("BAC_SI")
+                || SecurityUtils.hasRole("ADMIN")
+                || SecurityUtils.hasRole("QUAN_TRI")
+                || SecurityUtils.hasRole("NURSE")
+                || SecurityUtils.hasRole("DIEU_DUONG");
+        if (isPrivilegedStaff) {
             return;
+        }
+        if (recordId == null) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
         }
         Long currentPersonId = SecurityUtils.getCurrentPersonId();
         MedicalRecord record = medicalRecordRepository.findById(recordId).orElse(null);
         Long ownerId = record == null ? null : record.getPatientId();
-        if (ownerId != null && !Objects.equals(ownerId, currentPersonId)) {
+        if (ownerId == null || !Objects.equals(ownerId, currentPersonId)) {
             throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
         }
     }

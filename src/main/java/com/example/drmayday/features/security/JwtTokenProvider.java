@@ -18,6 +18,12 @@ public interface JwtTokenProvider {
 
     Claims validateRefreshToken(String refreshToken);
 
+    default Claims consumeRefreshToken(String refreshToken) {
+        Claims claims = validateRefreshToken(refreshToken);
+        revokeRefreshToken(refreshToken);
+        return claims;
+    }
+
     void revokeRefreshToken(String refreshToken);
 
     default String generateToken(Long userId, String phone, String roleName) {

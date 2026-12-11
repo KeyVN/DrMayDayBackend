@@ -11,6 +11,7 @@ import com.example.drmayday.features.media.dto.AttachmentResponse;
 import com.example.drmayday.features.media.dto.ImageAttachmentResponse;
 import com.example.drmayday.features.media.service.impl.AttachmentServiceImpl;
 import com.example.drmayday.features.media.service.impl.AttachmentUrlSigner;
+import com.example.drmayday.repository.AnswerImageRepository;
 import com.example.drmayday.repository.AttachmentRepository;
 import com.example.drmayday.repository.LesionPhotoRepository;
 import com.example.drmayday.repository.MedicalRecordRepository;
@@ -47,6 +48,7 @@ class AttachmentServiceImplTest {
     @Mock private AttachmentRepository attachmentRepository;
     @Mock private MedicalRecordRepository medicalRecordRepository;
     @Mock private LesionPhotoRepository lesionPhotoRepository;
+    @Mock private AnswerImageRepository answerImageRepository;
     @Mock private UserAccountRepository userAccountRepository;
     @Mock private StorageService storageService;
     @Mock private AttachmentUrlSigner attachmentUrlSigner;
@@ -96,7 +98,7 @@ class AttachmentServiceImplTest {
             setSecurityUser(50L, "0912345678", "benh_nhan");
             mockUserAccount(50L, PATIENT_ID);
 
-            byte[] content2Mb = new byte[2 * 1024 * 1024];
+            byte[] content2Mb = jpegBytes(2 * 1024 * 1024);
             MockMultipartFile file = new MockMultipartFile("file", "skin_photo.jpg", "image/jpeg", content2Mb);
             MedicalRecord record = MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build();
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record));
@@ -130,14 +132,15 @@ class AttachmentServiceImplTest {
             setSecurityUser(3L, "0912345679", "bac_si");
             when(userAccountRepository.findById(3L)).thenReturn(Optional.empty());
 
-            MockMultipartFile file = new MockMultipartFile("file", "lab.pdf", "application/pdf", new byte[]{1, 2, 3});
+            byte[] pdfBytes = pdfBytes();
+            MockMultipartFile file = new MockMultipartFile("file", "lab.pdf", "application/pdf", pdfBytes);
             MedicalRecord record = MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build();
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record));
 
             StorageService.StoredFile storedFile = new StorageService.StoredFile(
                     "lab.pdf", "attachments/lab.pdf",
                     "http://localhost:9000/drmayday/attachments/lab.pdf",
-                    "pdf", "DOCUMENT", 3L
+                    "pdf", "DOCUMENT", pdfBytes.length
             );
             when(storageService.store(file)).thenReturn(storedFile);
             when(attachmentRepository.saveAndFlush(any(Attachment.class))).thenAnswer(inv -> {
@@ -156,7 +159,7 @@ class AttachmentServiceImplTest {
         @DisplayName("[Alternate Path] Exercises the attachment operation for the maximum file-size boundary")
         void createAttachment_exactSizeBoundary_returnsCreated() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
-            byte[] exact5Mb = new byte[5 * 1024 * 1024];
+            byte[] exact5Mb = pngBytes(5 * 1024 * 1024);
             MockMultipartFile file = new MockMultipartFile("file", "boundary.png", "image/png", exact5Mb);
             MedicalRecord record = MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build();
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record));
@@ -180,7 +183,7 @@ class AttachmentServiceImplTest {
         @DisplayName("[Exception Path] Exercises the attachment operation for a database save failure")
         void createAttachment_databaseSaveFailure_cleansUpFile() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
-            MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", new byte[]{1, 2});
+            MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", jpegBytes(4));
             MedicalRecord record = MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build();
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record));
             when(storageService.store(file)).thenReturn(new StorageService.StoredFile(
@@ -219,9 +222,35 @@ class AttachmentServiceImplTest {
         }
 
         @Test
+        @DisplayName("[Unhappy Path] Rejects disallowed extensions and forged magic bytes on createAttachment")
+        void createAttachment_disallowedTypeOrForgedMagicBytes_throwsInvalidParameterValue() {
+            MockMultipartFile htmlFile = new MockMultipartFile(
+                    "file", "payload.html", "text/html", "<script>alert(1)</script>".getBytes());
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createAttachment(htmlFile, "10", null, null)).getErrorCode());
+
+            MockMultipartFile svgFile = new MockMultipartFile(
+                    "file", "payload.svg", "image/svg+xml", "<svg onload=alert(1)>".getBytes());
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createAttachment(svgFile, "10", null, null)).getErrorCode());
+
+            MockMultipartFile forgedJpg = new MockMultipartFile(
+                    "file", "evil.jpg", "image/jpeg", "<script>alert(1)</script>".getBytes());
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createAttachment(forgedJpg, "10", null, null)).getErrorCode());
+
+            MockMultipartFile pdfAsPng = new MockMultipartFile(
+                    "file", "doc.png", "image/png", pdfBytes());
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createAttachment(pdfAsPng, "10", null, null)).getErrorCode());
+
+            verifyNoInteractions(storageService);
+        }
+
+        @Test
         @DisplayName("[Unhappy Path] Exercises the attachment operation for invalid parameters")
         void createAttachment_invalidParameters_throwsValidationError() {
-            MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", new byte[]{1});
+            MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", jpegBytes(4));
 
             assertEquals(ErrorCode.MISSING_REQUIRED_PARAMETER, assertThrows(AppException.class, () ->
                     attachmentService.createAttachment(file, null, null, null)).getErrorCode());
@@ -238,7 +267,7 @@ class AttachmentServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Exercises the attachment operation for a missing or foreign record")
         void createAttachment_missingOrForeignRecord_throwsExpectedError() {
-            MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", new byte[]{1});
+            MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", jpegBytes(4));
 
             when(medicalRecordRepository.findById(999L)).thenReturn(Optional.empty());
             assertEquals(ErrorCode.MEDICAL_RECORD_NOT_FOUND, assertThrows(AppException.class, () ->
@@ -364,6 +393,14 @@ class AttachmentServiceImplTest {
                     attachmentService.deleteAttachment("100")).getErrorCode());
             verify(attachmentRepository, never()).delete(any());
             verify(storageService, never()).delete(any());
+
+            when(lesionPhotoRepository.existsByAttachmentId(100L)).thenReturn(false);
+            when(answerImageRepository.existsByAttachmentId(100L)).thenReturn(true);
+
+            assertEquals(ErrorCode.ATTACHMENT_IN_USE, assertThrows(AppException.class, () ->
+                    attachmentService.deleteAttachment("100")).getErrorCode());
+            verify(attachmentRepository, never()).delete(any());
+            verify(storageService, never()).delete(any());
         }
 
         @Test
@@ -396,7 +433,7 @@ class AttachmentServiceImplTest {
         @DisplayName("[Happy Path] Uploads image without medical_record_id and maps ImageAttachmentResponse")
         void createImageAttachment_withoutMedicalRecordId_returnsCreated() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
-            byte[] content2Mb = new byte[2 * 1024 * 1024];
+            byte[] content2Mb = jpegBytes(2 * 1024 * 1024);
             MockMultipartFile file = new MockMultipartFile("file", "lesion.jpg", "image/jpeg", content2Mb);
 
             when(storageService.store(file)).thenReturn(new StorageService.StoredFile(
@@ -435,7 +472,7 @@ class AttachmentServiceImplTest {
         @DisplayName("[Happy Path] Uploads image with medical_record_id and accepts 10MB boundary and HEIC/WEBP")
         void createImageAttachment_withRecordAnd10MbBoundary_returnsCreated() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
-            byte[] exact10Mb = new byte[10 * 1024 * 1024];
+            byte[] exact10Mb = webpBytes(10 * 1024 * 1024);
             MockMultipartFile webpFile = new MockMultipartFile("file", "boundary.webp", "image/webp", exact10Mb);
             MedicalRecord record = MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build();
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record));
@@ -461,10 +498,10 @@ class AttachmentServiceImplTest {
             assertEquals("image/webp", res.getMimeType());
             assertNull(res.getCategory());
 
-            MockMultipartFile heicOctet = new MockMultipartFile("file", "ios_photo.heic", "application/octet-stream", new byte[]{1, 2});
+            MockMultipartFile heicOctet = new MockMultipartFile("file", "ios_photo.heic", "application/octet-stream", heicBytes());
             when(storageService.store(heicOctet)).thenReturn(new StorageService.StoredFile(
                     "ios_photo.heic", "attachments/h.heic", "/api/v1/image-attachments/107/content",
-                    "heic", "IMAGE", 2L
+                    "heic", "IMAGE", heicBytes().length
             ));
             when(attachmentRepository.saveAndFlush(any(Attachment.class))).thenAnswer(inv -> {
                 Attachment a = inv.getArgument(0);
@@ -500,11 +537,21 @@ class AttachmentServiceImplTest {
             assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
                     attachmentService.createImageAttachment(spoofedPdf, null, null, null, null, null)).getErrorCode());
 
-            MockMultipartFile validFile = new MockMultipartFile("file", "ok.png", "image/png", new byte[]{1, 2});
+            MockMultipartFile validFile = new MockMultipartFile("file", "ok.png", "image/png", pngBytes(16));
             assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
                     attachmentService.createImageAttachment(validFile, "abc", null, null, null, null)).getErrorCode());
             assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
                     attachmentService.createImageAttachment(validFile, null, null, null, "x".repeat(101), null)).getErrorCode());
+
+            MockMultipartFile forgedPng = new MockMultipartFile(
+                    "file", "fake.png", "image/png", "<script>alert(1)</script>".getBytes());
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(forgedPng, null, null, null, null, null)).getErrorCode());
+
+            MockMultipartFile pdfDisguisedAsPng = new MockMultipartFile(
+                    "file", "doc.png", "image/png", pdfBytes());
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, assertThrows(AppException.class, () ->
+                    attachmentService.createImageAttachment(pdfDisguisedAsPng, null, null, null, null, null)).getErrorCode());
 
             verifyNoInteractions(storageService);
 
@@ -523,7 +570,7 @@ class AttachmentServiceImplTest {
         @DisplayName("[Exception Path] Cleans up physical file if DB save fails")
         void createImageAttachment_dbFailure_cleansUpStoredFile() {
             mockUserAccount(PATIENT_ID, PATIENT_ID);
-            MockMultipartFile file = new MockMultipartFile("file", "fail.jpg", "image/jpeg", new byte[]{1, 2});
+            MockMultipartFile file = new MockMultipartFile("file", "fail.jpg", "image/jpeg", jpegBytes(4));
             when(storageService.store(file)).thenReturn(new StorageService.StoredFile(
                     "fail.jpg", "attachments/orphan-img.jpg", "http://localhost:8080/api/v1/image-attachments/1/content",
                     "jpg", "IMAGE", 2L
@@ -709,6 +756,52 @@ class AttachmentServiceImplTest {
                     serviceWithoutSigner.loadSignedImageAttachmentContent("88", 1800000000L, "sig")).getErrorCode());
             verifyNoInteractions(attachmentRepository, storageService);
         }
+    }
+
+    private static byte[] jpegBytes(int size) {
+        byte[] data = new byte[Math.max(size, 4)];
+        data[0] = (byte) 0xFF;
+        data[1] = (byte) 0xD8;
+        data[2] = (byte) 0xFF;
+        data[3] = (byte) 0xE0;
+        return data;
+    }
+
+    private static byte[] pngBytes(int size) {
+        byte[] data = new byte[Math.max(size, 8)];
+        byte[] sig = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        System.arraycopy(sig, 0, data, 0, sig.length);
+        return data;
+    }
+
+    private static byte[] webpBytes(int size) {
+        byte[] data = new byte[Math.max(size, 12)];
+        data[0] = 'R';
+        data[1] = 'I';
+        data[2] = 'F';
+        data[3] = 'F';
+        data[8] = 'W';
+        data[9] = 'E';
+        data[10] = 'B';
+        data[11] = 'P';
+        return data;
+    }
+
+    private static byte[] heicBytes() {
+        byte[] data = new byte[16];
+        data[4] = 'f';
+        data[5] = 't';
+        data[6] = 'y';
+        data[7] = 'p';
+        data[8] = 'h';
+        data[9] = 'e';
+        data[10] = 'i';
+        data[11] = 'c';
+        return data;
+    }
+
+    private static byte[] pdfBytes() {
+        return new byte[]{'%', 'P', 'D', 'F', '-', '1', '.', '4'};
     }
 
 }

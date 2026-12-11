@@ -25,10 +25,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class RoleServiceImpl implements RoleService {
+
+    private static final Set<String> SYSTEM_ROLES = Set.of("admin", "bac_si", "dieu_duong", "benh_nhan");
 
     private static final int ROLE_NAME_MAX_LENGTH = 50;
     private static final int DISPLAY_NAME_MAX_LENGTH = 100;
@@ -107,6 +110,11 @@ public class RoleServiceImpl implements RoleService {
         if (request.getRoleName() != null) {
             String roleName = request.getRoleName().trim();
             validateRoleName(roleName);
+            if (role.getName() != null
+                    && SYSTEM_ROLES.contains(role.getName().toLowerCase(Locale.ROOT))
+                    && !role.getName().equalsIgnoreCase(roleName)) {
+                throw new AppException(ErrorCode.SLIDE_CONFLICT, "Không thể đổi tên vai trò hệ thống mặc định");
+            }
             roleRepository.findByName(roleName)
                     .filter(existing -> !existing.getRoleId().equals(roleId))
                     .ifPresent(existing -> {
@@ -140,6 +148,9 @@ public class RoleServiceImpl implements RoleService {
     public void deleteRole(Long roleId) {
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new AppException(ErrorCode.ROLE_NOT_FOUND));
+        if (role.getName() != null && SYSTEM_ROLES.contains(role.getName().toLowerCase(Locale.ROOT))) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT, "Không thể xóa vai trò hệ thống mặc định");
+        }
         try {
             roleRepository.delete(role);
             roleRepository.flush();

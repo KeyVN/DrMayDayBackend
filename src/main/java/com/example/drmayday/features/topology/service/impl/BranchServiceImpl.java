@@ -10,9 +10,12 @@ import com.example.drmayday.features.topology.dto.UpdateBranchRequest;
 import com.example.drmayday.features.topology.service.BranchService;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.ClinicRoomRepository;
+import com.example.drmayday.repository.DepartmentRepository;
 import com.example.drmayday.repository.EmployeeRepository;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -30,13 +33,23 @@ public class BranchServiceImpl implements BranchService {
     private final BranchRepository branchRepository;
     private final ClinicRoomRepository clinicRoomRepository;
     private final EmployeeRepository employeeRepository;
+    private final @Nullable DepartmentRepository departmentRepository;
 
     public BranchServiceImpl(BranchRepository branchRepository,
                              ClinicRoomRepository clinicRoomRepository,
                              EmployeeRepository employeeRepository) {
+        this(branchRepository, clinicRoomRepository, employeeRepository, null);
+    }
+
+    @Autowired
+    public BranchServiceImpl(BranchRepository branchRepository,
+                             ClinicRoomRepository clinicRoomRepository,
+                             EmployeeRepository employeeRepository,
+                             @Nullable DepartmentRepository departmentRepository) {
         this.branchRepository = branchRepository;
         this.clinicRoomRepository = clinicRoomRepository;
         this.employeeRepository = employeeRepository;
+        this.departmentRepository = departmentRepository;
     }
 
     /**
@@ -126,7 +139,8 @@ public class BranchServiceImpl implements BranchService {
         Long branchId = branch.getBranchId();
 
         if (clinicRoomRepository.existsByBranchId(branchId)
-                || employeeRepository.existsByBranchId(branchId)) {
+                || employeeRepository.existsByBranchId(branchId)
+                || (departmentRepository != null && departmentRepository.existsByBranchId(branchId))) {
             throw new AppException(ErrorCode.BRANCH_HAS_DEPENDENCIES);
         }
 

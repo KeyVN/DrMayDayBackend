@@ -53,7 +53,7 @@ class ExamServiceImplTest {
             UserPrincipal principal = UserPrincipal.create(5L, 42L, "doctor", "DOCTOR");
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
-            when(recordRepository.findById(3L)).thenReturn(Optional.of(
+            when(recordRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(
                     MedicalRecord.builder().medicalRecordId(3L).medicalRecordType("CAP").build()));
             when(employeeRepository.existsById(42L)).thenReturn(true);
             when(visitRepository.findMaxVisitNumberByMedicalRecordId(3L)).thenReturn(2);
@@ -81,7 +81,7 @@ class ExamServiceImplTest {
             UserPrincipal principal = UserPrincipal.create(5L, 42L, "doctor", "DOCTOR");
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
-            when(recordRepository.findById(4L)).thenReturn(Optional.of(
+            when(recordRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(
                     MedicalRecord.builder().medicalRecordId(4L).medicalRecordType("MAN").build()));
             when(employeeRepository.existsById(42L)).thenReturn(true);
             when(visitRepository.findMaxVisitNumberByMedicalRecordId(4L)).thenReturn(0);
@@ -107,7 +107,7 @@ class ExamServiceImplTest {
             UserPrincipal principal = UserPrincipal.create(5L, 42L, "doctor", "DOCTOR");
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
-            when(recordRepository.findById(3L)).thenReturn(Optional.of(
+            when(recordRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(
                     MedicalRecord.builder().medicalRecordId(3L).medicalRecordType("CAP").build()));
             when(employeeRepository.existsById(42L)).thenReturn(true);
             when(visitRepository.existsByMedicalRecordIdAndVisitNumber(3L, 1)).thenReturn(true);
@@ -119,6 +119,24 @@ class ExamServiceImplTest {
 
             assertEquals(ErrorCode.DUPLICATE_EXAM_SEQUENCE, exception.getErrorCode());
             verify(visitRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path & Security] Closed record throws SLIDE_CONFLICT and unassigned doctor throws SLIDE_FORBIDDEN")
+        void createExam_closedRecordOrUnassignedDoctor_throwsExpectedError() {
+            UserPrincipal principal = UserPrincipal.create(5L, 42L, "doctor", "DOCTOR");
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+
+            when(recordRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(3L).medicalRecordType("CAP").status("completed").build()));
+            CreateExamRequest req = new CreateExamRequest();
+            req.setRecordId(3L);
+            assertEquals(ErrorCode.SLIDE_CONFLICT, assertThrows(AppException.class, () -> examService.createExam(req)).getErrorCode());
+
+            when(recordRepository.findByIdForUpdate(3L)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(3L).medicalRecordType("CAP").status("in_progress").assignedDoctorId(99L).build()));
+            assertEquals(ErrorCode.SLIDE_FORBIDDEN, assertThrows(AppException.class, () -> examService.createExam(req)).getErrorCode());
         }
     }
 

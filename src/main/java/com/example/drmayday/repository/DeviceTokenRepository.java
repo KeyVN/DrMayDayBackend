@@ -18,4 +18,8 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, Long> 
     @Modifying
     @Query("DELETE FROM DeviceToken d WHERE d.fcmToken = :fcmToken AND d.accountId <> :accountId")
     int deleteByFcmTokenAndAccountIdNot(@Param("fcmToken") String fcmToken, @Param("accountId") Long accountId);
+
+    @Modifying
+    @Query("DELETE FROM DeviceToken d WHERE d.accountId = :accountId AND d.fcmToken = :fcmToken")
+    int deleteByAccountIdAndFcmToken(@Param("accountId") Long accountId, @Param("fcmToken") String fcmToken);
 }

@@ -10,6 +10,7 @@ import com.example.drmayday.features.media.dto.AttachmentResponse;
 import com.example.drmayday.features.media.dto.ImageAttachmentResponse;
 import com.example.drmayday.features.media.service.AttachmentService;
 import com.example.drmayday.features.media.service.StorageService;
+import com.example.drmayday.repository.AnswerImageRepository;
 import com.example.drmayday.repository.AttachmentRepository;
 import com.example.drmayday.repository.LesionPhotoRepository;
 import com.example.drmayday.repository.MedicalRecordRepository;
@@ -21,8 +22,13 @@ import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -41,10 +47,21 @@ public class AttachmentServiceImpl implements AttachmentService {
     private static final Set<String> ALLOWED_IMAGE_EXTENSIONS = Set.of(
             "jpg", "jpeg", "png", "webp", "heic", "heif"
     );
+    private static final Set<String> ALLOWED_ATTACHMENT_MIME_TYPES = Set.of(
+            "image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic", "image/heif", "image/gif",
+            "application/pdf"
+    );
+    private static final Set<String> ALLOWED_ATTACHMENT_EXTENSIONS = Set.of(
+            "jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "pdf"
+    );
+    private static final Set<String> HEIF_BRANDS = Set.of(
+            "heic", "heix", "hevc", "hevx", "mif1", "msf1", "heif", "heis", "heim", "hevs", "hevm"
+    );
 
     private final AttachmentRepository attachmentRepository;
     private final MedicalRecordRepository medicalRecordRepository;
     private final LesionPhotoRepository lesionPhotoRepository;
+    private final AnswerImageRepository answerImageRepository;
     private final UserAccountRepository userAccountRepository;
     private final StorageService storageService;
     private final AttachmentUrlSigner attachmentUrlSigner;
@@ -55,19 +72,31 @@ public class AttachmentServiceImpl implements AttachmentService {
                                  UserAccountRepository userAccountRepository,
                                  StorageService storageService) {
         this(attachmentRepository, medicalRecordRepository, lesionPhotoRepository,
-                userAccountRepository, storageService, null);
+                null, userAccountRepository, storageService, null);
     }
 
-    @Autowired
     public AttachmentServiceImpl(AttachmentRepository attachmentRepository,
                                  MedicalRecordRepository medicalRecordRepository,
                                  LesionPhotoRepository lesionPhotoRepository,
                                  UserAccountRepository userAccountRepository,
                                  StorageService storageService,
                                  AttachmentUrlSigner attachmentUrlSigner) {
+        this(attachmentRepository, medicalRecordRepository, lesionPhotoRepository,
+                null, userAccountRepository, storageService, attachmentUrlSigner);
+    }
+
+    @Autowired
+    public AttachmentServiceImpl(AttachmentRepository attachmentRepository,
+                                 MedicalRecordRepository medicalRecordRepository,
+                                 LesionPhotoRepository lesionPhotoRepository,
+                                 AnswerImageRepository answerImageRepository,
+                                 UserAccountRepository userAccountRepository,
+                                 StorageService storageService,
+                                 AttachmentUrlSigner attachmentUrlSigner) {
         this.attachmentRepository = attachmentRepository;
         this.medicalRecordRepository = medicalRecordRepository;
         this.lesionPhotoRepository = lesionPhotoRepository;
+        this.answerImageRepository = answerImageRepository;
         this.userAccountRepository = userAccountRepository;
         this.storageService = storageService;
         this.attachmentUrlSigner = attachmentUrlSigner;
@@ -85,6 +114,8 @@ public class AttachmentServiceImpl implements AttachmentService {
         if (file.getSize() > MAX_FILE_SIZE_BYTES) {
             throw new AppException(ErrorCode.FILE_SIZE_EXCEEDS_LIMIT, "Dung lượng tệp vượt quá giới hạn 5MB");
         }
+        validateAttachmentFormat(file);
+        validateMagicBytes(file, true);
 
         Long recordId = parsePositiveId(recordIdStr, "record_id");
         String purpose = normalizeOptionalString(phanLoaiMucDich, MAX_PURPOSE_LENGTH, "phan_loai_muc_dich");
@@ -128,6 +159,10 @@ public class AttachmentServiceImpl implements AttachmentService {
             throw new AppException(ErrorCode.ATTACHMENT_IN_USE,
                     "Tệp đính kèm đang được sử dụng bởi ảnh tổn thương");
         }
+        if (answerImageRepository != null && answerImageRepository.existsByAttachmentId(attachmentId)) {
+            throw new AppException(ErrorCode.ATTACHMENT_IN_USE,
+                    "Tệp đính kèm đang được sử dụng trong câu trả lời hồ sơ");
+        }
 
         String storagePath = attachment.getStoragePath();
         try {
@@ -138,7 +173,16 @@ public class AttachmentServiceImpl implements AttachmentService {
                     "Tệp đính kèm đang được sử dụng bởi ảnh tổn thương");
         }
 
-        storageService.delete(storagePath);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    storageService.delete(storagePath);
+                }
+            });
+        } else {
+            storageService.delete(storagePath);
+        }
     }
 
     @Override
@@ -156,6 +200,7 @@ public class AttachmentServiceImpl implements AttachmentService {
             throw new AppException(ErrorCode.FILE_SIZE_EXCEEDS_LIMIT, "Dung lượng tệp vượt quá giới hạn 10MB");
         }
         validateImageFormat(file);
+        validateMagicBytes(file, false);
 
         Long medicalRecordId = (medicalRecordIdStr != null && !medicalRecordIdStr.isBlank())
                 ? parsePositiveId(medicalRecordIdStr, "medical_record_id")
@@ -248,6 +293,18 @@ public class AttachmentServiceImpl implements AttachmentService {
                                          String purposeCategory,
                                          String description) {
         StorageService.StoredFile storedFile = storageService.store(file);
+        boolean rollbackHookRegistered = false;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == TransactionSynchronization.STATUS_ROLLED_BACK) {
+                        storageService.delete(storedFile.storagePath());
+                    }
+                }
+            });
+            rollbackHookRegistered = true;
+        }
         OffsetDateTime now = OffsetDateTime.now();
         String resolvedMediaType = (mediaTypeOverride != null && !mediaTypeOverride.isBlank())
                 ? mediaTypeOverride
@@ -272,7 +329,9 @@ public class AttachmentServiceImpl implements AttachmentService {
 
             return attachmentRepository.saveAndFlush(attachment);
         } catch (RuntimeException ex) {
-            storageService.delete(storedFile.storagePath());
+            if (!rollbackHookRegistered) {
+                storageService.delete(storedFile.storagePath());
+            }
             throw ex;
         }
     }
@@ -315,6 +374,111 @@ public class AttachmentServiceImpl implements AttachmentService {
         if (!ALLOWED_IMAGE_EXTENSIONS.contains(extension)) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
                     "Định dạng tệp không hợp lệ. Chỉ chấp nhận ảnh JPEG, PNG, WEBP hoặc HEIC");
+        }
+    }
+
+    private void validateAttachmentFormat(MultipartFile file) {
+        String normalizedMime = normalizeMimeType(file.getContentType());
+        String extension = extractLowerExtension(file.getOriginalFilename());
+
+        if (normalizedMime != null && !"application/octet-stream".equals(normalizedMime)) {
+            if (!ALLOWED_ATTACHMENT_MIME_TYPES.contains(normalizedMime)
+                    || (!extension.isEmpty() && !ALLOWED_ATTACHMENT_EXTENSIONS.contains(extension))) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                        "Định dạng tệp không hợp lệ. Chỉ chấp nhận ảnh (JPEG, PNG, WEBP, HEIC, GIF) hoặc PDF");
+            }
+            return;
+        }
+
+        if (!ALLOWED_ATTACHMENT_EXTENSIONS.contains(extension)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Định dạng tệp không hợp lệ. Chỉ chấp nhận ảnh (JPEG, PNG, WEBP, HEIC, GIF) hoặc PDF");
+        }
+    }
+
+    private void validateMagicBytes(MultipartFile file, boolean allowPdf) {
+        byte[] header = new byte[16];
+        int bytesRead;
+        try (InputStream is = file.getInputStream()) {
+            bytesRead = is.readNBytes(header, 0, header.length);
+        } catch (IOException ex) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Không thể đọc nội dung tệp tải lên");
+        }
+
+        DetectedFormat detected = detectMagicFormat(header, bytesRead);
+        if (detected == null || (detected == DetectedFormat.PDF && !allowPdf)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Nội dung tệp không hợp lệ hoặc không khớp định dạng");
+        }
+
+        String extension = extractLowerExtension(file.getOriginalFilename());
+        if (!extension.isEmpty() && !detected.matchesExtension(extension)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Nội dung tệp không khớp với phần mở rộng của tệp");
+        }
+
+        String normalizedMime = normalizeMimeType(file.getContentType());
+        if (normalizedMime != null && !"application/octet-stream".equals(normalizedMime)
+                && !detected.matchesMime(normalizedMime)) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Nội dung tệp không khớp với loại MIME khai báo");
+        }
+    }
+
+    private static DetectedFormat detectMagicFormat(byte[] b, int len) {
+        if (len >= 3 && b[0] == (byte) 0xFF && b[1] == (byte) 0xD8 && b[2] == (byte) 0xFF) {
+            return DetectedFormat.JPEG;
+        }
+        if (len >= 8
+                && b[0] == (byte) 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47
+                && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A) {
+            return DetectedFormat.PNG;
+        }
+        if (len >= 12
+                && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
+            return DetectedFormat.WEBP;
+        }
+        if (len >= 6) {
+            String gifHeader = new String(b, 0, 6, StandardCharsets.US_ASCII);
+            if ("GIF87a".equals(gifHeader) || "GIF89a".equals(gifHeader)) {
+                return DetectedFormat.GIF;
+            }
+        }
+        if (len >= 12 && b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p') {
+            String brand = new String(b, 8, 4, StandardCharsets.US_ASCII).toLowerCase(Locale.ROOT);
+            if (HEIF_BRANDS.contains(brand)) {
+                return DetectedFormat.HEIF;
+            }
+        }
+        if (len >= 5 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F' && b[4] == '-') {
+            return DetectedFormat.PDF;
+        }
+        return null;
+    }
+
+    private enum DetectedFormat {
+        JPEG(Set.of("jpg", "jpeg"), Set.of("image/jpeg", "image/jpg")),
+        PNG(Set.of("png"), Set.of("image/png")),
+        WEBP(Set.of("webp"), Set.of("image/webp")),
+        GIF(Set.of("gif"), Set.of("image/gif")),
+        HEIF(Set.of("heic", "heif"), Set.of("image/heic", "image/heif")),
+        PDF(Set.of("pdf"), Set.of("application/pdf"));
+
+        private final Set<String> extensions;
+        private final Set<String> mimeTypes;
+
+        DetectedFormat(Set<String> extensions, Set<String> mimeTypes) {
+            this.extensions = extensions;
+            this.mimeTypes = mimeTypes;
+        }
+
+        boolean matchesExtension(String extension) {
+            return extensions.contains(extension);
+        }
+
+        boolean matchesMime(String mimeType) {
+            return mimeTypes.contains(mimeType);
         }
     }
 

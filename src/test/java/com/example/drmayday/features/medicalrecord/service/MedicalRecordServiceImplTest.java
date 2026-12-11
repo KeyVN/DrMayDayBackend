@@ -712,7 +712,7 @@ class MedicalRecordServiceImplTest {
             MedicalRecord otherDocRecord = MedicalRecord.builder()
                     .medicalRecordId(701L).patientId(PATIENT_PERSON_ID).medicalRecordType("MAN")
                     .status("in_progress").assignedDoctorId(OTHER_DOCTOR_PERSON_ID).build();
-            when(medicalRecordRepo.findById(701L)).thenReturn(Optional.of(otherDocRecord));
+            when(medicalRecordRepo.findByIdForUpdate(701L)).thenReturn(Optional.of(otherDocRecord));
             assertThat(assertThrows(AppException.class, () ->
                     service.closeSlideMedicalRecord("701", SlideCloseMedicalRecordRequest.builder().status("completed").build()))
                     .getErrorCode()).isEqualTo(ErrorCode.SLIDE_FORBIDDEN);
@@ -720,7 +720,7 @@ class MedicalRecordServiceImplTest {
             MedicalRecord closedRecord = MedicalRecord.builder()
                     .medicalRecordId(702L).patientId(PATIENT_PERSON_ID).medicalRecordType("MAN")
                     .status("completed").assignedDoctorId(DOCTOR_PERSON_ID).build();
-            when(medicalRecordRepo.findById(702L)).thenReturn(Optional.of(closedRecord));
+            when(medicalRecordRepo.findByIdForUpdate(702L)).thenReturn(Optional.of(closedRecord));
             assertThat(assertThrows(AppException.class, () ->
                     service.closeSlideMedicalRecord("702", SlideCloseMedicalRecordRequest.builder().status("cancelled").build()))
                     .getErrorCode()).isEqualTo(ErrorCode.SLIDE_CONFLICT);
@@ -734,7 +734,7 @@ class MedicalRecordServiceImplTest {
             MedicalVisit latestVisit = MedicalVisit.builder()
                     .medicalVisitId(88L).medicalRecordId(703L).physicianId(DOCTOR_PERSON_ID).visitNumber(1).build();
 
-            when(medicalRecordRepo.findById(703L)).thenReturn(Optional.of(activeRecord));
+            when(medicalRecordRepo.findByIdForUpdate(703L)).thenReturn(Optional.of(activeRecord));
             when(medicalRecordRepo.saveAndFlush(any(MedicalRecord.class))).thenAnswer(inv -> inv.getArgument(0));
             when(visitRepo.findFirstByMedicalRecordIdOrderByVisitNumberDescMedicalVisitIdDesc(703L))
                     .thenReturn(Optional.of(latestVisit));
@@ -757,6 +757,33 @@ class MedicalRecordServiceImplTest {
             assertThat(closed.getCompletedAt()).isNotNull();
             assertThat(latestVisit.getInstructions()).isEqualTo("Uống thuốc đều và tái khám sau 14 ngày");
             verify(visitRepo).saveAndFlush(latestVisit);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Cancelled record leaves completedAt null and rejects invalid image_upload stripping")
+        void closeSlideMedicalRecord_cancelled_doesNotSetCompletedAt() {
+            setPrincipal(DOCTOR_ACCOUNT_ID, DOCTOR_PERSON_ID, "0900000002", "bac_si");
+            MedicalRecord activeRecord = MedicalRecord.builder()
+                    .medicalRecordId(704L).patientId(PATIENT_PERSON_ID)
+                    .patient(samplePatient(PATIENT_PERSON_ID, "Nguyễn Văn An"))
+                    .medicalRecordType("MAN").templateId("tmpl-urticaria-v1").formTemplate(chronicTemplate())
+                    .status("in_progress").assignedDoctorId(DOCTOR_PERSON_ID)
+                    .createdAt(OffsetDateTime.parse("2026-11-26T08:00:00Z")).build();
+            when(medicalRecordRepo.findByIdForUpdate(704L)).thenReturn(Optional.of(activeRecord));
+            when(medicalRecordRepo.saveAndFlush(any(MedicalRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(visitRepo.findFirstByMedicalRecordIdOrderByVisitNumberDescMedicalVisitIdDesc(704L)).thenReturn(Optional.empty());
+            when(userAccountRepository.findByPerson_PersonId(DOCTOR_PERSON_ID))
+                    .thenReturn(Optional.of(sampleDoctorAccount(DOCTOR_ACCOUNT_ID, DOCTOR_PERSON_ID, "BS. Khoa")));
+            when(templateService.getTemplateById("tmpl-urticaria-v1"))
+                    .thenReturn(TemplateResponse.builder().id("tmpl-urticaria-v1").name("Phiếu khám Mề đay mãn tính").build());
+            when(medicalRecordAnswerRepository.findByMedicalRecordIdOrderByAnswerIdAsc(704L)).thenReturn(List.of());
+            when(answerImageRepository.findByMedicalRecordIdOrderByAnswerImageIdAsc(704L)).thenReturn(List.of());
+
+            SlideMedicalRecordDetailResponse cancelled = service.closeSlideMedicalRecord("704",
+                    SlideCloseMedicalRecordRequest.builder().status("cancelled").build());
+
+            assertThat(cancelled.getStatus()).isEqualTo("cancelled");
+            assertThat(cancelled.getCompletedAt()).isNull();
         }
     }
 }

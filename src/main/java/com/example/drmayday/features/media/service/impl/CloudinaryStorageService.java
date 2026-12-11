@@ -14,6 +14,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -28,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -63,7 +65,15 @@ public class CloudinaryStorageService implements StorageService {
             RestClient.Builder restClientBuilder,
             StorageProperties properties,
             @Nullable AttachmentUrlSigner attachmentUrlSigner) {
-        this(restClientBuilder, properties, attachmentUrlSigner, Clock.systemUTC());
+        this(configureTimeouts(restClientBuilder), properties, attachmentUrlSigner, Clock.systemUTC());
+    }
+
+    private static RestClient.Builder configureTimeouts(RestClient.Builder builder) {
+        Objects.requireNonNull(builder, "restClientBuilder must not be null");
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(10));
+        requestFactory.setReadTimeout(Duration.ofSeconds(30));
+        return builder.clone().requestFactory(requestFactory);
     }
 
     CloudinaryStorageService(

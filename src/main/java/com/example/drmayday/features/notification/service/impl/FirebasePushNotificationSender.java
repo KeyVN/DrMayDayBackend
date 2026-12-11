@@ -25,6 +25,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -50,15 +53,25 @@ public class FirebasePushNotificationSender implements PushNotificationSender {
     private final @Nullable FirebaseMessaging firebaseMessaging;
     private final DeviceTokenRepository deviceTokenRepository;
     private final PushNotificationSender fallbackSender;
+    private final @Nullable TransactionTemplate requiresNewTx;
 
     @Autowired
     public FirebasePushNotificationSender(
             @Value("${app.fcm.credentials-json:}") String credentialsJson,
             DeviceTokenRepository deviceTokenRepository,
-            LoggingPushNotificationSender fallbackSender) {
+            LoggingPushNotificationSender fallbackSender,
+            @Autowired(required = false) @Nullable PlatformTransactionManager transactionManager) {
         this.deviceTokenRepository = deviceTokenRepository;
         this.fallbackSender = fallbackSender;
         this.firebaseMessaging = initializeFirebaseMessaging(credentialsJson);
+        this.requiresNewTx = createRequiresNewTx(transactionManager);
+    }
+
+    FirebasePushNotificationSender(
+            @Value("${app.fcm.credentials-json:}") String credentialsJson,
+            DeviceTokenRepository deviceTokenRepository,
+            LoggingPushNotificationSender fallbackSender) {
+        this(credentialsJson, deviceTokenRepository, fallbackSender, null);
     }
 
     FirebasePushNotificationSender(
@@ -68,6 +81,16 @@ public class FirebasePushNotificationSender implements PushNotificationSender {
         this.firebaseMessaging = firebaseMessaging;
         this.deviceTokenRepository = deviceTokenRepository;
         this.fallbackSender = fallbackSender;
+        this.requiresNewTx = null;
+    }
+
+    private static @Nullable TransactionTemplate createRequiresNewTx(@Nullable PlatformTransactionManager transactionManager) {
+        if (transactionManager == null) {
+            return null;
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template;
     }
 
     boolean isLiveFcmActive() {
@@ -141,8 +164,7 @@ public class FirebasePushNotificationSender implements PushNotificationSender {
                 if (sendResponse != null && !sendResponse.isSuccessful()) {
                     FirebaseMessagingException ex = sendResponse.getException();
                     MessagingErrorCode errorCode = ex != null ? ex.getMessagingErrorCode() : null;
-                    if (errorCode == MessagingErrorCode.UNREGISTERED
-                            || errorCode == MessagingErrorCode.INVALID_ARGUMENT) {
+                    if (errorCode == MessagingErrorCode.UNREGISTERED) {
                         staleTokens.add(batch.get(i));
                     } else {
                         log.warn("[FCM] Failed token delivery for accountId={}, notificationId={}, errorCode={}, msg={}",
@@ -172,7 +194,11 @@ public class FirebasePushNotificationSender implements PushNotificationSender {
             return;
         }
         try {
-            deviceTokenRepository.deleteAll(staleTokens);
+            if (requiresNewTx != null) {
+                requiresNewTx.executeWithoutResult(status -> deviceTokenRepository.deleteAllInBatch(staleTokens));
+            } else {
+                deviceTokenRepository.deleteAllInBatch(staleTokens);
+            }
             log.info("[FCM] Cleaned up {} stale device token(s) for accountId={}", staleTokens.size(), accountId);
         } catch (Exception ex) {
             log.warn("[FCM] Failed to clean up {} stale device token(s) for accountId={}: {}",

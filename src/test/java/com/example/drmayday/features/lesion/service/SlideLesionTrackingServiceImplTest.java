@@ -687,5 +687,44 @@ class SlideLesionTrackingServiceImplTest {
             assertThat(res.getItchScore()).isEqualTo(8);
             assertThat(res.getAnnotatedUrl()).isNull();
         }
+
+        @Test
+        @DisplayName("[Unhappy Path] Rejects non-HTTP(S) annotated_url schemes to prevent stored XSS")
+        void createAndUpdatePhoto_nonHttpAnnotatedUrl_throwsInvalidParameterValue() {
+            SkinLesionEpisode ep = SkinLesionEpisode.builder()
+                    .skinLesionEpisodeId(EPISODE_ID)
+                    .patientId(PATIENT_PERSON_ID)
+                    .medicalRecordId(RECORD_CAP_ID)
+                    .build();
+            LesionLocation loc = LesionLocation.builder()
+                    .lesionLocationId(LOCATION_ID)
+                    .skinLesionEpisodeId(EPISODE_ID)
+                    .build();
+            when(lesionLocationRepository.findById(LOCATION_ID)).thenReturn(Optional.of(loc));
+            when(skinLesionEpisodeRepository.findById(EPISODE_ID)).thenReturn(Optional.of(ep));
+            when(medicalRecordRepository.findById(RECORD_CAP_ID))
+                    .thenReturn(Optional.of(record(RECORD_CAP_ID, PATIENT_PERSON_ID, "CAP", "in_progress")));
+
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE, () -> service.createPhoto(SlideLesionPhotoRequest.builder()
+                    .locationId(String.valueOf(LOCATION_ID))
+                    .attachmentId(String.valueOf(ATTACHMENT_ID))
+                    .milestone("start")
+                    .takenAt(OffsetDateTime.now())
+                    .itchScore(4).painScore(1).burnScore(0)
+                    .annotatedUrl("javascript:alert(1)")
+                    .build()));
+
+            LesionPhoto existing = LesionPhoto.builder()
+                    .photoId(PHOTO_ID)
+                    .lesionLocationId(LOCATION_ID)
+                    .skinLesionEpisodeId(EPISODE_ID)
+                    .attachmentId(ATTACHMENT_ID)
+                    .build();
+            when(lesionPhotoRepository.findById(PHOTO_ID)).thenReturn(Optional.of(existing));
+
+            SlideLesionPhotoRequest updateReq = new SlideLesionPhotoRequest();
+            updateReq.setAnnotatedUrl("data:text/html,<script>alert(1)</script>");
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE, () -> service.updatePhoto(String.valueOf(PHOTO_ID), updateReq));
+        }
     }
 }

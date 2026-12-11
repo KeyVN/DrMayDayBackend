@@ -1,5 +1,6 @@
 package com.example.drmayday.features.admin.dto;
 
+import com.example.drmayday.entity.Branch;
 import com.example.drmayday.entity.Employee;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -9,7 +10,11 @@ public record UpdatedAdminStaffResponse(
         @JsonProperty("branch_name") String branchName) {
 
     public static UpdatedAdminStaffResponse from(Employee employee) {
+        return from(employee, employee.getBranch());
+    }
+
+    public static UpdatedAdminStaffResponse from(Employee employee, Branch branch) {
         return new UpdatedAdminStaffResponse(employee.getEmployeeId(), employee.getBranchId(),
-                employee.getBranch() == null ? null : employee.getBranch().getName());
+                branch == null ? null : branch.getName());
     }
 }

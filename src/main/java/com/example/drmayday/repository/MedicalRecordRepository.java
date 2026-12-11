@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface MedicalRecordRepository extends JpaRepository<MedicalRecord, Long> {
@@ -25,6 +26,18 @@ public interface MedicalRecordRepository extends JpaRepository<MedicalRecord, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM MedicalRecord m WHERE m.medicalRecordId = :recordId")
     Optional<MedicalRecord> findByIdForUpdate(@Param("recordId") Long recordId);
+
+    @Query("""
+            SELECT DISTINCT m.patientId
+            FROM MedicalRecord m
+            WHERE UPPER(m.medicalRecordType) = UPPER(:recordType)
+              AND LOWER(m.status) IN :statuses
+              AND m.patientId IS NOT NULL
+            ORDER BY m.patientId ASC
+            """)
+    List<Long> findDistinctPatientIdsByTypeAndStatuses(
+            @Param("recordType") String recordType,
+            @Param("statuses") Collection<String> statuses);
 
     @Query("SELECT m FROM MedicalRecord m WHERE " +
            "(:patientId IS NULL OR m.patientId = :patientId) AND " +

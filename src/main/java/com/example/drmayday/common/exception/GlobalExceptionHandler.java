@@ -1,6 +1,8 @@
 package com.example.drmayday.common.exception;
 import com.example.drmayday.common.dto.BaseResponse;
 
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -8,6 +10,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -15,6 +19,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import java.util.Locale;
 
 /**
  * Centralized exception handler that standardizes error responses across the system.
@@ -39,22 +46,67 @@ public class GlobalExceptionHandler {
         FieldError fieldError = ex.getBindingResult().getFieldError();
 
         if (fieldError != null) {
-            String defaultMessage = fieldError.getDefaultMessage();
-            if ("2004".equals(defaultMessage)) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(BaseResponse.error(ErrorCode.INVALID_PHONE_NUMBER_FORMAT.getCode(),
-                                ErrorCode.INVALID_PHONE_NUMBER_FORMAT.getMessage()));
-            }
-            if ("2003".equals(defaultMessage)) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(BaseResponse.error(ErrorCode.INVALID_PARAMETER_VALUE.getCode(),
-                                ErrorCode.INVALID_PARAMETER_VALUE.getMessage()));
-            }
+            return buildValidationErrorResponse(fieldError.getDefaultMessage(), fieldError.getCode());
         }
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(BaseResponse.error(ErrorCode.MISSING_REQUIRED_PARAMETER.getCode(),
                         ErrorCode.MISSING_REQUIRED_PARAMETER.getMessage()));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<BaseResponse<Void>> handleConstraintViolationException(ConstraintViolationException ex) {
+        log.warn("Constraint validation failed: {}", ex.getMessage());
+        ConstraintViolation<?> violation = ex.getConstraintViolations().stream().findFirst().orElse(null);
+        if (violation != null) {
+            String constraintCode = violation.getConstraintDescriptor() != null
+                    && violation.getConstraintDescriptor().getAnnotation() != null
+                    ? violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName()
+                    : null;
+            return buildValidationErrorResponse(violation.getMessage(), constraintCode);
+        }
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(BaseResponse.error(ErrorCode.INVALID_PARAMETER_VALUE.getCode(),
+                        ErrorCode.INVALID_PARAMETER_VALUE.getMessage()));
+    }
+
+    private ResponseEntity<BaseResponse<Void>> buildValidationErrorResponse(String defaultMessage, String constraintCode) {
+        if ("2004".equals(defaultMessage)) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(BaseResponse.error(ErrorCode.INVALID_PHONE_NUMBER_FORMAT.getCode(),
+                            ErrorCode.INVALID_PHONE_NUMBER_FORMAT.getMessage()));
+        }
+        if ("2003".equals(defaultMessage)) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(BaseResponse.error(ErrorCode.INVALID_PARAMETER_VALUE.getCode(),
+                            ErrorCode.INVALID_PARAMETER_VALUE.getMessage()));
+        }
+        if ("2001".equals(defaultMessage)) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(BaseResponse.error(ErrorCode.MISSING_REQUIRED_PARAMETER.getCode(),
+                            ErrorCode.MISSING_REQUIRED_PARAMETER.getMessage()));
+        }
+
+        boolean isRequiredConstraint = "NotBlank".equals(constraintCode)
+                || "NotNull".equals(constraintCode)
+                || "NotEmpty".equals(constraintCode);
+        ErrorCode targetCode = isRequiredConstraint
+                ? ErrorCode.MISSING_REQUIRED_PARAMETER
+                : ErrorCode.INVALID_PARAMETER_VALUE;
+        String resolvedMessage = resolveValidationMessage(defaultMessage, targetCode.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(BaseResponse.error(targetCode.getCode(), resolvedMessage));
+    }
+
+    private String resolveValidationMessage(String rawMessage, String defaultMessage) {
+        if (rawMessage == null || rawMessage.isBlank()) {
+            return defaultMessage;
+        }
+        String normalized = rawMessage.trim().toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("must ") || normalized.startsWith("size must ")) {
+            return defaultMessage;
+        }
+        return rawMessage.trim();
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -151,15 +203,78 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     public ResponseEntity<BaseResponse<Void>> handleDataIntegrityViolationException(org.springframework.dao.DataIntegrityViolationException ex) {
         log.warn("Database integrity constraint violation: {}", ex.getMessage(), ex);
-        String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase() : "";
-        if (msg.contains("duplicate key") || msg.contains("unique constraint") || msg.contains("violates unique") || msg.contains("uq_") || (msg.contains("unique") && msg.contains("constraint"))) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(BaseResponse.error(ErrorCode.USER_PHONE_ALREADY_EXISTS.getCode(),
-                            ErrorCode.USER_PHONE_ALREADY_EXISTS.getMessage()));
+        String constraintName = extractConstraintName(ex);
+        String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase(Locale.ROOT) : "";
+        boolean isUniqueViolation = (constraintName != null && constraintName.startsWith("uq_"))
+                || msg.contains("duplicate key")
+                || msg.contains("unique constraint")
+                || msg.contains("violates unique")
+                || msg.contains("uq_")
+                || (msg.contains("unique") && msg.contains("constraint"));
+        if (isUniqueViolation) {
+            return mapUniqueConstraintViolation(constraintName, msg);
         }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(BaseResponse.error(ErrorCode.INVALID_PARAMETER_VALUE.getCode(),
                         ErrorCode.INVALID_PARAMETER_VALUE.getMessage()));
+    }
+
+    private ResponseEntity<BaseResponse<Void>> mapUniqueConstraintViolation(String constraintName, String lowerMsg) {
+        String key = constraintName != null ? constraintName.toLowerCase(Locale.ROOT) : lowerMsg;
+        if (key.contains("uq_tai_khoan_nguoi")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(BaseResponse.error(ErrorCode.PERSON_ALREADY_HAS_USER_ACCOUNT.getCode(),
+                            ErrorCode.PERSON_ALREADY_HAS_USER_ACCOUNT.getMessage()));
+        }
+        if (key.contains("uq_benh_nhan_ma_his")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(BaseResponse.error(ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS.getCode(),
+                            ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS.getMessage()));
+        }
+        if (key.contains("uq_vai_tro_ten")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(BaseResponse.error(ErrorCode.ROLE_ALREADY_EXISTS.getCode(),
+                            ErrorCode.ROLE_ALREADY_EXISTS.getMessage()));
+        }
+        if (key.contains("uq_quyen_han_ten")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(BaseResponse.error(ErrorCode.PERMISSION_ALREADY_EXISTS.getCode(),
+                            ErrorCode.PERMISSION_ALREADY_EXISTS.getMessage()));
+        }
+        if (key.contains("uq_phienkham_lan_kham")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(BaseResponse.error(ErrorCode.DUPLICATE_EXAM_SEQUENCE.getCode(),
+                            ErrorCode.DUPLICATE_EXAM_SEQUENCE.getMessage()));
+        }
+        if (key.contains("uq_nhatkyuas_benhnhan_ngay")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(BaseResponse.error(ErrorCode.UAS7_RECORD_ALREADY_EXISTS_TODAY.getCode(),
+                            ErrorCode.UAS7_RECORD_ALREADY_EXISTS_TODAY.getMessage()));
+        }
+        if (key.contains("uq_nguoi_email_lower")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(BaseResponse.error(ErrorCode.SLIDE_CONFLICT.getCode(), "Email đã được sử dụng"));
+        }
+        if (key.contains("so_dien_thoai") || key.contains("phone")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(BaseResponse.error(ErrorCode.USER_PHONE_ALREADY_EXISTS.getCode(),
+                            ErrorCode.USER_PHONE_ALREADY_EXISTS.getMessage()));
+        }
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(BaseResponse.error(ErrorCode.SLIDE_CONFLICT.getCode(),
+                        "Dữ liệu bị trùng lặp hoặc xung đột"));
+    }
+
+    private String extractConstraintName(Throwable ex) {
+        Throwable cursor = ex;
+        while (cursor != null) {
+            if (cursor instanceof org.hibernate.exception.ConstraintViolationException cve
+                    && cve.getConstraintName() != null) {
+                return cve.getConstraintName();
+            }
+            cursor = cursor.getCause();
+        }
+        return null;
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
@@ -194,6 +309,28 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(BaseResponse.error(ErrorCode.MISSING_REQUIRED_PARAMETER.getCode(),
                         ErrorCode.MISSING_REQUIRED_PARAMETER.getMessage()));
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<BaseResponse<Void>> handleNoResourceFoundException(NoResourceFoundException ex) {
+        log.warn("Endpoint or static resource not found: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(BaseResponse.error(ErrorCode.RESOURCE_NOT_FOUND.getCode(),
+                        ErrorCode.RESOURCE_NOT_FOUND.getMessage()));
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<BaseResponse<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+        log.warn("HTTP method not supported: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(BaseResponse.error("405", "Phương thức HTTP không được hỗ trợ"));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<BaseResponse<Void>> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        log.warn("Unsupported media type: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(BaseResponse.error("415", "Định dạng dữ liệu không được hỗ trợ"));
     }
 
     @ExceptionHandler(Exception.class)

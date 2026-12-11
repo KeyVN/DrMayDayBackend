@@ -48,6 +48,9 @@ public class DepartmentServiceImpl implements DepartmentService {
             throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
         }
         String name = requireDepartmentName(req.getName());
+        if (departmentRepository.existsByBranchIdAndNameIgnoreCase(branchId, name)) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT, "Tên khoa đã tồn tại trong chi nhánh này");
+        }
         Department department = Department.builder()
                 .branchId(branchId)
                 .name(name)
@@ -94,7 +97,12 @@ public class DepartmentServiceImpl implements DepartmentService {
             if (req.getName().isBlank()) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
             }
-            department.setName(req.getName().trim());
+            String trimmedName = req.getName().trim();
+            if (departmentRepository.existsByBranchIdAndNameIgnoreCaseAndDepartmentIdNot(
+                    department.getBranchId(), trimmedName, departmentId)) {
+                throw new AppException(ErrorCode.SLIDE_CONFLICT, "Tên khoa đã tồn tại trong chi nhánh này");
+            }
+            department.setName(trimmedName);
         }
         if (req.isDescriptionProvided()) {
             department.setDescription(normalizeDescription(req.getDescription()));

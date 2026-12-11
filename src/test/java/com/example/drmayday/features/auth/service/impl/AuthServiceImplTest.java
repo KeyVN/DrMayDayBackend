@@ -45,6 +45,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -140,8 +141,8 @@ class AuthServiceImplTest {
                     .displayName("Bệnh nhân")
                     .build();
             when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
+            when(personRepository.existsByPhoneNumber(PHONE)).thenReturn(false);
             when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
             when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(invocation -> {
                 Person saved = invocation.getArgument(0);
@@ -206,8 +207,8 @@ class AuthServiceImplTest {
         void signup_omittedRoleAndConfirmPassword_registersAsPatient() {
             Role patientRole = patientRole();
             when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
+            when(personRepository.existsByPhoneNumber(PHONE)).thenReturn(false);
             when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
             when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(invocation -> {
                 Person saved = invocation.getArgument(0);
@@ -233,74 +234,21 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Existing Person without account or Patient creates missing Patient and attaches account")
-        void signup_existingPersonWithoutAccountOrPatient_createsPatientAndAttachesAccount() {
-            Person existingPerson = Person.builder()
-                    .personId(15L)
-                    .fullName("Hồ Sơ Quầy")
-                    .phoneNumber(PHONE)
-                    .build();
-            Role patientRole = patientRole();
+        @DisplayName("[Unhappy Path] Existing Person without UserAccount is rejected with SLIDE_CONFLICT to prevent account takeover")
+        void signup_existingPersonWithoutAccount_throwsSlideConflict() {
             when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.of(existingPerson));
-            when(userAccountRepository.existsByPerson_PersonId(15L)).thenReturn(false);
-            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
-            when(patientRepository.existsById(15L)).thenReturn(false);
-            when(patientRepository.saveAndFlush(any(Patient.class))).thenAnswer(invocation -> invocation.getArgument(0));
-            when(passwordEncoder.encode("Password@123")).thenReturn("encoded:Password@123");
-            when(userAccountRepository.saveAndFlush(any(UserAccount.class))).thenAnswer(invocation -> {
-                UserAccount saved = invocation.getArgument(0);
-                saved.setAccountId(25L);
-                return saved;
-            });
-            when(jwtTokenProvider.generateToken(25L, 15L, PHONE, PHONE, "benh_nhan"))
-                    .thenReturn("existing-person-token");
-            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
+            when(personRepository.existsByPhoneNumber(PHONE)).thenReturn(true);
 
-            LoginResponse response = authService.signup(new SignupRequest(
-                    PHONE, null, "Password@123", "Password@123", "Nguyễn Văn B", "BENH_NHAN"));
+            assertAppException(
+                    ErrorCode.SLIDE_CONFLICT,
+                    () -> authService.signup(new SignupRequest(
+                            PHONE, null, "Password@123", "Password@123", "Nguyễn Văn B", "BENH_NHAN"))
+            );
 
-            assertEquals("existing-person-token", response.accessToken());
-            assertEquals(15L, response.user().personId());
-            assertEquals("Hồ Sơ Quầy", response.user().fullName());
-            verify(personRepository, never()).saveAndFlush(any(Person.class));
-            verify(patientRepository).saveAndFlush(any(Patient.class));
-            verify(userAccountRepository).saveAndFlush(any(UserAccount.class));
-        }
-
-        @Test
-        @DisplayName("[Alternate Path] Existing Person and Patient without account attaches account without duplicate Patient")
-        void signup_existingPersonAndPatientWithoutAccount_attachesAccountOnly() {
-            Person existingPerson = Person.builder()
-                    .personId(16L)
-                    .fullName("Bệnh Nhân Cũ")
-                    .phoneNumber(PHONE)
-                    .build();
-            Role patientRole = patientRole();
-            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.of(existingPerson));
-            when(userAccountRepository.existsByPerson_PersonId(16L)).thenReturn(false);
-            when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
-            when(patientRepository.existsById(16L)).thenReturn(true);
-            when(passwordEncoder.encode("Password@123")).thenReturn("encoded:Password@123");
-            when(userAccountRepository.saveAndFlush(any(UserAccount.class))).thenAnswer(invocation -> {
-                UserAccount saved = invocation.getArgument(0);
-                saved.setAccountId(26L);
-                return saved;
-            });
-            when(jwtTokenProvider.generateToken(26L, 16L, PHONE, PHONE, "benh_nhan"))
-                    .thenReturn("existing-patient-token");
-            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
-
-            LoginResponse response = authService.signup(new SignupRequest(
-                    PHONE, null, "Password@123", "Password@123", "Bệnh Nhân Cũ", "PATIENT"));
-
-            assertEquals("existing-patient-token", response.accessToken());
             verify(personRepository, never()).saveAndFlush(any(Person.class));
             verify(patientRepository, never()).saveAndFlush(any(Patient.class));
-            verify(userAccountRepository).saveAndFlush(any(UserAccount.class));
+            verify(userAccountRepository, never()).saveAndFlush(any(UserAccount.class));
         }
 
         @Test
@@ -323,7 +271,7 @@ class AuthServiceImplTest {
         @DisplayName("[Unhappy Path] Existing UserAccount linked to phone number throws SLIDE_CONFLICT")
         void signup_existingAccountByPhoneNumber_throwsSlideConflict() {
             when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account(true)));
 
             assertAppException(
                     ErrorCode.SLIDE_CONFLICT,
@@ -332,29 +280,6 @@ class AuthServiceImplTest {
             );
 
             verify(personRepository, never()).saveAndFlush(any(Person.class));
-            verify(patientRepository, never()).saveAndFlush(any(Patient.class));
-            verify(userAccountRepository, never()).saveAndFlush(any(UserAccount.class));
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Existing Person already has UserAccount throws SLIDE_CONFLICT")
-        void signup_existingPersonAlreadyHasAccount_throwsSlideConflict() {
-            Person existingPerson = Person.builder()
-                    .personId(17L)
-                    .fullName("Đã Có Tài Khoản")
-                    .phoneNumber(PHONE)
-                    .build();
-            when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.of(existingPerson));
-            when(userAccountRepository.existsByPerson_PersonId(17L)).thenReturn(true);
-
-            assertAppException(
-                    ErrorCode.SLIDE_CONFLICT,
-                    () -> authService.signup(new SignupRequest(
-                            PHONE, null, "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"))
-            );
-
             verify(patientRepository, never()).saveAndFlush(any(Patient.class));
             verify(userAccountRepository, never()).saveAndFlush(any(UserAccount.class));
         }
@@ -394,8 +319,8 @@ class AuthServiceImplTest {
         @DisplayName("[Unhappy Path] Missing patient role in database throws ROLE_NOT_FOUND")
         void signup_missingPatientRole_throwsRoleNotFound() {
             when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
+            when(personRepository.existsByPhoneNumber(PHONE)).thenReturn(false);
             when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.empty());
 
             assertAppException(
@@ -414,8 +339,8 @@ class AuthServiceImplTest {
         void signup_concurrentDuplicateConstraint_mapsToSlideConflict() {
             Role patientRole = patientRole();
             when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
+            when(personRepository.existsByPhoneNumber(PHONE)).thenReturn(false);
             when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
             when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(invocation -> {
                 Person saved = invocation.getArgument(0);
@@ -439,8 +364,8 @@ class AuthServiceImplTest {
         void signup_nonUniqueDataIntegrityViolation_propagates() {
             Role patientRole = patientRole();
             when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
+            when(personRepository.existsByPhoneNumber(PHONE)).thenReturn(false);
             when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
             when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(invocation -> {
                 Person saved = invocation.getArgument(0);
@@ -478,7 +403,7 @@ class AuthServiceImplTest {
         @DisplayName("[Happy Path] Login valid active account returns token and user info")
         void login_valid_active_account_returns_token_and_user_info() {
             UserAccount account = account(true);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account));
             when(passwordEncoder.matches("correct-password", OLD_PASSWORD_HASH)).thenReturn(true);
             when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin"))
                     .thenReturn("signed-token");
@@ -498,8 +423,8 @@ class AuthServiceImplTest {
             assertEquals(7L, response.user().roleId());
             assertEquals("admin", response.user().roleName());
             assertEquals(true, response.user().active());
-            verify(userAccountRepository).findByUsername(PHONE);
-            verify(userAccountRepository).findByPerson_PhoneNumber(PHONE);
+            verify(userAccountRepository).findByUsernameIgnoreCase(PHONE);
+            verify(userAccountRepository).findAllByPerson_PhoneNumber(PHONE);
             verify(jwtTokenProvider).generateToken(42L, 9L, "test-user", PHONE, "admin");
         }
 
@@ -507,7 +432,7 @@ class AuthServiceImplTest {
         @DisplayName("[Alternate Path] Login username identifier issues token")
         void login_username_identifier_issues_token() {
             UserAccount account = account(true);
-            when(userAccountRepository.findByUsername("test-user")).thenReturn(Optional.of(account));
+            when(userAccountRepository.findByUsernameIgnoreCase("test-user")).thenReturn(Optional.of(account));
             when(passwordEncoder.matches("correct-password", OLD_PASSWORD_HASH)).thenReturn(true);
             when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin"))
                     .thenReturn("signed-token");
@@ -516,13 +441,27 @@ class AuthServiceImplTest {
             LoginResponse response = authService.login(new LoginRequest("test-user", "correct-password"));
 
             assertEquals("signed-token", response.accessToken());
-            verify(userAccountRepository, never()).findByPerson_PhoneNumber(anyString());
+            verify(userAccountRepository, never()).findAllByPerson_PhoneNumber(anyString());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Login ambiguous shared phone refuses phone lookup safely")
+        void login_ambiguousSharedPhone_throwsPasswordIncorrect() {
+            when(userAccountRepository.findByUsernameIgnoreCase(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE))
+                    .thenReturn(List.of(account(true), account(true)));
+
+            assertAppException(
+                    ErrorCode.PASSWORD_INCORRECT,
+                    () -> authService.login(new LoginRequest(PHONE, "correct-password"))
+            );
+            verify(passwordEncoder, never()).matches(anyString(), anyString());
         }
 
         @Test
         @DisplayName("[Unhappy Path] Login account not found throws generic authentication error")
         void login_account_not_found_throws_generic_authentication_error() {
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
 
             assertAppException(
                     ErrorCode.PASSWORD_INCORRECT,
@@ -537,7 +476,7 @@ class AuthServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Login inactive account throws password incorrect")
         void login_inactive_account_throws_password_incorrect() {
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(false)));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account(false)));
 
             assertAppException(
                     ErrorCode.PASSWORD_INCORRECT,
@@ -552,7 +491,7 @@ class AuthServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Login incorrect password throws password incorrect")
         void login_incorrect_password_throws_password_incorrect() {
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account(true)));
             when(passwordEncoder.matches("wrong-password", OLD_PASSWORD_HASH)).thenReturn(false);
 
             assertAppException(
@@ -568,7 +507,7 @@ class AuthServiceImplTest {
         @DisplayName("[Alternate Path] Login null active account throws password incorrect")
         void login_null_active_account_throws_password_incorrect() {
             UserAccount account = account(null);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account));
 
             assertAppException(
                     ErrorCode.PASSWORD_INCORRECT,
@@ -584,7 +523,7 @@ class AuthServiceImplTest {
         @DisplayName("[Exception Path] Login repository throws propagates exception")
         void login_repository_throws_propagates_exception() {
             IllegalStateException failure = new IllegalStateException("repository unavailable");
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenThrow(failure);
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenThrow(failure);
 
             IllegalStateException thrown = assertThrows(
                     IllegalStateException.class,
@@ -601,7 +540,7 @@ class AuthServiceImplTest {
         @DisplayName("[Exception Path] Login password encoder throws propagates exception")
         void login_password_encoder_throws_propagates_exception() {
             IllegalStateException failure = new IllegalStateException("encoder unavailable");
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account(true)));
             when(passwordEncoder.matches("password", OLD_PASSWORD_HASH)).thenThrow(failure);
 
             IllegalStateException thrown = assertThrows(
@@ -618,7 +557,7 @@ class AuthServiceImplTest {
         @DisplayName("[Exception Path] Login token provider throws propagates exception")
         void login_token_provider_throws_propagates_exception() {
             IllegalStateException failure = new IllegalStateException("token provider unavailable");
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account(true)));
             when(passwordEncoder.matches("password", OLD_PASSWORD_HASH)).thenReturn(true);
             when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin")).thenThrow(failure);
 
@@ -676,7 +615,7 @@ class AuthServiceImplTest {
         @Test
         @DisplayName("[Happy Path] Forgot password existing account stores encoded code and sends sms")
         void forgotPassword_existing_account_stores_encoded_code_and_sends_sms() {
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account(true)));
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(passwordEncoder.encode(anyString())).thenAnswer(invocation ->
                     "encoded:" + invocation.<String>getArgument(0));
@@ -687,6 +626,7 @@ class AuthServiceImplTest {
             ArgumentCaptor<String> storedValue = ArgumentCaptor.forClass(String.class);
             ArgumentCaptor<Duration> expiration = ArgumentCaptor.forClass(Duration.class);
             verify(valueOperations).set(storedKey.capture(), storedValue.capture(), expiration.capture());
+            verify(redisTemplate).delete("password-reset:attempts:42");
 
             ArgumentCaptor<String> sentCode = ArgumentCaptor.forClass(String.class);
             verify(passwordResetSmsSender).send(eq(PHONE), sentCode.capture(), eq(resetTokenExpirationMinutes));
@@ -700,10 +640,22 @@ class AuthServiceImplTest {
         @Test
         @DisplayName("[Alternate Path] Forgot password account not found returns without sending")
         void forgotPassword_account_not_found_returns_without_sending() {
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
 
             authService.forgotPassword(new ForgotPasswordRequest(PHONE));
 
+            verify(valueOperations, never()).set(anyString(), anyString(), any(Duration.class));
+            verify(passwordResetSmsSender, never()).send(anyString(), anyString(), anyLong());
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Forgot password with ambiguous shared phone returns without error or sending")
+        void forgotPassword_ambiguousSharedPhone_returnsWithoutSending() {
+            when(userAccountRepository.findByUsernameIgnoreCase(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE))
+                    .thenReturn(List.of(account(true), account(true)));
+
+            assertNull(authService.forgotPassword(new ForgotPasswordRequest(PHONE)));
             verify(valueOperations, never()).set(anyString(), anyString(), any(Duration.class));
             verify(passwordResetSmsSender, never()).send(anyString(), anyString(), anyLong());
         }
@@ -718,14 +670,14 @@ class AuthServiceImplTest {
                     () -> authService.forgotPassword(new ForgotPasswordRequest(PHONE))
             );
 
-            verify(userAccountRepository, never()).findByPerson_PhoneNumber(anyString());
+            verify(userAccountRepository, never()).findAllByPerson_PhoneNumber(anyString());
             verify(passwordResetSmsSender, never()).send(anyString(), anyString(), anyLong());
         }
 
         @Test
         @DisplayName("[Exception Path] Forgot password repository throws propagates exception without side effects")
         void forgotPassword_repository_throws_propagates_exception_without_side_effects() {
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE))
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE))
                     .thenThrow(new IllegalStateException("database unavailable"));
 
             assertThrows(
@@ -740,7 +692,7 @@ class AuthServiceImplTest {
         @Test
         @DisplayName("[Exception Path] Forgot password password encoder throws does not write or send")
         void forgotPassword_password_encoder_throws_does_not_write_or_send() {
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account(true)));
             when(passwordEncoder.encode(anyString())).thenThrow(new IllegalStateException("encoder unavailable"));
 
             assertThrows(
@@ -755,7 +707,7 @@ class AuthServiceImplTest {
         @Test
         @DisplayName("[Exception Path] Forgot password redis write throws does not send sms")
         void forgotPassword_redis_write_throws_does_not_send_sms() {
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account(true)));
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(passwordEncoder.encode(anyString())).thenReturn("encoded-code");
             doThrow(new IllegalStateException("redis unavailable"))
@@ -772,7 +724,7 @@ class AuthServiceImplTest {
         @Test
         @DisplayName("[Exception Path] Forgot password sms sender throws propagates exception after redis write")
         void forgotPassword_sms_sender_throws_propagates_exception_after_redis_write() {
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account(true)));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account(true)));
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             when(passwordEncoder.encode(anyString())).thenReturn("encoded-code");
             IllegalStateException failure = new IllegalStateException("sms provider unavailable");
@@ -819,7 +771,7 @@ class AuthServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Reset password account not found throws user account not found")
         void resetPassword_account_not_found_throws_user_account_not_found() {
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
 
             assertAppException(
                     ErrorCode.PASSWORD_RESET_TOKEN_INVALID,
@@ -827,6 +779,36 @@ class AuthServiceImplTest {
                             PHONE, "123456", "new-password", "new-password"))
             );
 
+            verify(redisTemplate, never()).opsForValue();
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Reset password inactive account throws invalid token")
+        void resetPassword_inactiveAccount_throwsInvalidToken() {
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account(false)));
+
+            assertAppException(
+                    ErrorCode.PASSWORD_RESET_TOKEN_INVALID,
+                    () -> authService.resetPassword(new ResetPasswordRequest(
+                            PHONE, "123456", "new-password", "new-password"))
+            );
+
+            verify(redisTemplate, never()).opsForValue();
+            verify(userAccountRepository, never()).save(any(UserAccount.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Reset password ambiguous shared phone throws invalid token")
+        void resetPassword_ambiguousSharedPhone_throwsInvalidToken() {
+            when(userAccountRepository.findByUsernameIgnoreCase(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE))
+                    .thenReturn(List.of(account(true), account(true)));
+
+            assertAppException(
+                    ErrorCode.PASSWORD_RESET_TOKEN_INVALID,
+                    () -> authService.resetPassword(new ResetPasswordRequest(
+                            PHONE, "123456", "new-password", "new-password"))
+            );
             verify(redisTemplate, never()).opsForValue();
         }
 
@@ -850,7 +832,7 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Reset password invalid code throws invalid token")
+        @DisplayName("[Unhappy Path] Reset password invalid code throws invalid token and increments attempts")
         void resetPassword_invalid_code_throws_invalid_token() {
             UserAccount account = account(true);
             stubResetPasswordAccount(account);
@@ -864,10 +846,31 @@ class AuthServiceImplTest {
                             PHONE, "654321", "new-password", "new-password"))
             );
 
+            verify(valueOperations).increment("password-reset:attempts:42");
             verify(passwordEncoder, never()).encode(anyString());
             verify(userAccountRepository, never()).save(any(UserAccount.class));
             verify(redisTemplate, never()).delete(RESET_TOKEN_KEY);
             verify(jwtTokenProvider, never()).invalidateUserTokens(any(Long.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Reset password 5th wrong OTP invalidates token and throws rate limit")
+        void resetPassword_fiveWrongAttempts_deletesOtpAndThrowsRateLimit() {
+            UserAccount account = account(true);
+            stubResetPasswordAccount(account);
+            when(valueOperations.get(RESET_TOKEN_KEY)).thenReturn("encoded:123456");
+            when(passwordEncoder.matches("000000", "encoded:123456")).thenReturn(false);
+            when(valueOperations.increment("password-reset:attempts:42")).thenReturn(5L);
+
+            assertAppException(
+                    ErrorCode.PASSWORD_RESET_RATE_LIMIT_EXCEEDED,
+                    () -> authService.resetPassword(new ResetPasswordRequest(
+                            PHONE, "000000", "new-password", "new-password"))
+            );
+
+            verify(redisTemplate).delete(RESET_TOKEN_KEY);
+            verify(redisTemplate).delete("password-reset:attempts:42");
+            verify(userAccountRepository, never()).save(any(UserAccount.class));
         }
 
         @Test
@@ -1227,9 +1230,9 @@ class AuthServiceImplTest {
         void signup_withEmail_persistsNormalizedEmailAndReturnsRefreshToken() {
             Role patientRole = Role.builder().roleId(4L).name("benh_nhan").displayName("Bệnh nhân").build();
             when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByEmailIgnoreCase("patient@mail.com")).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
+            when(personRepository.existsByPhoneNumber(PHONE)).thenReturn(false);
+            when(personRepository.existsByEmailIgnoreCase("patient@mail.com")).thenReturn(false);
             when(userAccountRepository.findByPerson_EmailIgnoreCase("patient@mail.com")).thenReturn(Optional.empty());
             when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
             when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(inv -> {
@@ -1267,8 +1270,8 @@ class AuthServiceImplTest {
         void signup_blankEmail_normalizesToNull() {
             Role patientRole = Role.builder().roleId(4L).name("benh_nhan").build();
             when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
+            when(personRepository.existsByPhoneNumber(PHONE)).thenReturn(false);
             when(roleRepository.findByName("benh_nhan")).thenReturn(Optional.of(patientRole));
             when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(inv -> {
                 Person saved = inv.getArgument(0);
@@ -1289,7 +1292,7 @@ class AuthServiceImplTest {
                     PHONE, "   ", "Password@123", "Password@123", "Nguyễn Văn B", "PATIENT"));
 
             assertNull(response.user().email());
-            verify(personRepository, never()).findByEmailIgnoreCase(anyString());
+            verify(personRepository, never()).existsByEmailIgnoreCase(anyString());
             ArgumentCaptor<Person> personCaptor = ArgumentCaptor.forClass(Person.class);
             verify(personRepository).saveAndFlush(personCaptor.capture());
             assertNull(personCaptor.getValue().getEmail());
@@ -1311,9 +1314,9 @@ class AuthServiceImplTest {
         void signup_duplicateEmail_throwsSlideConflict() {
             Person otherPerson = Person.builder().personId(99L).phoneNumber("0999999999").email("taken@mail.com").build();
             when(userAccountRepository.existsByUsernameIgnoreCase(PHONE)).thenReturn(false);
-            when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByPhoneNumber(PHONE)).thenReturn(Optional.empty());
-            when(personRepository.findByEmailIgnoreCase("taken@mail.com")).thenReturn(Optional.of(otherPerson));
+            when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of());
+            when(personRepository.existsByPhoneNumber(PHONE)).thenReturn(false);
+            when(personRepository.existsByEmailIgnoreCase("taken@mail.com")).thenReturn(true);
 
             assertAppException(
                     ErrorCode.SLIDE_CONFLICT,
@@ -1328,7 +1331,7 @@ class AuthServiceImplTest {
         void login_emailIdentifier_findsAccountAndReturnsTokens() {
             UserAccount account = account(true);
             account.getPerson().setEmail("user@mail.com");
-            when(userAccountRepository.findByUsername("user@mail.com")).thenReturn(Optional.empty());
+            when(userAccountRepository.findByUsernameIgnoreCase("user@mail.com")).thenReturn(Optional.empty());
             when(userAccountRepository.findByPerson_EmailIgnoreCase("user@mail.com")).thenReturn(Optional.of(account));
             when(passwordEncoder.matches("correct-password", OLD_PASSWORD_HASH)).thenReturn(true);
             when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin")).thenReturn("access-new");
@@ -1342,17 +1345,17 @@ class AuthServiceImplTest {
             assertEquals("refresh-new", response.refreshToken());
             assertEquals(604800L, response.refreshExpiresIn());
             assertEquals("user@mail.com", response.user().email());
-            verify(userAccountRepository, never()).findByPerson_PhoneNumber(anyString());
+            verify(userAccountRepository, never()).findAllByPerson_PhoneNumber(anyString());
         }
 
         @Test
-        @DisplayName("[Happy Path] refreshToken validates, revokes old refresh token, and issues rotated pair")
+        @DisplayName("[Happy Path] refreshToken atomically consumes old refresh token and issues rotated pair")
         void refreshToken_valid_rotatesAndIssuesNewPair() {
             UserAccount account = account(true);
             account.getPerson().setEmail("user@mail.com");
             Claims claims = mock(Claims.class);
             when(claims.getSubject()).thenReturn("42");
-            when(jwtTokenProvider.validateRefreshToken("old-refresh")).thenReturn(claims);
+            when(jwtTokenProvider.consumeRefreshToken("old-refresh")).thenReturn(claims);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account));
             when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin")).thenReturn("new-access");
             when(jwtTokenProvider.generateRefreshToken(42L, 9L, "test-user", PHONE, "admin")).thenReturn("new-refresh");
@@ -1366,25 +1369,23 @@ class AuthServiceImplTest {
             assertEquals(604800L, response.refreshExpiresIn());
             assertEquals("user@mail.com", response.user().email());
             InOrder order = inOrder(jwtTokenProvider);
-            order.verify(jwtTokenProvider).validateRefreshToken("old-refresh");
-            order.verify(jwtTokenProvider).revokeRefreshToken("old-refresh");
+            order.verify(jwtTokenProvider).consumeRefreshToken("old-refresh");
             order.verify(jwtTokenProvider).generateToken(42L, 9L, "test-user", PHONE, "admin");
             order.verify(jwtTokenProvider).generateRefreshToken(42L, 9L, "test-user", PHONE, "admin");
         }
 
         @Test
-        @DisplayName("[Unhappy Path] refreshToken for inactive user throws TOKEN_INVALID without revoking or issuing")
+        @DisplayName("[Unhappy Path] refreshToken for inactive user throws TOKEN_INVALID without issuing new tokens")
         void refreshToken_inactiveAccount_throwsTokenInvalid() {
             Claims claims = mock(Claims.class);
             when(claims.getSubject()).thenReturn("42");
-            when(jwtTokenProvider.validateRefreshToken("old-refresh")).thenReturn(claims);
+            when(jwtTokenProvider.consumeRefreshToken("old-refresh")).thenReturn(claims);
             when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account(false)));
 
             assertAppException(
                     ErrorCode.TOKEN_INVALID,
                     () -> authService.refreshToken(new RefreshTokenRequest("old-refresh"))
             );
-            verify(jwtTokenProvider, never()).revokeRefreshToken(anyString());
             verify(jwtTokenProvider, never()).generateRefreshToken(any(), any(), any(), any(), any());
         }
 
@@ -1394,6 +1395,17 @@ class AuthServiceImplTest {
             authService.logout(AUTHORIZATION_HEADER, "refresh-token-1");
 
             verify(jwtTokenProvider).invalidateToken(AUTHORIZATION_HEADER);
+            verify(jwtTokenProvider).revokeRefreshToken("refresh-token-1");
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] logout with expired access token and valid refresh token still revokes refresh token")
+        void logout_expiredAccessTokenAndValidRefreshToken_stillRevokesRefreshToken() {
+            doThrow(new AppException(ErrorCode.TOKEN_EXPIRED))
+                    .when(jwtTokenProvider).invalidateToken(AUTHORIZATION_HEADER);
+
+            authService.logout(AUTHORIZATION_HEADER, "refresh-token-1");
+
             verify(jwtTokenProvider).revokeRefreshToken("refresh-token-1");
         }
 
@@ -1483,7 +1495,7 @@ class AuthServiceImplTest {
     }
 
     private void stubResetPasswordAccount(UserAccount account) {
-        when(userAccountRepository.findByPerson_PhoneNumber(PHONE)).thenReturn(Optional.of(account));
+        when(userAccountRepository.findAllByPerson_PhoneNumber(PHONE)).thenReturn(List.of(account));
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
     }
 

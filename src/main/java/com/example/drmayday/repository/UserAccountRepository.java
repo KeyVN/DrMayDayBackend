@@ -23,7 +23,13 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
     Optional<UserAccount> findByUsername(String username);
 
     @EntityGraph(attributePaths = {"person", "role"})
+    Optional<UserAccount> findByUsernameIgnoreCase(String username);
+
+    @EntityGraph(attributePaths = {"person", "role"})
     Optional<UserAccount> findByPerson_PhoneNumber(String phoneNumber);
+
+    @EntityGraph(attributePaths = {"person", "role"})
+    List<UserAccount> findAllByPerson_PhoneNumber(String phoneNumber);
 
     @EntityGraph(attributePaths = {"person", "role"})
     Optional<UserAccount> findByPerson_EmailIgnoreCase(String email);
@@ -41,6 +47,8 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
 
     @EntityGraph(attributePaths = {"person", "role"})
     List<UserAccount> findByPerson_PersonIdIn(Collection<Long> personIds);
+
+    long countByRole_NameIgnoreCaseAndActiveTrueAndAccountIdNot(String roleName, Long accountId);
 
     @Override
     @EntityGraph(attributePaths = {"person", "role"})

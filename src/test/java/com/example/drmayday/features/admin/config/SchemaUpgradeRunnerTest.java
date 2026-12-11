@@ -32,20 +32,26 @@ class SchemaUpgradeRunnerTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    @DisplayName("Executes all 9 idempotent DDL statements in dependency order")
+    @DisplayName("Executes all 19 idempotent DDL statements in dependency order")
     void upgradeSchema_executesAllIdempotentStatementsInOrder() {
         SchemaUpgradeRunner runner = new SchemaUpgradeRunner(jdbcTemplate);
 
         int appliedCount = runner.upgradeSchema();
 
-        assertThat(appliedCount).isEqualTo(9);
+        assertThat(appliedCount).isEqualTo(19);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbcTemplate, times(9)).execute(sqlCaptor.capture());
+        verify(jdbcTemplate, times(19)).execute(sqlCaptor.capture());
 
         List<String> executedSql = sqlCaptor.getAllValues();
-        assertThat(executedSql).hasSize(9);
-        assertThat(executedSql).allSatisfy(sql -> assertThat(sql).containsIgnoringCase("IF NOT EXISTS"));
+        assertThat(executedSql).hasSize(19);
+        assertThat(executedSql).allSatisfy(sql -> {
+            if (sql.trim().toUpperCase().startsWith("UPDATE ")) {
+                assertThat(sql).contains("AND la_can_nguyen_khac = FALSE");
+            } else {
+                assertThat(sql).containsIgnoringCase("IF NOT EXISTS");
+            }
+        });
 
         assertThat(executedSql.get(0))
                 .contains("ALTER TABLE public.nguoi")
@@ -78,6 +84,20 @@ class SchemaUpgradeRunnerTest {
         assertThat(executedSql.get(8))
                 .contains("ALTER TABLE public.chitietketquanghiemphap")
                 .contains("la_can_nguyen_khac BOOLEAN NOT NULL DEFAULT FALSE");
+        assertThat(executedSql.get(9))
+                .contains("ALTER TABLE public.benhnhan")
+                .contains("noi_lam_viec VARCHAR(255)");
+        assertThat(executedSql.get(10))
+                .contains("UPDATE public.loainghiemphap")
+                .contains("la_can_nguyen_khac = TRUE");
+        assertThat(executedSql.get(11)).contains("uq_nghiemphap_phanloai");
+        assertThat(executedSql.get(12)).contains("fk_kqnp_phanloai");
+        assertThat(executedSql.get(13)).contains("ck_kqnp_can_nguyen_detail");
+        assertThat(executedSql.get(14)).contains("idx_nguoi_so_dien_thoai");
+        assertThat(executedSql.get(15)).contains("idx_notifications_account_reference");
+        assertThat(executedSql.get(16)).contains("uq_notifications_uas7_daily");
+        assertThat(executedSql.get(17)).contains("idx_device_tokens_fcm");
+        assertThat(executedSql.get(18)).contains("uq_khoa_branch_name_ci");
     }
 
     @Test
@@ -90,7 +110,7 @@ class SchemaUpgradeRunnerTest {
             runner.run(new DefaultApplicationArguments());
         }).doesNotThrowAnyException();
 
-        verify(jdbcTemplate, times(18)).execute(anyString());
+        verify(jdbcTemplate, times(38)).execute(anyString());
     }
 
     @Test
@@ -105,8 +125,8 @@ class SchemaUpgradeRunnerTest {
 
         int appliedCount = runner.upgradeSchema();
 
-        assertThat(appliedCount).isEqualTo(8);
-        verify(jdbcTemplate, times(9)).execute(anyString());
+        assertThat(appliedCount).isEqualTo(18);
+        verify(jdbcTemplate, times(19)).execute(anyString());
     }
 
     @Test

@@ -34,6 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URI;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -366,7 +367,7 @@ public class SlideLesionTrackingServiceImpl implements SlideLesionTrackingServic
         short burnScore = validateNrsScore(request.getBurnScore(), "burn_score");
         Integer hivesCount = validateHivesCount(request.getHivesCount());
         BigDecimal localAuas = validateAndNormalizeLocalAuas(request.getLocalAuas());
-        String annotatedUrl = normalizeOptionalString(request.getAnnotatedUrl(), MAX_URL_LENGTH, "annotated_url");
+        String annotatedUrl = normalizeOptionalHttpUrl(request.getAnnotatedUrl(), MAX_URL_LENGTH, "annotated_url");
 
         Attachment attachment = attachmentRepository.findById(attachmentId)
                 .orElseThrow(() -> new AppException(ErrorCode.SLIDE_NOT_FOUND,
@@ -445,7 +446,7 @@ public class SlideLesionTrackingServiceImpl implements SlideLesionTrackingServic
                 photo.setLocalAuasIndex(validateAndNormalizeLocalAuas(request.getLocalAuas()));
             }
             if (request.isAnnotatedUrlProvided()) {
-                photo.setAnnotatedUrl(normalizeOptionalString(request.getAnnotatedUrl(), MAX_URL_LENGTH, "annotated_url"));
+                photo.setAnnotatedUrl(normalizeOptionalHttpUrl(request.getAnnotatedUrl(), MAX_URL_LENGTH, "annotated_url"));
             }
             photo.setUpdatedAt(OffsetDateTime.now());
             photo = lesionPhotoRepository.saveAndFlush(photo);
@@ -937,6 +938,26 @@ public class SlideLesionTrackingServiceImpl implements SlideLesionTrackingServic
                     fieldName + " không được vượt quá " + maxLength + " ký tự");
         }
         return trimmed;
+    }
+
+    private String normalizeOptionalHttpUrl(String value, int maxLength, String fieldName) {
+        String normalized = normalizeOptionalString(value, maxLength, fieldName);
+        if (normalized == null) {
+            return null;
+        }
+        try {
+            URI uri = URI.create(normalized);
+            String scheme = uri.getScheme();
+            if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+                    || uri.getHost() == null || uri.getHost().isBlank()) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                        fieldName + " phải là đường dẫn HTTP/HTTPS hợp lệ");
+            }
+            return normalized;
+        } catch (IllegalArgumentException ex) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    fieldName + " phải là đường dẫn HTTP/HTTPS hợp lệ");
+        }
     }
 
     private String normalizeOptionalString(String value, int maxLength, String fieldName) {

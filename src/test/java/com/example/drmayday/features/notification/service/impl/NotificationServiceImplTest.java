@@ -247,6 +247,34 @@ class NotificationServiceImplTest {
                     .extracting(ex -> ((AppException) ex).getErrorCode())
                     .isEqualTo(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
+
+        @Test
+        @DisplayName("unregisterDeviceToken deletes trimmed token scoped to current account")
+        void unregisterDeviceToken_validToken_deletesScopedToAccount() {
+            authenticateAs(50L, 9L, "benh_nhan");
+
+            notificationService.unregisterDeviceToken("  tok_unregister_1  ");
+
+            verify(deviceTokenRepository).deleteByAccountIdAndFcmToken(50L, "tok_unregister_1");
+        }
+
+        @Test
+        @DisplayName("unregisterDeviceToken rejects blank or overlong tokens without touching repository")
+        void unregisterDeviceToken_invalidToken_throwsValidationError() {
+            authenticateAs(50L, 9L, "benh_nhan");
+
+            assertThatThrownBy(() -> notificationService.unregisterDeviceToken("   "))
+                    .isInstanceOf(AppException.class)
+                    .extracting(ex -> ((AppException) ex).getErrorCode())
+                    .isEqualTo(ErrorCode.MISSING_REQUIRED_PARAMETER);
+
+            assertThatThrownBy(() -> notificationService.unregisterDeviceToken("x".repeat(600)))
+                    .isInstanceOf(AppException.class)
+                    .extracting(ex -> ((AppException) ex).getErrorCode())
+                    .isEqualTo(ErrorCode.INVALID_PARAMETER_VALUE);
+
+            verify(deviceTokenRepository, never()).deleteByAccountIdAndFcmToken(any(), any());
+        }
     }
 
     @Nested

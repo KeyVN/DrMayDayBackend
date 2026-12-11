@@ -2,6 +2,8 @@ package com.example.drmayday.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 import java.time.*;
 
 @Entity
@@ -24,6 +26,7 @@ public class PrescriptionItem {
     @Column(name = "huong_dan_su_dung") private String instruction;
     @Column(name = "ma_ke_hoach_dieu_tri", length = 50) private String treatmentPlanId;
     // Filled by the column default.
+    @Generated(event = EventType.INSERT)
     @Column(name = "thoi_diem_tao", nullable = false, insertable = false, updatable = false) private OffsetDateTime createdAt;
 
     @ManyToOne(fetch = FetchType.LAZY)

@@ -12,6 +12,8 @@ public interface NotificationService {
 
     DeviceTokenResponse registerDeviceToken(DeviceTokenRequest request);
 
+    void unregisterDeviceToken(String fcmToken);
+
     NotificationPageResponse getNotifications(int page, int limit);
 
     NotificationItemResponse markAsRead(String notificationId);

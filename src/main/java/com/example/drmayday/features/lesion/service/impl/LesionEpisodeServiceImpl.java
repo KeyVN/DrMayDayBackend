@@ -3,6 +3,7 @@ package com.example.drmayday.features.lesion.service.impl;
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.SecurityUtils;
+import com.example.drmayday.common.security.UserPrincipal;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.SkinLesionEpisode;
 import com.example.drmayday.entity.UserAccount;
@@ -29,6 +30,7 @@ import java.util.Set;
 public class LesionEpisodeServiceImpl implements LesionEpisodeService {
 
     private static final String CONTEXT_OTHER = "Khac";
+    private static final Set<String> TERMINAL_RECORD_STATUSES = Set.of("completed", "cancelled");
     private static final Set<String> VALID_DURATION_UNITS = Set.of("hour", "day");
     private static final int MAX_VARCHAR_255 = 255;
     private static final int MAX_VARCHAR_100 = 100;
@@ -82,6 +84,7 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
                         "Hồ sơ bệnh án phải là loại MẠN");
             }
+            assertRecordNotClosed(record);
             hoSoManId = parsedRecordId;
         }
 
@@ -124,7 +127,7 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
     @Transactional(readOnly = true)
     public List<LesionEpisodeResponse> getMyLesionEpisodes(String hoSoManIdStr) {
         boolean isPrivileged = isDoctorOrAdmin();
-        Long callerPatientId = resolveCallerPatientId();
+        Long callerPatientId = isPrivileged ? null : resolveCallerPatientId();
 
         if (hoSoManIdStr != null && !hoSoManIdStr.isBlank()) {
             Long recordId = parsePositiveId(hoSoManIdStr, "ho_so_man_id");
@@ -181,6 +184,10 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
         if (!episode.getPatientId().equals(callerPatientId)) {
             throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
                     "Không thể chỉnh sửa đợt tổn thương của người dùng khác");
+        }
+        if (episode.getChronicMedicalRecordId() != null) {
+            medicalRecordRepository.findById(episode.getChronicMedicalRecordId())
+                    .ifPresent(this::assertRecordNotClosed);
         }
 
         if (req == null) {
@@ -250,6 +257,10 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
             throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
                     "Không thể xóa đợt tổn thương của người dùng khác");
         }
+        if (episode.getChronicMedicalRecordId() != null) {
+            medicalRecordRepository.findById(episode.getChronicMedicalRecordId())
+                    .ifPresent(this::assertRecordNotClosed);
+        }
 
         boolean hasLocations = lesionLocationRepository.existsBySkinLesionEpisodeId(episodeId);
         boolean hasPhotos = lesionPhotoRepository.existsBySkinLesionEpisodeId(episodeId);
@@ -272,12 +283,24 @@ public class LesionEpisodeServiceImpl implements LesionEpisodeService {
                 || SecurityUtils.hasRole("ADMIN") || SecurityUtils.hasRole("QUAN_TRI");
     }
 
+    private void assertRecordNotClosed(MedicalRecord record) {
+        if (record != null && record.getStatus() != null
+                && TERMINAL_RECORD_STATUSES.contains(record.getStatus().toLowerCase(Locale.ROOT))) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Hồ sơ bệnh án đã hoàn tất hoặc đã hủy, không thể chỉnh sửa đợt tổn thương da");
+        }
+    }
+
     private Long resolveCallerPatientId() {
-        Long currentUserId = SecurityUtils.getCurrentUserId();
-        UserAccount account = userAccountRepository.findById(currentUserId).orElse(null);
-        return (account != null && account.getPerson() != null)
-                ? account.getPerson().getPersonId()
-                : currentUserId;
+        UserPrincipal principal = SecurityUtils.getCurrentUser();
+        UserAccount account = userAccountRepository.findById(principal.getUserId()).orElse(null);
+        if (account != null && account.getPerson() != null && account.getPerson().getPersonId() != null) {
+            return account.getPerson().getPersonId();
+        }
+        if (principal.getPersonId() != null) {
+            return principal.getPersonId();
+        }
+        throw new AppException(ErrorCode.USER_NOT_AUTHENTICATED);
     }
 
     private Long parsePositiveId(String rawId, String paramName) {

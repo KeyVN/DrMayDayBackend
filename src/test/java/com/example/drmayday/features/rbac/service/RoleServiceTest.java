@@ -203,6 +203,19 @@ class RoleServiceTest {
         }
 
         @Test
+        @DisplayName("[Unhappy Path] System role cannot be renamed or deleted — returns SLIDE_CONFLICT")
+        void systemRole_renameOrDelete_throwsConflict() {
+            Role adminRole = role(1L, "admin");
+            when(roleRepository.findById(1L)).thenReturn(Optional.of(adminRole));
+
+            UpdateRoleRequest renameReq = new UpdateRoleRequest();
+            renameReq.setRoleName("super_admin");
+            assertError(ErrorCode.SLIDE_CONFLICT, () -> roleService.updateRole(1L, renameReq));
+            assertError(ErrorCode.SLIDE_CONFLICT, () -> roleService.deleteRole(1L));
+            verify(roleRepository, never()).delete(any());
+        }
+
+        @Test
         @DisplayName("[Exception Path] Account foreign-key violation — returns 3109")
         void deleteRole_roleInUse_mapsToConflict() {
             when(roleRepository.findById(3L)).thenReturn(Optional.of(role(3L, "doctor")));

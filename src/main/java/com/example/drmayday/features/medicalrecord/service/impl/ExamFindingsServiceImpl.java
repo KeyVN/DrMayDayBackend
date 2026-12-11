@@ -2,8 +2,10 @@ package com.example.drmayday.features.medicalrecord.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.common.security.SecurityUtils;
 import com.example.drmayday.entity.AcuteVisit;
 import com.example.drmayday.entity.ChronicVisit;
+import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.MedicalVisit;
 import com.example.drmayday.features.medicalrecord.dto.AcuteExamFindingsResponse;
 import com.example.drmayday.features.medicalrecord.dto.ChronicExamFindingsResponse;
@@ -12,23 +14,42 @@ import com.example.drmayday.features.medicalrecord.dto.UpsertChronicExamFindings
 import com.example.drmayday.features.medicalrecord.service.ExamFindingsService;
 import com.example.drmayday.repository.AcuteVisitRepository;
 import com.example.drmayday.repository.ChronicVisitRepository;
+import com.example.drmayday.repository.MedicalRecordRepository;
 import com.example.drmayday.repository.MedicalVisitRepository;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class ExamFindingsServiceImpl implements ExamFindingsService {
 
+    private static final Set<String> TERMINAL_RECORD_STATUSES = Set.of("completed", "cancelled");
+
     private final MedicalVisitRepository medicalVisitRepository;
     private final AcuteVisitRepository acuteVisitRepository;
     private final ChronicVisitRepository chronicVisitRepository;
+    private final @Nullable MedicalRecordRepository medicalRecordRepository;
 
     public ExamFindingsServiceImpl(MedicalVisitRepository medicalVisitRepository,
                                   AcuteVisitRepository acuteVisitRepository,
                                   ChronicVisitRepository chronicVisitRepository) {
+        this(medicalVisitRepository, acuteVisitRepository, chronicVisitRepository, null);
+    }
+
+    @Autowired
+    public ExamFindingsServiceImpl(MedicalVisitRepository medicalVisitRepository,
+                                   AcuteVisitRepository acuteVisitRepository,
+                                   ChronicVisitRepository chronicVisitRepository,
+                                   @Nullable MedicalRecordRepository medicalRecordRepository) {
         this.medicalVisitRepository = medicalVisitRepository;
         this.acuteVisitRepository = acuteVisitRepository;
         this.chronicVisitRepository = chronicVisitRepository;
+        this.medicalRecordRepository = medicalRecordRepository;
     }
 
     /** MEDICAL_RECORDS_GET_EXAM_DETAILS - Retrieves CAP-specific clinical findings associated with the requested exam. */
@@ -121,6 +142,7 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
         if (!"CAP".equalsIgnoreCase(visit.getMedicalRecordType())) {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH, "Phiên khám không phải là phiên khám cấp tính");
         }
+        assertVisitRecordMutableAndAuthorized(visit);
 
         if (req.getSoLanNon() != null && req.getSoLanNon() < 0) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Số lần nôn phải là giá trị không âm");
@@ -216,6 +238,7 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
         if (!"MAN".equalsIgnoreCase(visit.getMedicalRecordType())) {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH, "Phiên khám không phải là phiên khám mạn tính");
         }
+        assertVisitRecordMutableAndAuthorized(visit);
 
         if (req.getDiemAas7() != null && (req.getDiemAas7() < 0 || req.getDiemAas7() > 105)) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Điểm aas7 phải nằm trong khoảng từ 0 đến 105");
@@ -227,6 +250,9 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
         }
 
         if (Boolean.TRUE.equals(req.getPhuViTriKhac()) && (req.getPhuViTriKhacGhiRo() == null || req.getPhuViTriKhacGhiRo().isBlank())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Mô tả vị trí phù khác là bắt buộc khi phu_vi_tri_khac=true");
+        }
+        if (Boolean.FALSE.equals(req.getPhuViTriKhac()) && req.getPhuViTriKhacGhiRo() != null && !req.getPhuViTriKhacGhiRo().isBlank()) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Mô tả vị trí phù khác phải để trống khi phu_vi_tri_khac=false");
         }
 
@@ -271,6 +297,9 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
         }
         if (req.getPhuViTriKhac() != null) {
             chronicVisit.setEdemaAtOtherLocation(req.getPhuViTriKhac());
+            if (Boolean.FALSE.equals(req.getPhuViTriKhac())) {
+                chronicVisit.setOtherEdemaLocationDescription(null);
+            }
         }
         if (req.getPhuViTriKhacGhiRo() != null) {
             chronicVisit.setOtherEdemaLocationDescription(req.getPhuViTriKhacGhiRo());
@@ -322,7 +351,11 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
                 .phuViTriMoi(req.getPhuViTriMoi() != null ? req.getPhuViTriMoi() : chronicVisit.getLipEdema())
                 .phuViTriLuoi(req.getPhuViTriLuoi() != null ? req.getPhuViTriLuoi() : chronicVisit.getTongueEdema())
                 .phuViTriThanhQuan(req.getPhuViTriThanhQuan() != null ? req.getPhuViTriThanhQuan() : chronicVisit.getLaryngealEdema())
-                .phuViTriBanTayChan(req.getPhuViTriBanTayChan())
+                .phuViTriBanTayChan(req.getPhuViTriBanTayChan() != null
+                        ? req.getPhuViTriBanTayChan()
+                        : (Boolean.TRUE.equals(chronicVisit.getHandEdema()) || Boolean.TRUE.equals(chronicVisit.getFootEdema())
+                                ? Boolean.TRUE
+                                : chronicVisit.getHandEdema()))
                 .phuViTriBoPhanSinhDuc(req.getPhuViTriBoPhanSinhDuc() != null ? req.getPhuViTriBoPhanSinhDuc() : chronicVisit.getGenitalEdema())
                 .phuViTriKhac(req.getPhuViTriKhac() != null ? req.getPhuViTriKhac() : chronicVisit.getEdemaAtOtherLocation())
                 .phuViTriKhacGhiRo(req.getPhuViTriKhacGhiRo() != null ? req.getPhuViTriKhacGhiRo() : chronicVisit.getOtherEdemaLocationDescription())
@@ -351,6 +384,35 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
                 .otherOrganAbnormalities(chronicVisit.getOtherOrganAbnormality())
                 .otherOrganAbnormalityDetails(chronicVisit.getOtherOrganAbnormalityDescription())
                 .build();
+    }
+
+    private void assertVisitRecordMutableAndAuthorized(MedicalVisit visit) {
+        if (medicalRecordRepository == null || visit.getMedicalRecordId() == null) {
+            return;
+        }
+        MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId()).orElse(null);
+        if (record == null) {
+            return;
+        }
+        if (record.getStatus() != null
+                && TERMINAL_RECORD_STATUSES.contains(record.getStatus().toLowerCase(Locale.ROOT))) {
+            throw new AppException(ErrorCode.SLIDE_CONFLICT,
+                    "Hồ sơ bệnh án đã hoàn tất hoặc đã hủy, không thể cập nhật kết quả khám");
+        }
+        if (org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() != null
+                && !SecurityUtils.hasRole("ADMIN")
+                && !SecurityUtils.hasRole("QUAN_TRI")) {
+            if (SecurityUtils.hasRole("DOCTOR") || SecurityUtils.hasRole("BAC_SI")) {
+                Long callerPersonId = SecurityUtils.getCurrentPersonId();
+                if (record.getAssignedDoctorId() != null
+                        && !Objects.equals(record.getAssignedDoctorId(), callerPersonId)) {
+                    throw new AppException(ErrorCode.SLIDE_FORBIDDEN,
+                            "Chỉ bác sĩ phụ trách hồ sơ mới có quyền cập nhật kết quả khám");
+                }
+                return;
+            }
+            throw new AppException(ErrorCode.SLIDE_FORBIDDEN, "Không có quyền cập nhật kết quả khám");
+        }
     }
 
     private boolean isNegative(Integer value) {

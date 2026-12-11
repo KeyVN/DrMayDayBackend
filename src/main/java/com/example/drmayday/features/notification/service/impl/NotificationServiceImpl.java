@@ -146,10 +146,7 @@ public class NotificationServiceImpl implements NotificationService {
                     "FCM token không được vượt quá " + MAX_FCM_TOKEN_LENGTH + " ký tự");
         }
         Long accountId = SecurityUtils.getCurrentUserId();
-        executeInNewTx(() -> {
-            deviceTokenRepository.deleteByAccountIdAndFcmToken(accountId, normalizedToken);
-            return null;
-        });
+        executeInNewTxVoid(() -> deviceTokenRepository.deleteByAccountIdAndFcmToken(accountId, normalizedToken));
     }
 
     @Override
@@ -499,6 +496,14 @@ public class NotificationServiceImpl implements NotificationService {
             return Objects.requireNonNull(requiresNewTx.execute(status -> action.get()));
         }
         return action.get();
+    }
+
+    private void executeInNewTxVoid(Runnable action) {
+        if (requiresNewTx != null) {
+            requiresNewTx.executeWithoutResult(status -> action.run());
+            return;
+        }
+        action.run();
     }
 
     private Notification findOwnedNotificationOrThrow(String rawNotificationId) {

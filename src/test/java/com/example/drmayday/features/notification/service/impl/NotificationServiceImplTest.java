@@ -34,6 +34,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -256,6 +259,27 @@ class NotificationServiceImplTest {
             notificationService.unregisterDeviceToken("  tok_unregister_1  ");
 
             verify(deviceTokenRepository).deleteByAccountIdAndFcmToken(50L, "tok_unregister_1");
+        }
+
+        @Test
+        @DisplayName("unregisterDeviceToken executes cleanly inside TransactionTemplate when TransactionManager is active")
+        void unregisterDeviceToken_withTransactionManager_doesNotThrowNpe() {
+            authenticateAs(50L, 9L, "benh_nhan");
+            PlatformTransactionManager txManager = org.mockito.Mockito.mock(PlatformTransactionManager.class);
+            SimpleTransactionStatus txStatus = new SimpleTransactionStatus();
+            when(txManager.getTransaction(any(TransactionDefinition.class))).thenReturn(txStatus);
+            NotificationServiceImpl serviceWithTx = new NotificationServiceImpl(
+                    deviceTokenRepository,
+                    notificationRepository,
+                    pushNotificationSender,
+                    userNotificationSettingRepository,
+                    userAccountRepository,
+                    txManager);
+
+            assertThatCode(() -> serviceWithTx.unregisterDeviceToken("tok_tx")).doesNotThrowAnyException();
+
+            verify(deviceTokenRepository).deleteByAccountIdAndFcmToken(50L, "tok_tx");
+            verify(txManager).commit(txStatus);
         }
 
         @Test

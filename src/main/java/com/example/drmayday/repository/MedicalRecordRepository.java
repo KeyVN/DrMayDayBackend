@@ -98,4 +98,18 @@ public interface MedicalRecordRepository extends JpaRepository<MedicalRecord, Lo
                                           @Param("patientKeyword") String patientKeyword,
                                           @Param("resolvedPatientId") Long resolvedPatientId,
                                           Pageable pageable);
+
+    @Query("""
+            SELECT m FROM MedicalRecord m
+            LEFT JOIN FETCH m.patient pt
+            LEFT JOIN FETCH pt.person p
+            LEFT JOIN FETCH m.formTemplate t
+            WHERE LOWER(m.status) <> 'cancelled'
+              AND (:includeAll = true
+                   OR m.assignedDoctorId = :doctorId
+                   OR LOWER(m.status) = 'pending')
+            ORDER BY m.createdAt DESC, m.medicalRecordId DESC
+            """)
+    List<MedicalRecord> findActiveForDoctorSchedule(@Param("doctorId") Long doctorId,
+                                                    @Param("includeAll") boolean includeAll);
 }

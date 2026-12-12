@@ -3,11 +3,13 @@ package com.example.drmayday.features.medicalrecord.controller;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.features.medicalrecord.dto.*;
 import com.example.drmayday.features.medicalrecord.service.ExamService;
+import com.example.drmayday.features.medicalrecord.service.PromsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -17,9 +19,15 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -32,6 +40,7 @@ class ExamControllerTest {
 
     private MockMvc mockMvc;
     @Mock private ExamService examService;
+    @Mock private PromsService promsService;
     @InjectMocks private ExamController examController;
 
     @BeforeEach
@@ -129,6 +138,66 @@ class ExamControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.exam_id").value(12))
                     .andExpect(jsonPath("$.data.record_type").value("MAN"));
+        }
+    }
+
+    @Nested
+    @DisplayName("MEDICAL_RECORDS_EXAM_PROMS")
+    class ExamPromsTests {
+        @Test
+        @DisplayName("[Happy Path] GET /{exam_id}/proms serializes all snake_case keys including explicit nulls")
+        void getExamProms_emptyResult_serializesAllKeys() throws Exception {
+            when(promsService.getExamProms(12L)).thenReturn(PromsResultResponse.empty(12L));
+
+            mockMvc.perform(get("/api/v1/exams/12/proms"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.exam_id").value(12))
+                    .andExpect(jsonPath("$.data.proms_result_id").value(nullValue()))
+                    .andExpect(jsonPath("$.data.uct_score").value(nullValue()))
+                    .andExpect(jsonPath("$.data.aect_score").value(nullValue()))
+                    .andExpect(jsonPath("$.data.act_legacy_score").value(nullValue()))
+                    .andExpect(jsonPath("$.data.dlqi_score").value(nullValue()))
+                    .andExpect(jsonPath("$.data.cu_q2ol_score").value(nullValue()))
+                    .andExpect(jsonPath("$.data.updated_at").value(nullValue()));
+        }
+
+        @Test
+        @DisplayName("[Happy Path] PUT /{exam_id}/proms preserves partial presence flags including explicit null")
+        void upsertExamProms_partialAndExplicitNull_tracksPresenceFlags() throws Exception {
+            when(promsService.upsertExamProms(eq(12L), any(UpsertPromsRequest.class)))
+                    .thenReturn(PromsResultResponse.builder()
+                            .promsResultId(5L)
+                            .examId(12L)
+                            .uctScore(null)
+                            .aectScore(14)
+                            .dlqiScore(7)
+                            .cuQ2olScore(new BigDecimal("41.25"))
+                            .updatedAt(OffsetDateTime.parse("2026-05-10T10:00:00Z"))
+                            .build());
+
+            mockMvc.perform(put("/api/v1/exams/12/proms")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"uct_score\":null,\"aect_score\":14}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.proms_result_id").value(5))
+                    .andExpect(jsonPath("$.data.exam_id").value(12))
+                    .andExpect(jsonPath("$.data.uct_score").value(nullValue()))
+                    .andExpect(jsonPath("$.data.aect_score").value(14))
+                    .andExpect(jsonPath("$.data.dlqi_score").value(7))
+                    .andExpect(jsonPath("$.data.cu_q2ol_score").value(41.25));
+
+            ArgumentCaptor<UpsertPromsRequest> captor = ArgumentCaptor.forClass(UpsertPromsRequest.class);
+            verify(promsService).upsertExamProms(eq(12L), captor.capture());
+            UpsertPromsRequest captured = captor.getValue();
+            assertTrue(captured.isUctScoreSet());
+            assertNull(captured.getUctScore());
+            assertTrue(captured.isAectScoreSet());
+            assertEquals(14, captured.getAectScore());
+            assertFalse(captured.isActLegacyScoreSet());
+            assertFalse(captured.isDlqiScoreSet());
+            assertFalse(captured.isCuQ2olScoreSet());
         }
     }
 }

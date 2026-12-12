@@ -3,7 +3,9 @@ package com.example.drmayday.features.medicalrecord.controller;
 import com.example.drmayday.common.dto.BaseResponse;
 import com.example.drmayday.features.medicalrecord.dto.*;
 import com.example.drmayday.features.medicalrecord.service.ExamService;
+import com.example.drmayday.features.medicalrecord.service.PromsService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.data.domain.Page;
@@ -15,9 +17,16 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/exams")
 public class ExamController {
     private final ExamService examService;
+    private final PromsService promsService;
 
     public ExamController(ExamService examService) {
+        this(examService, null);
+    }
+
+    @Autowired
+    public ExamController(ExamService examService, PromsService promsService) {
         this.examService = examService;
+        this.promsService = promsService;
     }
 
     /**
@@ -79,5 +88,32 @@ public class ExamController {
             @PathVariable("exam_id") Long examId,
             @Valid @RequestBody UpdateExamRequest request) {
         return ResponseEntity.ok(BaseResponse.ok(examService.updateExam(examId, request)));
+    }
+
+    /**
+     * MEDICAL_RECORDS_GET_EXAM_PROMS - Returns the latest PROMs scores (UCT, AECT, ACT legacy, DLQI, CU-Q2oL) for the requested exam.
+     *
+     * @param examId Exam identifier
+     * @return The latest PROMs result or an empty payload when unavailable
+     */
+    @GetMapping("/{exam_id}/proms")
+    @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN','DOCTOR','BAC_SI','ADMIN')")
+    public ResponseEntity<BaseResponse<PromsResultResponse>> getExamProms(@PathVariable("exam_id") Long examId) {
+        return ResponseEntity.ok(BaseResponse.ok(promsService.getExamProms(examId)));
+    }
+
+    /**
+     * MEDICAL_RECORDS_UPSERT_EXAM_PROMS - Creates or partially updates PROMs scores for a chronic (MAN) exam.
+     *
+     * @param examId Exam identifier
+     * @param request PROMs score updates (omitted fields are preserved; explicit nulls clear those scores)
+     * @return The persisted PROMs result
+     */
+    @PutMapping("/{exam_id}/proms")
+    @PreAuthorize("hasAnyRole('DOCTOR','BAC_SI','ADMIN')")
+    public ResponseEntity<BaseResponse<PromsResultResponse>> upsertExamProms(
+            @PathVariable("exam_id") Long examId,
+            @RequestBody UpsertPromsRequest request) {
+        return ResponseEntity.ok(BaseResponse.ok(promsService.upsertExamProms(examId, request)));
     }
 }
